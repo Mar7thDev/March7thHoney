@@ -538,10 +538,11 @@ public class ChallengePeakManager(PlayerInstance player) : BasePlayerManager(pla
             return Retcode.RetChallengeLineupEmpty;
 
         // Reset hp/sp
+        var preparation = Player.ChallengeManager!.NextPreparationEnergy.Peek();
         foreach (var avatar in Player.AvatarManager!.Data.FormalAvatars)
         {
             avatar.SetCurHp(10000, true);
-            avatar.SetCurSp(5000, true);
+            avatar.SetCurSp(preparation.Energy, true);
         }
 
         // Set challenge data for player
@@ -623,7 +624,8 @@ public class ChallengePeakManager(PlayerInstance player) : BasePlayerManager(pla
             GetChallengePeakInfo((int)data.Peak!.CurrentPeakGroupId, disableHardMode)));
 
         // Save instance
-        Player.ChallengeManager!.SaveInstance(instance);
+        Player.ChallengeManager.NextPreparationEnergy.Commit(preparation);
+        Player.ChallengeManager.SaveInstance(instance);
         return Retcode.RetSucc;
     }
 

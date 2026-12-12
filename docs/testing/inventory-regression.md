@@ -19,7 +19,7 @@ Expect `Inventory regression checks: <n>, failures: 0`. `scripts/verify-security
 ## Prerequisites
 
 - Needs no game resources: the program fills synthetic item, shop, compose, relic and reward rows into `GameData`.
-- It uses a temporary SQLite database and an isolated configuration and starts no network service. Only the inventory and shop managers are wired, because a full player initialisation needs the real resource tables.
+- It uses a temporary SQLite database and an isolated configuration and starts no network service. It wires the managers under test individually and reads the tracked ExRank definitions.
 
 ## What it covers
 
@@ -28,6 +28,11 @@ Expect `Inventory regression checks: <n>, failures: 0`. `scripts/verify-security
 - Item synthesis ignores client cost entries for normal recipes, accepts special-material payments only from the recipe's `SpecialMaterialCost` list and in the exact amount, enforces `MaxCount`, and rejects a recipe without any cost (an older cache without the formula columns).
 - Relic synthesis accepts only a relic from the recipe's `RelicList`, a main affix from the relic's main-affix group, and at most two distinct sub affixes from its sub-affix group that differ from the main stat. Designated sub affixes cost at least one resin per relic in `WrItemList`. The recipe cost is charged; client cost entries cannot add currency.
 - Using an item requires owning the used count; the items are removed before any reward is granted.
+
+- Auto-lock and old player settings, maximum relic rolls and repeat clears of a stack or currency.
+- Energy conversion, one-shot requests, challenge record resets with reward retention, best split scores and version-specific GridFight values.
+- Nameless Honor EXP, concurrent claims, missing or invalid tables, repeat claims and mixed rewards.
+- ExRank toggling, protected avatar deletion, equipment release and active team repair.
 
 ## Not covered
 

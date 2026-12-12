@@ -457,20 +457,11 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
                 var prop = avatar.AvatarStatus;
                 var curHp = (int)Math.Max(Math.Round(prop.LeftHp / prop.MaxHp * GameConstants.FULL_HP), minimumHp);
                 // The client reports energy units (e.g. 45 of 120); stored SP is a 0..10000 ratio.
-                var curSp = prop.MaxSp > 0
-                    ? (int)Math.Round(prop.LeftSp / prop.MaxSp * 10000)
-                    : (int)(prop.LeftSp * 100);
-                if (avatarInstance == null)
-                {
-                    avatarInstance = Player.AvatarManager!.GetTrialAvatar((int)avatar.Id);
-                    avatarInstance?.SetCurHp(curHp, lineup.LineupType != 0);
-                    avatarInstance?.SetCurSp(curSp, lineup.LineupType != 0);
-                }
-                else
-                {
-                    avatarInstance.SetCurHp(curHp, lineup.LineupType != 0);
-                    avatarInstance.SetCurSp(curSp, lineup.LineupType != 0);
-                }
+                avatarInstance ??= Player.AvatarManager.GetTrialAvatar((int)avatar.Id);
+                if (avatarInstance == null) continue;
+                var curSp = GameData.AvatarEnergy.FromBattleResult(avatarInstance.AvatarId, prop.LeftSp, prop.MaxSp);
+                avatarInstance.SetCurHp(curHp, lineup.LineupType != 0);
+                avatarInstance.SetCurSp(curSp, lineup.LineupType != 0);
             }
 
             if (!lineup.IsExtraLineup()) await RepointDeadLeader(lineup);

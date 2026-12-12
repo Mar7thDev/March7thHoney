@@ -1,23 +1,39 @@
 using System.Net;
 using Google.Protobuf;
 using March7thHoney.Data;
+using March7thHoney.Data.Avatar;
 using March7thHoney.Data.Config;
+using March7thHoney.Data.Custom;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
+using March7thHoney.Database.Avatar;
+using March7thHoney.Database.BattlePass;
+using March7thHoney.Database.Challenge;
+using March7thHoney.Database.Generated;
+using March7thHoney.Database.Inventory;
+using March7thHoney.Database.Lineup;
+using March7thHoney.Database.Player;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.Avatar;
+using March7thHoney.GameServer.Game.BattlePass;
+using March7thHoney.GameServer.Game.Challenge;
+using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.Inventory;
+using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
+using March7thHoney.Internationalization;
 using March7thHoney.Kcp;
 using March7thHoney.Kcp.KcpSharp;
-using March7thHoney.GameServer.Game.Shop;
-using March7thHoney.Internationalization;
 using March7thHoney.Proto;
 using March7thHoney.Util;
+using MemoryPack;
+using Microsoft.Data.Sqlite;
 
 // Inventory cost regression: removal, shop purchases, synthesis and item use must validate counts and balances
 // before granting anything. Resource-free: synthetic item tables, isolated configuration, temporary SQLite.
@@ -102,7 +118,7 @@ var goods = new ShopGoodsConfigExcel { GoodsID = MaterialGoods, ShopID = Shop, I
 GameData.ShopConfigData[Shop] = new ShopConfigExcel { ShopID = Shop, Goods = [goods] };
 
 // Only the managers under test are wired: PlayerInstance.InitializeAsync needs the full resource tables.
-var player = new PlayerInstance(70001);
+var player = new PlayerInstance(DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerData>(70001)) { Uid = 70001 };
 var inventory = new InventoryManager(player);
 typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.InventoryManager))!.SetValue(player, inventory);
 typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.ShopManager))!.SetValue(player, new ShopManager(player));
@@ -116,6 +132,192 @@ void SetBalance(int hcoin, int scoin, params (int id, int count)[] materials)
     foreach (var (id, count) in materials) inventory.Data.MaterialItems.Add(new() { ItemId = id, Count = count });
 }
 ItemCost Pile(int id, uint num) => new() { PileItem = new PileItem { ItemId = (uint)id, ItemNum = num } };
+
+// Equipment and relic settings must survive unrelated settings and must never relock existing items.
+Item(910001, ItemMainTypeEnum.Equipment);
+GameData.ItemConfigData[910001].Rarity = ItemRarityEnum.VeryRare;
+GameData.ItemConfigData[Relic].Rarity = ItemRarityEnum.SuperRare;
+var firstCone = await inventory.AddItem(910001, 1, notify: false);
+Check("new high rarity light cones default to locked", firstCone?.Locked == true);
+Check("basic info reports default auto lock", player.Data.PrivacySettings.ToSettingProto().AACOEHCFNDB);
+inventory.UpdateAutoLockSetting(new UpdatePlayerSetting { AACOEHCFNDB = false });
+inventory.UpdateAutoLockSetting(new UpdatePlayerSetting { BOMGNMDOGLM = true });
+Check("an unrelated oneof does not reset auto lock", !player.Data.PrivacySettings.ToSettingProto().AACOEHCFNDB);
+var unlocked = await inventory.AddItem(Relic, 1, false, sync: false);
+Check("auto lock off leaves existing locks alone", unlocked?.Locked == false && inventory.Data.EquipmentItems[0].Locked);
+inventory.UpdateAutoLockSetting(new UpdatePlayerSetting { AACOEHCFNDB = true });
+foreach (var row in GameData.RelicSubAffixData[1].Values) row.StepNum = 2;
+var (_, maxRelic) = await inventory.HandleRelic(Relic, ++inventory.Data.NextUniqueId, 15, 1,
+    [(2, 1), (3, 1), (4, 1), (5, 1)], sync: false, maxSubAffixes: true);
+Check("four explicit substats stay at four with maximum per-roll steps", maxRelic is { Locked: true } &&
+    maxRelic.SubAffixes.Count == 4 && maxRelic.SubAffixes.All(a => a.Step == a.Count * 2));
+Check("invalid explicit substats are rejected", (await inventory.HandleRelic(Relic, 1, 15, 1,
+    [(2, 1), (2, 1)], sync: false)).Item2 == null);
+SetBalance(100, 0, (Material, 5), (Material, 3));
+Check("clear removes duplicate stacks once", await inventory.ClearItemById(Material) == (true, 8L) &&
+    await inventory.ClearItemById(Material) == (true, 0L) && Owned(Material) == 0);
+Check("clear rejects equipment, relics and unknown items", !(await inventory.ClearItemById(910001)).Supported &&
+    !(await inventory.ClearItemById(Relic)).Supported && !(await inventory.ClearItemById(999999)).Supported);
+Check("clear only removes the selected currency", await inventory.ClearItemById(Hcoin) == (true, 100L) &&
+    player.Data.Hcoin == 0 && inventory.Data.EquipmentItems.Count == 1);
+inventory.Data.EquipmentItems.Clear();
+
+var energy = new AvatarEnergyConfig { MaxEnergy = { [1001] = 120, [1408] = 80 }, SpecialEnergyAvatarIds = [1408] };
+Check("ordinary energy bars use thousandths and preserve the save ratio",
+    energy.ToSpBar(1001, 7500) is { CurSp: 90000, MaxSp: 120000 } &&
+    energy.FromBattleResult(1001, 90, 0) == 7500 && energy.FromBattleResult(1001, 45, 90) == 5000);
+Check("special, unknown and GridFight energy bars stay normalized",
+    energy.ToSpBar(1408, 7500).MaxSp == 10000 && energy.ToSpBar(0, 18000).CurSp == 10000 &&
+    energy.ToSpBar(1001, 7500, true).CurSp == 7500 && energy.FromBattleResult(1001, double.NaN, 120) == 0);
+GameData.GridFightRoleBasicInfoData[110702] = new GridFightRoleBasicInfoExcel { ID = 110702, Rarity = 4 };
+config.Path.ResourceVersion = "4.7.51";
+Check("original GridFight resources retain the old Phainon table", GridFightSession.GetPhainonKindlingGain(110702, 3) == 720);
+config.Path.ResourceVersion = "4.7.55";
+Check("4.7.55 three-star four-cost kindling", GridFightSession.GetPhainonKindlingGain(110702, 3) == 200);
+config.Path.ResourceVersion = null;
+var runtime = new GridFightRuntimeConfig { BossStarsByChapter = [2, 3, 3] };
+Check("boss stars follow the chapter with a safe fallback", runtime.BossStar(2) == 3 && runtime.BossStar(4) == 2);
+runtime.BossStarsByChapter = [2, 9, 3];
+Check("invalid boss stars fall back to the default", runtime.BossStar(2) == 2);
+
+var challenge = new ChallengeManager(player);
+var pending = challenge.NextPreparationEnergy;
+pending.Arm(6000);
+var firstStart = pending.Peek();
+pending.Arm(6000);
+pending.Commit(firstStart);
+Check("a new identical energy command survives an earlier start", pending.Peek().Energy == 6000);
+await challenge.StartChallenge(-1, null, null);
+Check("invalid stage does not spend one-shot energy", pending.Peek().Energy == 6000);
+pending.Commit(pending.Peek());
+Check("one-shot energy falls back to half after use", pending.Peek().Energy == 5000);
+GameData.ChallengeConfigData[91] = new ChallengeConfigExcel { ID = 91 };
+GameData.ChallengeConfigData[92] = new ChallengeConfigExcel { ID = 92, BossExcel = new() };
+GameData.ChallengeMazeTierceConfigData[93] = new ChallengeMazeTierceConfigExcel { ID = 93, PreChallengeMazeID = 91 };
+var records = challenge.ChallengeData;
+challenge.AddHistory(91, 1, 100, 40, 60);
+challenge.AddHistory(91, 3, 80, 30, 50);
+Check("a lower challenge replay keeps the best split and can still improve stars",
+    records.History[91] is { Stars: 3, Score: 100, ScoreOne: 40, ScoreTwo: 60 });
+records.History[92] = new ChallengeHistoryData(player.Uid, 92);
+records.TierceHistory[93] = new ChallengeTierceHistoryData { ChallengeId = 93 };
+records.PeakTakenRewardIds[1] = [123];
+records.TakenRewards[1] = new ChallengeGroupReward(player.Uid, 1);
+records.TakenRewards[1].SetTakenReward(3);
+Check("reset only the selected mode and its tierce records", challenge.ResetProgress(ChallengeResetMode.Memory) == 2 &&
+    records.History.Keys.SequenceEqual([92]) && records.TierceHistory.Count == 0);
+Check("reset is idempotent and never reopens taken rewards", challenge.ResetProgress(ChallengeResetMode.Memory) == 0 &&
+    challenge.ResetProgress(ChallengeResetMode.All) == 1 && records.TakenRewards[1].HasTakenReward(3) &&
+    records.PeakTakenRewardIds[1].SequenceEqual([123]));
+
+// Before the auto-lock setting was appended, PrivacySettingsPb had six Boolean members.
+var oldSettings = MemoryPackSerializer.Deserialize<PrivacySettingsPb>(new byte[] { 6, 1, 1, 1, 1, 1, 1 });
+Check("older saves retain head-frame settings and default to auto lock",
+    oldSettings is { HideHeadFrame: true } && oldSettings.ToSettingProto().AACOEHCFNDB);
+Check("auto lock off persists", MemoryPackSerializer.Deserialize<PrivacySettingsPb>(
+    MemoryPackSerializer.Serialize(new PrivacySettingsPb { AutoLockHighRarityItems = false }))?.AutoLockHighRarityItems == false);
+
+SetBalance(0, 0);
+Item(52, ItemMainTypeEnum.Virtual);
+var pass = new BattlePassManager(player);
+player.Components.Add(pass);
+const BpRewardType free = BpRewardType.BpRewaradTypeFree;
+Check("no fabricated pass when tables are missing", !pass.Available &&
+    (await pass.TakeReward(1, free)).Code != Retcode.RetSucc);
+new BattlePassConfigExcel { ID = 32, GroupID = 5, BattlePassWeekID = 1 }.Loaded();
+new BattlePassWeekConfigExcel { ID = 1, BPLevelExp = 800 }.Loaded();
+new BattlePassLevelExcel { GroupID = 5, Level = 1, FreeReward = 1, PremiumFixedReward1 = 1 }.Loaded();
+new BattlePassLevelExcel { GroupID = 5, Level = 2, FreeReward = 2 }.Loaded();
+Check("locked levels and premium rewards cannot be claimed",
+    (await pass.TakeReward(2, free)).Code != Retcode.RetSucc &&
+    (await pass.TakeReward(1, BpRewardType.BpRewaradTypePremium1)).Code != Retcode.RetSucc);
+var claims = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
+    Task.Run(async () => await pass.TakeReward(1, free))));
+Check("one claim per level under concurrent requests", claims.Count(r => r.Code == Retcode.RetSucc) == 1 &&
+    Owned(RewardMaterial) == 5 && pass.ToProto().OKPOHIHPOKI == 1);
+await inventory.AddItem(52, 800, false);
+Check("virtual pass EXP levels up without an inventory stack", pass.ToProto().Level == 2 &&
+    pass.ToProto().Exp == 800 && inventory.Data.MaterialItems.All(item => item.ItemId != 52));
+GameData.RewardDataData[2] = new RewardDataExcel
+    { RewardID = 2, ItemID_1 = Material, Count_1 = 2, ItemID_2 = 999999, Count_2 = 1, Hcoin = 3 };
+Check("invalid mixed reward pays nothing and leaves level claimable",
+    (await pass.TakeAllRewards()).Code != Retcode.RetSucc && Owned(Material) == 0 &&
+    player.Data.Hcoin == 0 && pass.ToProto().OKPOHIHPOKI == 1);
+GameData.RewardDataData[2].ItemID_2 = 0;
+using (var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}"))
+{
+    db.Open();
+    using var sql = db.CreateCommand();
+    sql.CommandText = """
+        CREATE TRIGGER fail_pass_update BEFORE UPDATE ON InventoryData
+        BEGIN SELECT RAISE(ABORT, 'intentional inventory failure'); END;
+        """;
+    sql.ExecuteNonQuery();
+    var failed = await pass.TakeAllRewards();
+    sql.CommandText = "DROP TRIGGER fail_pass_update";
+    sql.ExecuteNonQuery();
+    var persisted = EntityStores.Map[typeof(BattlePassData)].LoadAll(db).OfType<BattlePassData>().Single();
+    Check("a failed inventory write rolls back the pass receipt and balances on disk and in memory",
+        failed is { Code: Retcode.RetSystemBusy, Items.Count: 0 } && persisted.ClaimedFree.SequenceEqual([1]) &&
+        pass.ToProto().OKPOHIHPOKI == 1 && Owned(Material) == 0 && player.Data.Hcoin == 0);
+}
+Check("claim all pays only outstanding rewards once", (await pass.TakeAllRewards()).Code == Retcode.RetSucc &&
+    (await pass.TakeAllRewards()).Code != Retcode.RetSucc && Owned(Material) == 2 &&
+    player.Data.Hcoin == 3 && Owned(RewardMaterial) == 5 && new BattlePassManager(player).ToProto().OKPOHIHPOKI == 3);
+
+using (var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}"))
+{
+    db.Open();
+    var saved = EntityStores.Map[typeof(BattlePassData)].LoadAll(db).OfType<BattlePassData>().Single();
+    var bag = EntityStores.Map[typeof(InventoryData)].LoadAll(db).OfType<InventoryData>().Single();
+    var profile = EntityStores.Map[typeof(PlayerData)].LoadAll(db).OfType<PlayerData>().Single();
+    Check("a fresh connection sees the committed rewards and claim receipt",
+        saved.Exp == 800 && saved.ClaimedFree.SequenceEqual([1, 2]) && profile.Hcoin == 3 &&
+        bag.MaterialItems.Single(i => i.ItemId == Material).Count == 2);
+}
+new BattlePassLevelExcel { GroupID = 5, Level = 65, FreeReward = 1 }.Loaded();
+await pass.AddExp(64 * 800);
+Check("claims above the verified mask width cannot wrap or pay twice",
+    (await pass.TakeReward(65, free)).Code == Retcode.RetSucc &&
+    (await pass.TakeReward(65, free)).Code != Retcode.RetSucc && pass.ToProto().OKPOHIHPOKI == 3);
+new BattlePassConfigExcel { ID = 33, GroupID = 5, BattlePassWeekID = 1 }.Loaded();
+Check("a new period starts at level one with no old claims", pass.ToProto() is { Level: 1, Exp: 0, OKPOHIHPOKI: 0 });
+GameData.BattlePassConfigData.Remove(33);
+Check("an older config cannot reopen a past period", !pass.Available);
+
+var avatars = new AvatarManager(player);
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.AvatarManager))!.SetValue(player, avatars);
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.PlayerUnlockData))!.SetValue(player,
+    DatabaseHelper.Instance.GetInstanceOrCreateNew<PlayerUnlockData>(player.Uid));
+AvatarExRankMaterials.ApplyDocument(Newtonsoft.Json.Linq.JObject.Parse(
+    File.ReadAllText(Path.Combine(repository, "Config/Custom/AvatarExRankMaterials.json"))));
+var definition = AvatarExRankMaterials.Definitions.Values.First();
+var ownedAvatar = new FormalAvatarInfo(definition.AvatarId, definition.AvatarId, false);
+ownedAvatar.GetCurPathInfo().EquipId = 111;
+avatars.Data.FormalAvatars.Add(ownedAvatar);
+Check("protect the last owned character", avatars.CheckDeleteAvatar(ownedAvatar.AvatarId) == DeleteAvatarStatus.LastAvatar);
+avatars.Data.FormalAvatars.Add(new FormalAvatarInfo(8001, 8002, false));
+Check("protect every Trailblazer path", avatars.CheckDeleteAvatar(8002) == DeleteAvatarStatus.ProtectedAvatar);
+var lineups = new LineupManager(player);
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.LineupManager))!.SetValue(player, lineups);
+var team = lineups.Data.Lineups[lineups.Data.CurLineup];
+team.LeaderAvatarId = ownedAvatar.AvatarId;
+team.BaseAvatars = [new LineupAvatarInfo { BaseAvatarId = ownedAvatar.AvatarId }];
+Check("ExRank enables only a configured owned path", (await avatars.SetExRankEnabled(ownedAvatar.AvatarId, true)).Code == Retcode.RetSucc &&
+    ownedAvatar.ActivatedExRankIds.Contains(definition.Id));
+Check("ExRank off removes the enabled sidecar", (await avatars.SetExRankEnabled(null, false)).Count == 1 &&
+    ownedAvatar.ActivatedExRankIds.Count == 0);
+inventory.Data.EquipmentItems.Add(new() { UniqueId = 111, ItemId = 910001, Count = 1 });
+inventory.Data.RelicItems.Add(new() { UniqueId = 112, ItemId = Relic, EquipAvatar = ownedAvatar.AvatarId, Count = 1 });
+inventory.Data.RelicPresetPlans[2] = new() { AvatarId = ownedAvatar.AvatarId };
+avatars.Data.DisplayAvatars.Add(ownedAvatar.AvatarId);
+Check("delete releases both binding directions and repairs the current team",
+    await avatars.DeleteAvatar(ownedAvatar.AvatarId) == DeleteAvatarStatus.Success &&
+    team.BaseAvatars.Single().BaseAvatarId == 8001 && team.LeaderAvatarId == 8001 &&
+    avatars.Data.DisplayAvatars.Count == 0 && inventory.Data.RelicPresetPlans.Count == 0 &&
+    inventory.Data.RelicItems.Single().EquipAvatar == 0 && inventory.Data.EquipmentItems.Count == 1);
+Check("a repeated avatar delete is harmless", await avatars.DeleteAvatar(ownedAvatar.AvatarId) == DeleteAvatarStatus.NotFound);
+inventory.Data.EquipmentItems.Clear();
 
 // --- Removal -----------------------------------------------------------------------------------------------------
 SetBalance(100, 0, (Material, 5));

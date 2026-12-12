@@ -55,6 +55,29 @@ var season = catalog.CurrentSeason;
 Console.WriteLine($"GridFight season {season}.{catalog.CurrentSubSeason}, role pool {catalog.RolePool.Count}, " +
                   $"portals {catalog.PortalPool.Count}, augments {catalog.AugmentPool.Count}");
 
+// An override changes only the next run's baseline, including after a saved run is restored.
+{
+    var manager = new GridFightManager(new PlayerInstance(new PlayerData { Uid = 1 }), new Random(17));
+    Check("out-of-range initial difficulty is rejected",
+        manager.ArmNextInitialDifficulty(69) == GridFightDifficultyOverrideResult.InvalidLevel &&
+        manager.ArmNextInitialDifficulty(201) == GridFightDifficultyOverrideResult.InvalidLevel);
+    var level = Enumerable.Range(70, 131).FirstOrDefault(n => catalog.StandardRoute.All(node =>
+        GameData.GridFightEnemyDifficultyLvData[node.ChapterId].ContainsKey((uint)n)));
+    if (level != 0)
+    {
+        Check("difficulty arms before a valid run", manager.ArmNextInitialDifficulty(level) ==
+            GridFightDifficultyOverrideResult.Armed && !manager.Start(0, 0, false) &&
+            manager.Start(season, catalog.HighestDivision.ID, false));
+        var snapshot = manager.Session!.CaptureSnapshot();
+        Check("difficulty survives restore and cannot change mid-run",
+            GridFightSession.Restore(catalog, snapshot).InitialDifficultyOverride == level &&
+            manager.ArmNextInitialDifficulty(level) == GridFightDifficultyOverrideResult.UnfinishedRun);
+        manager.ClearSession();
+        Check("difficulty is consumed once", manager.Start(season, catalog.HighestDivision.ID, false) &&
+            manager.Session?.InitialDifficultyOverride == 0);
+    }
+}
+
 GridFightManager NewRun(uint? portalId = null)
 {
     // Seeded offers permit selecting every portal without changing production visibility.

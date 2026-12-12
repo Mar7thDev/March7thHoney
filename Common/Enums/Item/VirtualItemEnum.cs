@@ -25,5 +25,7 @@ public enum VirtualItemEnum
     DailyActivePoint = 23,
 
     /// <summary>Simulated Universe talent points.</summary>
-    TalentPoint = 32
+    TalentPoint = 32,
+
+    BattlePassExp = 52
 }

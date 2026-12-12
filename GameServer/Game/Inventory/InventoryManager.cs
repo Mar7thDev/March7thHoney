@@ -3,6 +3,7 @@ using March7thHoney.Data.Avatar;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Pet;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.Player;
@@ -15,6 +16,15 @@ namespace March7thHoney.GameServer.Game.Inventory;
 
 public partial class InventoryManager(PlayerInstance player) : BasePlayerManager<InventoryData>(player)
 {
+    public void UpdateAutoLockSetting(UpdatePlayerSetting? setting)
+    {
+        // UpdatePlayerSetting field 4 carries the shared relic and light cone switch.
+        // An unrelated oneof also reads as false, so only accept this case.
+        if (setting?.BKAGLMFNKKACase != UpdatePlayerSetting.BKAGLMFNKKAOneofCase.AACOEHCFNDB) return;
+        Player.Data.PrivacySettings.AutoLockHighRarityItems = setting.AACOEHCFNDB;
+        MarkDirty();
+    }
+
     public int GetAvailableGrantCount(int itemId, int requested)
     {
         if (!AvatarExRankMaterials.IsMaterial(itemId)) return requested;
@@ -63,6 +73,11 @@ public partial class InventoryManager(PlayerInstance player) : BasePlayerManager
     public async ValueTask<ItemData?> AddItem(int itemId, int count, bool notify = true, int rank = 1, int level = 1,
         int promotion = 0, bool sync = true, bool returnRaw = false)
     {
+        if (itemId == (int)VirtualItemEnum.BattlePassExp && Player.GetComponentOrDefault<BattlePassManager>() is { } pass)
+        {
+            if (!await pass.AddExp(count)) return null;
+            return new ItemData { ItemId = itemId, Count = count };
+        }
         GameData.ItemConfigData.TryGetValue(itemId, out var itemConfig);
         if (itemConfig == null) return null;
         count = GetAvailableGrantCount(itemId, count);
@@ -133,7 +148,12 @@ public partial class InventoryManager(PlayerInstance player) : BasePlayerManager
 
         if (uniqueId > 0) item.UniqueId = uniqueId;
 
-        switch (GameData.ItemConfigData[itemId].ItemMainType)
+        var config = GameData.ItemConfigData[itemId];
+        if (config.ItemMainType is ItemMainTypeEnum.Equipment or ItemMainTypeEnum.Relic &&
+            config.Rarity is ItemRarityEnum.VeryRare or ItemRarityEnum.SuperRare)
+            item.Locked = Player.Data.PrivacySettings.AutoLockHighRarityItems ?? true;
+
+        switch (config.ItemMainType)
         {
             case ItemMainTypeEnum.Material:
             case ItemMainTypeEnum.Pet:

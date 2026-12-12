@@ -27,6 +27,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
             return false;
 
         if (stageInfoList.Count < 3) return false;
+        var preparation = Player.ChallengeManager!.NextPreparationEnergy.Peek();
 
         // Push the three lineups into LineupChallenge / Challenge2 / Challenge3 in stage order.
         var lineupTypes = new[] { ExtraLineupType.LineupChallenge, ExtraLineupType.LineupChallenge2, ExtraLineupType.LineupChallenge3 };
@@ -47,7 +48,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
                 foreach (var avatar in avatars)
                 {
                     avatar.AvatarInfo.SetCurHp(10000, true);
-                    avatar.AvatarInfo.SetCurSp(5000, true);
+                    avatar.AvatarInfo.SetCurSp(preparation.Energy, true);
                 }
                 teamLineup.Mp = Player.LineupManager.GetMaxMp();
             }
@@ -60,6 +61,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         var instance = new ChallengeTierceInstance(Player, tierceConf, preConf)
         {
             CurStageIndex = 0,
+            PreparationEnergy = preparation.Energy,
             RoundsLeftPool = tierceConf.ChallengeCountDown,
             StartPos = Player.Data.Pos!,
             StartRot = Player.Data.Rot!,
@@ -84,6 +86,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         instance.StartRot = entry.StartRot;
         instance.SavedMp = entry.SavedMp;
 
+        Player.ChallengeManager.NextPreparationEnergy.Commit(preparation);
         SaveInstance();
         return true;
     }
@@ -102,7 +105,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         foreach (var avatar in avatars)
         {
             avatar.AvatarInfo.SetCurHp(10000, true);
-            avatar.AvatarInfo.SetCurSp(5000, true);
+            avatar.AvatarInfo.SetCurSp(CurrentInstance.PreparationEnergy, true);
         }
         var teamLineup = Player.LineupManager.GetExtraLineup(lineupType);
         if (teamLineup != null) teamLineup.Mp = Player.LineupManager.GetMaxMp();
@@ -159,6 +162,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         }
 
         if (rosters[(int)stageIndex].Count == 0) return false;
+        var preparation = Player.ChallengeManager!.NextPreparationEnergy.Peek();
 
         var snapshot = new List<List<uint>>();
         for (var i = 0; i < 3; i++)
@@ -177,7 +181,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
                     foreach (var avatar in avatars)
                     {
                         avatar.AvatarInfo.SetCurHp(10000, true);
-                        avatar.AvatarInfo.SetCurSp(5000, true);
+                        avatar.AvatarInfo.SetCurSp(preparation.Energy, true);
                     }
                     teamLineup.Mp = Player.LineupManager.GetMaxMp();
                 }
@@ -189,6 +193,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         {
             CurStageIndex = stageIndex,
             IsSingleStage = true,
+            PreparationEnergy = preparation.Energy,
             RoundsLeftPool = tierceConf.ChallengeCountDown,
             SavedMp = 0,
             StartPos = Player.Data.Pos!,
@@ -222,6 +227,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         instance.StartRot = entry.StartRot;
         instance.SavedMp = entry.SavedMp;
 
+        Player.ChallengeManager.NextPreparationEnergy.Commit(preparation);
         SaveInstance();
         return true;
     }
@@ -264,6 +270,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
             ChallengeId = CurrentInstance.ChallengeId,
             CurStageIndex = CurrentInstance.CurStageIndex,
             IsSingleStage = CurrentInstance.IsSingleStage,
+            PreparationEnergy = CurrentInstance.PreparationEnergy,
             RoundsLeftPool = CurrentInstance.RoundsLeftPool,
             DeadAvatarNum = CurrentInstance.DeadAvatarNum,
             SavedMp = CurrentInstance.SavedMp,
@@ -330,6 +337,7 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         {
             CurStageIndex = snap.CurStageIndex,
             IsSingleStage = snap.IsSingleStage,
+            PreparationEnergy = snap.PreparationEnergy ?? 5000,
             RoundsLeftPool = snap.RoundsLeftPool,
             DeadAvatarNum = snap.DeadAvatarNum,
             SavedMp = snap.SavedMp,
@@ -702,5 +710,6 @@ public partial class ChallengeTierceManager(PlayerInstance player) : BasePlayerM
         public List<int> StageScores { get; set; } = [];
         public List<uint> StageUsedCycles { get; set; } = [];
         public List<uint> StageDeadAvatarNums { get; set; } = [];
+        public int? PreparationEnergy { get; set; }
     }
 }

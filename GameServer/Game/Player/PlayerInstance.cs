@@ -17,6 +17,7 @@ using March7thHoney.GameServer.Game.Activity.FinalityBattle;
 using March7thHoney.GameServer.Game.Activity.MechCraft;
 using March7thHoney.GameServer.Game.Activity.B51Racing;
 using March7thHoney.GameServer.Game.Avatar;
+using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Calyx;
 using March7thHoney.GameServer.Game.Challenge;
@@ -258,6 +259,7 @@ public partial class PlayerInstance(PlayerData data)
         Components.Add(new FiveDimComponent(this));
         Components.Add(new RemoteControlComponent(this));
         Components.Add(new ActivityBangbooManager(this));
+        Components.Add(new BattlePassManager(this));
         Components.Add(new DailyActiveManager(this));
         Components.Add(new PetManager(this));
         Components.Add(new DiceyDungeonManager(this));
@@ -377,6 +379,7 @@ public partial class PlayerInstance(PlayerData data)
         ActivityManager?.RescueTrialAtLogin();
         // Roll today's daily training window (and offer today's daily missions) before the client asks for it.
         // Silent: the client pulls quest and mission data after the login response.
+        await GetComponent<BattlePassManager>().OnLogin();
         await GetComponent<DailyActiveManager>().OnLogin();
 
         // Before the runs are resurrected and the saved scene is loaded: the operator option drops both.

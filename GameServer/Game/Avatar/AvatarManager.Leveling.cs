@@ -284,6 +284,60 @@ public partial class AvatarManager
     private readonly object _exRankActivationGate = new();
     private static readonly Logger ExRankLogger = new("AvatarExRank");
 
+    public async ValueTask<(Retcode Code, int Count)> SetExRankEnabled(int? avatarId, bool enabled)
+    {
+        PacketPlayerSyncScNotify notification;
+        int count;
+        // Use the same gate as material activation so these two ways of writing
+        // the sidecar cannot race and overwrite one another.
+        lock (_exRankActivationGate)
+        {
+            var definitions = AvatarExRankMaterials.Definitions.Values
+                .Where(x => !avatarId.HasValue || x.AvatarId == avatarId.Value).GroupBy(x => x.AvatarId).ToList();
+            if (avatarId.HasValue && definitions.Count == 0) return (Retcode.RetAvatarRankNotMatch, 0);
+            var previous = Data.ExRankIds;
+            var updated = new Dictionary<int, List<int>>(previous);
+            var owned = new Dictionary<int, FormalAvatarInfo>();
+            foreach (var group in definitions)
+            {
+                var avatar = GetFormalAvatar(group.Key);
+                if (avatar?.GetPathInfo(group.Key) == null) continue;
+                var ids = group.Select(x => x.Id).ToHashSet();
+                var selected = (updated.GetValueOrDefault(avatar.BaseAvatarId) ?? [])
+                    .Where(id => !ids.Contains(id)).ToList();
+                if (enabled) selected.AddRange(ids.Order());
+                if (selected.Count == 0) updated.Remove(avatar.BaseAvatarId);
+                else updated[avatar.BaseAvatarId] = selected;
+                owned[avatar.BaseAvatarId] = avatar;
+            }
+            count = owned.Count;
+            if (count == 0) return (avatarId.HasValue ? Retcode.RetAvatarNotExist : Retcode.RetSucc, 0);
+
+            try
+            {
+                DatabaseHelper.UpdateInstancesAtomically(Player.Uid, () =>
+                {
+                    Data.ExRankIds = updated;
+                }, () =>
+                {
+                    Data.ExRankIds = previous;
+                }, Data);
+            }
+            catch (Exception error)
+            {
+                ExRankLogger.Error(I18NManager.Translate("Server.Log.ExRankActivateFailed", avatarId?.ToString() ?? "all", Player.Uid.ToString()), error);
+                return (Retcode.RetSystemBusy, 0);
+            }
+
+            // Rebind even for an off/no-op request. Send the complete path entry,
+            // including an empty ExRank list on off, so clients can replace old state.
+            foreach (var avatar in owned.Values) BindExRankState(avatar);
+            notification = new PacketPlayerSyncScNotify(owned.Values.ToList());
+        }
+        await Player.SendPacket(notification);
+        return (Retcode.RetSucc, count);
+    }
+
     /// <summary>
     /// Client CmdID 400 carries only an ExRank config ID (field 5). Resolve owner and cost server-side.
     /// Normal rank/enhancement and the historical avatar MemoryPack blob are left unchanged.

@@ -25,7 +25,7 @@ public partial class InventoryManager
 
     public async ValueTask<(int, ItemData?)> HandleRelic(
         int relicId, int uniqueId, int level, int mainAffixId = 0, List<(int, int)>? subAffixes = null,
-        bool sync = true)
+        bool sync = true, bool maxSubAffixes = false)
     {
         // Excel
         GameData.RelicConfigData.TryGetValue(relicId, out var itemConfig);
@@ -54,15 +54,21 @@ public partial class InventoryManager
 
         // SubAffixes
         subAffixes ??= [];
-        if (subAffixes.Count > 4) return (3, null);
+        if (subAffixes.Count > 4 || subAffixes.Select(a => a.Item1).Distinct().Count() != subAffixes.Count ||
+            subAffixes.Any(a => !subAffixConfig.ContainsKey(a.Item1) || a.Item2 is < 0 or > 9999))
+            return (3, null);
         relic.AddRelicSubAffix(subAffixes); // Add from input
 
-        var initSubCnt = new Random().Next(3, 5);
+        // Four specified affixes leave no slot for the fourth-affix roll at level three.
+        var initSubCnt = Math.Max(subAffixes.Count, Random.Shared.Next(3, 5));
         relic.AddRandomRelicSubAffix(initSubCnt - subAffixes.Count);
         if (initSubCnt == 3 && level / 3 > 0) relic.AddRandomRelicSubAffix(); // Random add init subAffixes
 
         var remainUpCnt = level / 3 - (4 - initSubCnt) - subAffixes.Sum(x => x.Item2);
         relic.IncreaseRandomRelicSubAffix(remainUpCnt); // Level up
+        if (maxSubAffixes)
+            foreach (var affix in relic.SubAffixes)
+                affix.Step = subAffixConfig[affix.Id].StepNum * affix.Count;
 
         if (sync)
         {
@@ -70,7 +76,7 @@ public partial class InventoryManager
         }
         else
         {
-            await PutItem(relic.ItemId, relic.Count, relic.Rank, relic.Promotion, relic.Level,
+            relic = await PutItem(relic.ItemId, relic.Count, relic.Rank, relic.Promotion, relic.Level,
                 relic.Exp, relic.TotalExp, relic.MainAffix, relic.SubAffixes,
                 relic.ReforgeSubAffixes, relic.UniqueId);
         }

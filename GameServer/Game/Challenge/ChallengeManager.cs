@@ -16,9 +16,13 @@ using March7thHoney.Enums.Item;
 
 namespace March7thHoney.GameServer.Game.Challenge;
 
+public enum ChallengeResetMode { Memory, Story, Boss, Peak, All }
+
 public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
 {
     #region Properties
+
+    public OneShotChallengeEnergy NextPreparationEnergy { get; } = new();
 
     public BaseChallengeInstance? ChallengeInstance { get; set; }
 
@@ -38,13 +42,14 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
             return;
         }
 
-        if (excel.StageNum > 0 && !PrepareChallengeLineup(ExtraLineupType.LineupChallenge))
+        var preparation = NextPreparationEnergy.Peek();
+        if (excel.StageNum > 0 && !PrepareChallengeLineup(ExtraLineupType.LineupChallenge, preparation.Energy))
         {
             await Player.SendPacket(new PacketStartChallengeScRsp((uint)Retcode.RetChallengeLineupEmpty));
             return;
         }
 
-        if (excel.StageNum >= 2 && !PrepareChallengeLineup(ExtraLineupType.LineupChallenge2))
+        if (excel.StageNum >= 2 && !PrepareChallengeLineup(ExtraLineupType.LineupChallenge2, preparation.Energy))
         {
             await Player.SendPacket(new PacketStartChallengeScRsp((uint)Retcode.RetChallengeLineupEmpty));
             return;
@@ -101,6 +106,8 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
             return;
         }
 
+        NextPreparationEnergy.Commit(preparation);
+
         if (instance is ChallengeBossInstance boss)
         {
             if (boss.Config.MazeGroupID2 != 0 && boss.Config.MazeGroupID2 != boss.Config.MazeGroupID1)
@@ -136,6 +143,60 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
         SaveInstance(instance);
     }
 
+    /// <summary>Clear scores only. Reward receipts stay spent even after another full clear.</summary>
+    public int ResetProgress(ChallengeResetMode mode, int? peakGroupId = null)
+    {
+        if (ChallengeInstance != null || Player.ChallengeTierceManager?.CurrentInstance != null ||
+            Player.BattleInstance != null) return -1;
+        if (peakGroupId.HasValue && (mode != ChallengeResetMode.Peak ||
+            !GameData.ChallengePeakGroupConfigData.ContainsKey(peakGroupId.Value))) return -1;
+
+        bool Matches(int id)
+        {
+            if (mode == ChallengeResetMode.All) return true;
+            if (!GameData.ChallengeConfigData.TryGetValue(id, out var config)) return false;
+            return mode switch
+            {
+                ChallengeResetMode.Memory => !config.IsStory() && !config.IsBoss(),
+                ChallengeResetMode.Story => config.IsStory(),
+                ChallengeResetMode.Boss => config.IsBoss(),
+                _ => false
+            };
+        }
+
+        var data = ChallengeData;
+        var count = 0;
+        foreach (var id in data.History.Keys.Where(Matches).ToList())
+            if (data.History.Remove(id)) count++;
+        foreach (var id in data.TierceHistory.Keys.ToList())
+            if (mode == ChallengeResetMode.All ||
+                GameData.ChallengeMazeTierceConfigData.TryGetValue(id, out var stage) && Matches(stage.PreChallengeMazeID))
+            {
+                data.TierceHistory.Remove(id);
+                count++;
+            }
+
+        if (mode is ChallengeResetMode.Peak or ChallengeResetMode.All)
+        {
+            if (peakGroupId is { } groupId)
+            {
+                var group = GameData.ChallengePeakGroupConfigData[groupId];
+                foreach (var id in group.PreLevelIDList)
+                    if (data.PeakLevelDatas.Remove(id)) count++;
+                foreach (var key in data.PeakBossLevelDatas.Keys.Where(k => (k >> 2) == group.BossLevelID).ToList())
+                    if (data.PeakBossLevelDatas.Remove(key)) count++;
+            }
+            else
+            {
+                count += data.PeakLevelDatas.Count + data.PeakBossLevelDatas.Count;
+                data.PeakLevelDatas.Clear();
+                data.PeakBossLevelDatas.Clear();
+            }
+        }
+        if (count > 0) DatabaseHelper.MarkDirty(Player.Uid);
+        return count;
+    }
+
     public void AddHistory(int challengeId, int stars, int score, int scoreOne = 0, int scoreTwo = 0,
         int buffOne = 0, int buffTwo = 0, bool firstNodeWon = false, bool secondNodeWon = false)
     {
@@ -145,8 +206,13 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
             ChallengeData.History[challengeId] = new ChallengeHistoryData(Player.Uid, challengeId);
         var info = ChallengeData.History[challengeId];
 
-        // Set
         info.SetStars(stars);
+        // Stars can improve independently, but the split, buffs and win flags belong to the best score.
+        if (info.Score > 0 && score <= info.Score)
+        {
+            DatabaseHelper.MarkDirty(Player.Uid);
+            return;
+        }
         info.Score = score;
         info.ScoreOne = scoreOne;
         info.ScoreTwo = scoreTwo;
@@ -538,7 +604,7 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
         }
     }
 
-    private bool PrepareChallengeLineup(ExtraLineupType lineupType)
+    private bool PrepareChallengeLineup(ExtraLineupType lineupType, int energy)
     {
         var lineup = Player.LineupManager!.GetExtraLineup(lineupType);
         if (lineup == null) return false;
@@ -549,7 +615,7 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
         foreach (var avatar in avatars)
         {
             avatar.AvatarInfo.SetCurHp(GameConstants.FULL_HP, true);
-            avatar.AvatarInfo.SetCurSp(5000, true);
+            avatar.AvatarInfo.SetCurSp(energy, true);
         }
 
         lineup.Mp = Player.LineupManager.GetMaxMp();

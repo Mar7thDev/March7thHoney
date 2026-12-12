@@ -1,8 +1,6 @@
-using March7thHoney.Data;
 using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
-using March7thHoney.Database.Inventory;
-using March7thHoney.GameServer.Server.Packet.Send.Lineup;
+using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.Internationalization;
 
@@ -18,10 +16,17 @@ public class CommandRemove : ICommand
     }
 
     [CommandMethod("0 character")]
-    public async ValueTask RemoveCharacter(CommandArg arg)
+    public ValueTask RemoveCharacter(CommandArg arg) => RemoveOwnedAvatar(arg);
+
+    internal static async ValueTask RemoveOwnedAvatar(CommandArg arg)
     {
+        if (!arg.Sender.HasPermission(CommandPermissions.Remove))
+        {
+            await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.NoPermission"));
+            return;
+        }
         var player = arg.Target?.Player;
-        if (player == null)
+        if (player?.AvatarManager == null)
         {
             await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.PlayerNotFound"));
             return;
@@ -33,47 +38,20 @@ public class CommandRemove : ICommand
             return;
         }
 
-        var baseAvatarId = GameData.MultiplePathAvatarConfigData.TryGetValue(avatarId, out var multiPathAvatar)
-            ? multiPathAvatar.BaseAvatarID
-            : avatarId;
-        var avatar = player.AvatarManager!.Data.FormalAvatars
-            .FirstOrDefault(x => x.BaseAvatarId == baseAvatarId);
-        if (avatar == null)
+        var status = player.AvatarManager.CheckDeleteAvatar(avatarId);
+        if (status == DeleteAvatarStatus.Success && !IsDryRun(arg) && HasConfirmation(arg))
+            status = await player.AvatarManager.DeleteAvatar(avatarId);
+        var word = I18NManager.Translate("Word.Avatar");
+        await arg.SendMsg(status switch
         {
-            await arg.SendMsg(I18NManager.Translate("Game.Command.Remove.NotFound",
-                I18NManager.Translate("Word.Avatar"), avatarId.ToString()));
-            return;
-        }
-
-        if (IsDryRun(arg))
-        {
-            await arg.SendMsg(I18NManager.Translate("Game.Command.Remove.DryRun",
-                "1", I18NManager.Translate("Word.Avatar")));
-            return;
-        }
-
-        if (!HasConfirmation(arg))
-        {
-            await arg.SendMsg(I18NManager.Translate("Game.Command.Remove.RequiresConfirm"));
-            return;
-        }
-
-        UnequipAvatarItems(player.InventoryManager!.Data.EquipmentItems, player.InventoryManager.Data.RelicItems, avatar);
-        player.AvatarManager.Data.FormalAvatars.Remove(avatar);
-        player.AvatarManager.Data.ExRankIds.Remove(avatar.BaseAvatarId);
-        player.AvatarManager.Data.AssistAvatars.RemoveAll(x => x == avatar.BaseAvatarId || x == avatar.AvatarId);
-        player.AvatarManager.Data.DisplayAvatars.RemoveAll(x => x == avatar.BaseAvatarId || x == avatar.AvatarId);
-
-        foreach (var lineup in player.LineupManager!.Data.Lineups.Values)
-            lineup.BaseAvatars?.RemoveAll(x => x.BaseAvatarId == avatar.BaseAvatarId);
-
-        await player.SendPacket(new PacketPlayerSyncScNotify(player.AvatarManager.Data.FormalAvatars));
-        if (player.LineupManager.GetCurLineup() != null)
-            await player.SendPacket(new PacketSyncLineupNotify(player.LineupManager.GetCurLineup()!));
-
-        DatabaseHelper.MarkDirty(player.Uid);
-        await arg.SendMsg(I18NManager.Translate("Game.Command.Remove.Success",
-            "1", I18NManager.Translate("Word.Avatar")));
+            DeleteAvatarStatus.NotFound => I18NManager.Translate("Game.Command.Remove.NotFound", word, avatarId.ToString()),
+            DeleteAvatarStatus.ProtectedAvatar => I18NManager.Translate("Game.Command.Remove.ProtectedAvatar"),
+            DeleteAvatarStatus.LastAvatar => I18NManager.Translate("Game.Command.Remove.LastAvatar"),
+            DeleteAvatarStatus.Busy => I18NManager.Translate("Game.Command.Remove.Busy"),
+            _ when IsDryRun(arg) => I18NManager.Translate("Game.Command.Remove.DryRun", "1", word),
+            _ when !HasConfirmation(arg) => I18NManager.Translate("Game.Command.Remove.RequiresConfirm"),
+            _ => I18NManager.Translate("Game.Command.Remove.Success", "1", word)
+        });
     }
 
     [CommandMethod("0 equipment")]
@@ -154,29 +132,5 @@ public class CommandRemove : ICommand
     {
         return arg.Args.Any(x => x.Equals("--dry-run", StringComparison.OrdinalIgnoreCase) ||
                                  x.Equals("dry-run", StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static void UnequipAvatarItems(
-        List<ItemData> equipmentItems,
-        List<ItemData> relicItems,
-        FormalAvatarInfo avatar)
-    {
-        foreach (var path in avatar.PathInfos.Values)
-        {
-            if (path.EquipId != 0)
-            {
-                var equipment = equipmentItems.FirstOrDefault(x => x.UniqueId == path.EquipId);
-                if (equipment != null) equipment.EquipAvatar = 0;
-                path.EquipId = 0;
-            }
-
-            foreach (var relicId in path.Relic.Values)
-            {
-                var relic = relicItems.FirstOrDefault(x => x.UniqueId == relicId);
-                if (relic != null) relic.EquipAvatar = 0;
-            }
-
-            path.Relic.Clear();
-        }
     }
 }

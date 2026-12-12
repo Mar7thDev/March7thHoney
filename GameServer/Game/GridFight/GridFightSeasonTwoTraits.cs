@@ -1,3 +1,4 @@
+using March7thHoney.Util;
 using March7thHoney.Data;
 
 namespace March7thHoney.GameServer.Game.GridFight;
@@ -542,6 +543,9 @@ public sealed partial class GridFightSession
                       .OrderByDescending(entry => entry.Star)
                       .FirstOrDefault();
         if (row == null) return 0;
+        // GridFightPhanionUniqueTrait changed this row in the 4.7.55 export.
+        if (row is { Rarity: 4, Star: 3 } && ConfigManager.Config.Path.ResourceVersion == "4.7.55")
+            return ChrysosHeirRoleIds.Contains(roleId) ? 260u : 200u;
         if (!ChrysosHeirRoleIds.Contains(roleId)) return row.SavedValueAdd;
         // Phainon trait text: a converted Chrysos heir (黄金裔) gives 30% more (MazeBuff 130020201 #14 = TraitBasicInfo
         // 300202 BaseDescParamList[0] = 0.3).

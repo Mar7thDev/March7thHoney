@@ -190,6 +190,13 @@ var probeInfo = new CommandInfoAttribute("regression-probe", "probe", "probe");
 var probe = new ProbeCommand();
 var generated = (Dictionary<string, GeneratedCommand>)typeof(CommandManager)
     .GetField("_generated", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(manager)!;
+Check("ported commands are in generated dispatch with the existing permissions",
+    manager.CommandInfo["energy"].Permission == CommandPermissions.Give &&
+    manager.CommandInfo["set"].Permission == CommandPermissions.Avatar &&
+    manager.CommandInfo["re"].Permission == CommandPermissions.Clear &&
+    manager.CommandInfo["grid"].Permission == CommandPermissions.Grid);
+foreach (var cmd in new[] { "/energy max", "/re hdhy", "/set all plus", "/grid dl 100", "/avatar del 1001", "/clear 1" })
+    Check($"{cmd} requires a selected target", await Execute(cmd) == I18NManager.Translate("Game.Command.Notice.PlayerNotFound").TrimEnd());
 manager.Commands[probeInfo.Name] = probe;
 manager.CommandInfo[probeInfo.Name] = probeInfo;
 generated[probeInfo.Name] = new GeneratedCommand(probeInfo, probe, [],

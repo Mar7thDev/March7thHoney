@@ -13,6 +13,9 @@ namespace March7thHoney.Command.Command.Cmd;
 [CommandInfo("avatar", "Game.Command.Avatar.Desc", "Game.Command.Avatar.Usage", ["av", "ava"], permission: CommandPermissions.Avatar)]
 public class CommandAvatar : ICommand
 {
+    [CommandMethod("0 del")]
+    public ValueTask DeleteAvatar(CommandArg arg) => CommandRemove.RemoveOwnedAvatar(arg);
+
     [CommandMethod("talent")]
     public async ValueTask SetTalent(CommandArg arg)
     {

@@ -410,6 +410,10 @@ public static partial class GameData
     public static Dictionary<int, ItemUseBuffDataExcel> ItemUseBuffDataData { get; private set; } = [];
     public static Dictionary<int, ItemUseDataExcel> ItemUseDataData { get; private set; } = [];
     public static Dictionary<int, EquipmentConfigExcel> EquipmentConfigData { get; private set; } = [];
+    public static Dictionary<int, BattlePassConfigExcel> BattlePassConfigData { get; } = [];
+    public static Dictionary<int, BattlePassLevelExcel> BattlePassLevelData { get; } = [];
+    public static Dictionary<int, BattlePassWeekConfigExcel> BattlePassWeekConfigData { get; } = [];
+    public static AvatarEnergyConfig AvatarEnergy { get; set; } = new();
     public static HashSet<int> BattlePassRewardItemIds { get; } = [];
     public static Dictionary<int, EquipmentExpTypeExcel> EquipmentExpTypeData { get; } = [];
     public static Dictionary<int, EquipmentExpItemConfigExcel> EquipmentExpItemConfigData { get; private set; } = [];

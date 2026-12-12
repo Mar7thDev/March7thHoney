@@ -85,6 +85,7 @@ public static class CustomConfigFiles
         Json<RealityShowConfig>("RealityShow", "RealityShow", value => GameData.RealityShowConfig = value, true),
         Json<SceneRainbowGroupPropertyConfig>("SceneRainbowGroupProperty", "Scene Rainbow Group Property",
             value => GameData.SceneRainbowGroupPropertyData = value, true),
+        Json<AvatarEnergyConfig>("AvatarEnergy", "Avatar Energy", value => GameData.AvatarEnergy = value),
         Json<ChallengePeakOverrideConfig>("ChallengePeak", "ChallengePeak Override",
             value => GameData.ChallengePeakOverrideConfig = value, true),
         Json<GridFightRewardRulesConfig>("GridFightRewardRules", "GridFight Reward Rules",

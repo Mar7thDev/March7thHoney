@@ -289,6 +289,9 @@ public partial class PrivacySettingsPb
     // 1600. New members may only be appended at the end (MemoryPack).
     public bool HideHeadFrame { get; set; }
 
+    // A missing member in an older save means the default (enabled). Only new items are affected.
+    public bool? AutoLockHighRarityItems { get; set; }
+
     public PlayerSettingInfo ToSettingProto()
     {
         return new PlayerSettingInfo
@@ -297,7 +300,8 @@ public partial class PrivacySettingsPb
             // have not been identified since 4.3 renumbered PlayerSettingInfo.
             GNFDDPEMMFN = DisplayChallengeLineup,
             FDHEPCKLCAM = DisplayCollection,
-            BOMGNMDOGLM = HideHeadFrame
+            BOMGNMDOGLM = HideHeadFrame,
+            AACOEHCFNDB = AutoLockHighRarityItems ?? true
         };
     }
 }

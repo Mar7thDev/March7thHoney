@@ -247,6 +247,8 @@ public partial class GridFightRunSnapshot
     public List<GridFightNpcSnapshot> OwlbertNpcs { get; set; } = [];
     public uint AdvancedRefreshVisionRefreshCount { get; set; }
     public uint GoldOwlbertPaidThisNode { get; set; }
+    // Appended for old snapshots. Zero keeps the division's base difficulty.
+    public uint InitialDifficultyOverride { get; set; }
 }
 
 [MemoryPackable]

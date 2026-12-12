@@ -19,6 +19,7 @@ public class ChallengeTierceInstance : BaseChallengeInstance
 
     public uint ChallengeId => (uint)Config.ID;
     public uint CurStageIndex { get; set; }
+    public int PreparationEnergy { get; init; } = 5000;
     public bool IsSingleStage { get; set; }
     public int RoundsLeftPool { get; set; }
     public uint DeadAvatarNum { get; set; }

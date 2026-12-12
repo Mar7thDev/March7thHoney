@@ -49,7 +49,14 @@ public sealed partial class GridFightManager : BasePlayerManager
             !GameData.GridFightDivisionInfoData.TryGetValue(divisionId, out var division) ||
             division.SeasonID != season)
             return false;
-        Session = new GridFightSession(Catalog, season, divisionId, isOverlock, _nextSessionUniqueId++);
+        lock (_startGate)
+        {
+            Session = new GridFightSession(Catalog, season, divisionId, isOverlock, _nextSessionUniqueId++)
+            {
+                InitialDifficultyOverride = _nextInitialDifficulty
+            };
+            _nextInitialDifficulty = 0;
+        }
         HasSettledSession = false;
         _lastBattleDamageStatistics = new GridFightDamageSttInfo();
         Persist();

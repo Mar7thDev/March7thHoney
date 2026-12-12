@@ -195,11 +195,8 @@ public partial class FormalAvatarInfo : BaseAvatarInfo
             Slot = (uint)slot,
             AvatarType = avatarType,
             Hp = info.IsExtraLineup() ? (uint)ExtraLineupHp : (uint)CurrentHp,
-            SpBar = new SpBarInfo
-            {
-                CurSp = info.IsExtraLineup() ? (uint)ExtraLineupSp : (uint)CurrentSp,
-                MaxSp = 10000
-            }
+            SpBar = GameData.AvatarEnergy.ToSpBar(AvatarId, GetCurSp(info.IsExtraLineup()),
+                avatarType == AvatarType.AvatarGridFightType)
         };
     }
 
@@ -271,7 +268,8 @@ public partial class FormalAvatarInfo : BaseAvatarInfo
             Rank = (uint)pathInfo.Rank,
             Index = (uint)collection.LineupInfo.GetSlot(BaseAvatarId),
             Hp = (uint)GetCurHp(isBattle),
-            SpBar = new SpBarInfo { CurSp = (uint)GetCurSp(isBattle), MaxSp = 10000 },
+            SpBar = GameData.AvatarEnergy.ToSpBar(avatarId, GetCurSp(isBattle),
+                avatarType == AvatarType.AvatarGridFightType),
             WorldLevel = (uint)collection.PlayerData.WorldLevel,
             EnhancedId = (uint)pathInfo.EnhanceId
         };
@@ -691,11 +689,8 @@ public partial class SpecialAvatarInfo : BaseAvatarInfo
             Slot = (uint)slot,
             AvatarType = avatarType,
             Hp = info.IsExtraLineup() ? (uint)ExtraLineupHp : (uint)CurrentHp,
-            SpBar = new SpBarInfo
-            {
-                CurSp = info.IsExtraLineup() ? (uint)ExtraLineupSp : (uint)CurrentSp,
-                MaxSp = 10000
-            }
+            SpBar = GameData.AvatarEnergy.ToSpBar(AvatarId, GetCurSp(info.IsExtraLineup()),
+                avatarType == AvatarType.AvatarGridFightType)
         };
     }
 
@@ -711,11 +706,8 @@ public partial class SpecialAvatarInfo : BaseAvatarInfo
             Rank = (uint)GetCurPathInfo().Rank,
             Index = (uint)collection.LineupInfo.GetSlot(BaseAvatarId),
             Hp = (uint)GetCurHp(collection.LineupInfo.LineupType != 0),
-            SpBar = new SpBarInfo
-            {
-                CurSp = (uint)GetCurSp(collection.LineupInfo.LineupType != 0),
-                MaxSp = 10000
-            },
+            SpBar = GameData.AvatarEnergy.ToSpBar(AvatarId, GetCurSp(collection.LineupInfo.LineupType != 0),
+                avatarType == AvatarType.AvatarGridFightType),
             WorldLevel = (uint)collection.PlayerData.WorldLevel,
             EnhancedId = (uint)GetCurPathInfo().EnhanceId
         };

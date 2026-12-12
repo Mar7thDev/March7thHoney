@@ -261,6 +261,7 @@ public sealed partial class GridFightSession
     public uint MortenaxBladeTraitEffectParam => MortenaxBladeTraitEffectParamValue;
 
     public uint Season { get; }
+    public uint InitialDifficultyOverride { get; init; }
     public uint DivisionId { get; }
     public bool IsOverlock { get; }
     public uint UniqueId { get; }
@@ -1968,7 +1969,8 @@ public sealed partial class GridFightSession
     {
         get
         {
-            var value = (ulong)_catalog.GetEnemyDifficultyLevel(DivisionId) +
+            var baseline = InitialDifficultyOverride == 0 ? _catalog.GetEnemyDifficultyLevel(DivisionId) : InitialDifficultyOverride;
+            var value = (ulong)baseline +
                         ActiveInvestmentIds.Where(id => !_difficultyExemptInvestmentIds.Contains(id)).Aggregate(0UL,
                             (sum, id) => sum + _catalog.GetInvestmentDifficultyAdd(DivisionId, id)) +
                         (BattlePlan?.DifficultyAdd ?? 0) +

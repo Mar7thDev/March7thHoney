@@ -763,6 +763,10 @@ public static partial class AccountRiskHelper
             string.Equals(commandName, "unlockall", StringComparison.OrdinalIgnoreCase))
             return true;
 
+        if (string.Equals(commandName, "set", StringComparison.OrdinalIgnoreCase) &&
+            args.Any(a => a.Equals("all", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
         if (string.Equals(commandName, "avatar", StringComparison.OrdinalIgnoreCase) &&
             args.Any(a => a == "-1"))
             return true;

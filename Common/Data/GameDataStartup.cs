@@ -1,3 +1,4 @@
+using March7thHoney.Data.Excel;
 using March7thHoney.Internationalization;
 using March7thHoney.Util;
 
@@ -48,6 +49,14 @@ public static class GameDataStartup
 
             // Keep version-specific runtime overlays out of newly generated caches.
             ResourceManager.ApplyResourceCompatibility(ConfigManager.Config.Path.ResourceVersion);
+        }
+
+        // Optional pass tables stay outside the positional resource snapshot. Raw boots loaded them in LoadExcel.
+        if (!loadedFromResources)
+        {
+            ResourceManager.LoadSingleExcelResource(typeof(BattlePassConfigExcel));
+            ResourceManager.LoadSingleExcelResource(typeof(BattlePassLevelExcel));
+            ResourceManager.LoadSingleExcelResource(typeof(BattlePassWeekConfigExcel));
         }
 
         CustomConfigFiles.Load(loadedFromResources ? CustomConfigPass.AfterResourceLoad : CustomConfigPass.AfterCacheLoad);

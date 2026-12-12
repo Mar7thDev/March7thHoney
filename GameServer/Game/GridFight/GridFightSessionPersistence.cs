@@ -57,6 +57,7 @@ public sealed partial class GridFightSession
         return new GridFightRunSnapshot
         {
             Season = Season,
+            InitialDifficultyOverride = InitialDifficultyOverride,
             DivisionId = DivisionId,
             IsOverlock = IsOverlock,
             UniqueId = UniqueId,
@@ -448,6 +449,7 @@ public sealed partial class GridFightSession
     {
         _catalog = catalog;
         Season = s.Season;
+        InitialDifficultyOverride = s.InitialDifficultyOverride;
         DivisionId = s.DivisionId;
         IsOverlock = s.IsOverlock;
         UniqueId = s.UniqueId;

@@ -167,6 +167,8 @@ internal static class RiskControlRegression
 
             // A restricted producer can still use ordinary commands.
             AccountRiskHelper.EvaluateAndEnforce(farmAccounts[2], "review");
+            check("the batch guard also covers bulk ExRank activation",
+                !AccountRiskHelper.TryAuthorizeAndRecordCommand(farmAccounts[2].Uid, "set", ["all", "plus"], out _));
             check("batch command guard blocks /giveall while permitting non-batch commands like /help",
                 !AccountRiskHelper.TryAuthorizeAndRecordCommand(farmAccounts[2].Uid, "giveall", [], out var denyMsg) &&
                 !string.IsNullOrEmpty(denyMsg) &&

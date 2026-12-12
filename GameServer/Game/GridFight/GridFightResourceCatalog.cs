@@ -69,7 +69,6 @@ public sealed class GridFightResourceCatalog
     private const uint FinalBattleTurnHealingTalentId = 2011;
     private const int FinalBattleTurnThresholdEffectIndex = 1;
     private const int FinalBattleTurnHealingEffectIndex = 2;
-    private const uint BossRoleStar = 2;
     private const uint BossFormationMaxTeammateCount = 5;
     // Per-run restriction seed for automatic role sources. These roles stay in the global
     // pool so GM/direct grants, portals and investment effects remain valid; shop, supply
@@ -1203,7 +1202,8 @@ public sealed class GridFightResourceCatalog
             return BuildPlan(
                 activeCampIds.ElementAtOrDefault(bossIndex),
                 node,
-                [BuildBossMonsterPlans(activeCampIds.ElementAtOrDefault(bossIndex), bosses[bossIndex])],
+                [BuildBossMonsterPlans(activeCampIds.ElementAtOrDefault(bossIndex), bosses[bossIndex],
+                    GameData.GridFightRuntimeConfig.BossStar(node.ChapterId))],
                 [ResolveFormationWaveId(BossFormationMaxTeammateCount)]);
         }
 
@@ -1394,9 +1394,22 @@ public sealed class GridFightResourceCatalog
 
     private static IReadOnlyList<GridFightMonsterPlan> BuildBossMonsterPlans(
         uint campId,
-        GridFightMonsterExcel boss)
+        GridFightMonsterExcel boss, uint requestedStar)
     {
-        var result = new List<GridFightMonsterPlan> { new(boss, BossRoleStar) };
+        // Older tables may not have the requested HP group. Keep those formations at the former two stars.
+        uint ResolveStar(GridFightMonsterExcel monster)
+        {
+            var group = requestedStar switch
+            {
+                1 => monster.Star1EliteGroup3,
+                3 => monster.Star3EliteGroup3,
+                4 => monster.Star4EliteGroup3,
+                _ => 0u
+            };
+            return group != 0 && GameData.GridFightEliteGroupData.ContainsKey(group) ? requestedStar : 2u;
+        }
+
+        var result = new List<GridFightMonsterPlan> { new(boss, ResolveStar(boss)) };
         if (!GameData.MonsterConfigData.TryGetValue((int)boss.MonsterID, out var bossConfig)) return result;
 
         var componentByTemplate = GetCampMonsters(campId, monster => monster.MonsterTier == 0)
@@ -1425,7 +1438,7 @@ public sealed class GridFightResourceCatalog
             .FirstOrDefault();
         if (components == null) return result;
 
-        result.AddRange(components.Select(monster => new GridFightMonsterPlan(monster, BossRoleStar)));
+        result.AddRange(components.Select(monster => new GridFightMonsterPlan(monster, ResolveStar(monster))));
         return result;
     }
 
