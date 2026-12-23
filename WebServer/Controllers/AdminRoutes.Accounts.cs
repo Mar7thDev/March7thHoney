@@ -215,7 +215,9 @@ public static partial class AdminRoutes
         return Success(new AccountOnlineWrap(ToAccountSummary(account), activeConnection != null));
     }
 
-    private static async Task<IResult> ResetAccountGameplay(int uid)
+    // ?enable_mission=true|false stamps the per-account mission switch on the fresh save; without it the save follows
+    // ServerOption.EnableMission, as before.
+    private static async Task<IResult> ResetAccountGameplay(int uid, bool? enable_mission)
     {
         var account = AccountData.GetAccountByUid(uid);
         if (account == null)
@@ -224,7 +226,7 @@ public static partial class AdminRoutes
         if (DatabaseHelper.Instance == null)
             return Error("Database is not initialized");
 
-        var wasOnline = await PlayerResetHelper.ResetGameplayAsync(uid);
+        var wasOnline = await PlayerResetHelper.ResetGameplayAsync(uid, enable_mission);
 
         return Success(new AccountOnlineWrap(ToAccountSummary(account), wasOnline));
     }
