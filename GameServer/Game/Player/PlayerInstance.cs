@@ -463,6 +463,7 @@ public partial class PlayerInstance(PlayerData data)
         GridFightManager?.Persist();
         // A control handover belongs to the session only; a disconnected client must not retain it on re-login.
         GetComponentOrDefault<RemoteControlComponent>()?.ClearRemoteControl();
+        DatabaseHelper.RequestSave();
     }
 
     public async ValueTask SendPacket(BasePacket packet)

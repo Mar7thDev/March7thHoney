@@ -33,6 +33,15 @@ public class DatabaseHelper
     private static readonly Dictionary<int, int> FlushHolds = [];
     // Set when a flush skipped a held UID, so the save thread retries within a second instead of the next 5 minutes.
     private static volatile bool _heldRetryPending;
+
+    // Set by RequestSave; the save thread then flushes on its next tick instead of waiting out the five minutes.
+    private static volatile bool _saveRequested;
+
+    /// <summary>
+    ///     Asks the save thread to flush on its next tick (within a second), without blocking the caller. Used when a
+    ///     player leaves, so a server stopped soon after does not lose that session.
+    /// </summary>
+    public static void RequestSave() => _saveRequested = true;
     private static readonly TimeSpan HoldWaitTimeout = TimeSpan.FromSeconds(10);
     public static long LastSaveTick = DateTime.UtcNow.Ticks;
     public static Thread? SaveThread;
@@ -460,7 +469,9 @@ public class DatabaseHelper
 
     public void CalcSaveDatabase()
     {
-        if (!_heldRetryPending && LastSaveTick + TimeSpan.TicksPerMinute * 5 > DateTime.UtcNow.Ticks) return;
+        if (!_heldRetryPending && !_saveRequested && LastSaveTick + TimeSpan.TicksPerMinute * 5 > DateTime.UtcNow.Ticks)
+            return;
+        _saveRequested = false;
         SaveDatabase();
     }
 
