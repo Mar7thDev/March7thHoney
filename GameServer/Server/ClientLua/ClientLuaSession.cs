@@ -51,8 +51,8 @@ public sealed class ClientLuaSession(Connection connection)
     }
 
     /// <summary>
-    ///     Sends the watermark and the network status overlay as one chunk. The watermark runs inside its own pcall so
-    ///     that an error raised there cannot keep the status overlay from being applied or reset.
+    ///     Sends the watermark, the network status overlay and the client UI patches as one chunk. The watermark runs
+    ///     inside its own pcall so that an error raised there cannot keep the status overlay from being applied or reset.
     /// </summary>
     public async Task SendClientUiAsync()
     {
@@ -60,6 +60,8 @@ public sealed class ClientLuaSession(Connection connection)
         var watermark = WatermarkLua.Build(player);
         var signal = NetStatusLua.Build(ConfigManager.Config.ServerOption.NetStatus);
         var lua = watermark == null ? signal : $"pcall(function()\n{watermark}\nend)\n{signal}";
+        // Resent with the overlay after every pause; the patches are written to be applied again safely.
+        lua += "\n" + PerformanceRecallLua.Script;
         await SendAsync(Encoding.UTF8.GetBytes(lua));
     }
 }
