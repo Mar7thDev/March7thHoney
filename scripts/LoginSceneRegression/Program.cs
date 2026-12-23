@@ -1587,8 +1587,9 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
                                      Math.Abs(progress.LBEGAHHDKBE - DateTimeOffset.UtcNow.ToUnixTimeSeconds()) < 60));
     // Player return (循行归程) is not implemented server-side; its modules must stay off the schedule, otherwise the
     // client falls back to the 3.6 return page whose bundle the 4.7 client no longer ships (black screen).
-    // 1001901 = PlayerReturnPanel, 1018301/1018401 = PlayerReturnConfig 29/30 (ExcelOutput/PlayerReturnConfig.json).
-    int[] playerReturnModules = [1001901, 1018301, 1018401];
+    // 1001901 = PlayerReturnPanel, 1018301/1018401/1018501 = PlayerReturnConfig 29/30/31
+    // (ExcelOutput/PlayerReturnConfig.json).
+    int[] playerReturnModules = [1001901, 1018301, 1018401, 1018501];
     using var scheduleJson = System.Text.Json.JsonDocument.Parse(
         File.ReadAllText(Path.Combine(repository, "Config/Custom/ActivityConfig.json")));
     var scheduledModules = scheduleJson.RootElement.GetProperty("scheduleData").EnumerateArray()
@@ -3397,22 +3398,30 @@ File.Copy(Path.Combine(repository, "Config/Custom/ActivityConfig.json"), Path.Co
 var schedule = ResourceManager.LoadCustomFile<ActivityConfig>("Activity", "ActivityConfig");
 // The Role Trial modules of the captured 4.6 official schedule (ActivityModuleDemo -> AvatarDemoConfig TrialActivity).
 // Modules the 4.7 client moved to another activity (2000603 -> 20016, 2002303 -> 20024, 2002502 -> 20027) keep
-// being scheduled under that activity.
+// being scheduled under that activity. 2008901 to 2009900 are the trials the 4.8.0 client adds.
 int[] trialModules = [2000603, 2001101, 2001102, 2001103, 2001104, 2001105, 2001106, 2001107, 2001108, 2001109,
-    2002303, 2002502, 2006301, 2006302, 2008201, 2008401, 2008601, 2008701, 2009301];
+    2002303, 2002502, 2006301, 2006302, 2008201, 2008401, 2008601, 2008701, 2009301, 2008901, 2009001, 2009701, 2009800, 2009900];
 Check("activity schedule lists every Role Trial module", schedule != null &&
-    trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027 or 20064 or 20087 or 20091 or 20092 or 20093)));
+    trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027 or 20064 or 20087 or 20091 or 20092 or 20093 or 20097 or 20098 or 20099)));
 
 // Banners.json is parsed row by row and a bad row is only skipped with a warning, so check that every pool survives
-// loading and only references avatars and light cones present in the resource cache. The OSBETAWin4.7.51 client only
-// knows the pools in its GachaBasicInfo (1001, 4001, 2001/2002, 3001/3002): GachaModule._CmdGetGachaInfoScRsp looks
-// every gacha_id up there and throws on the first unknown one, which dropped the whole list, so only the standard
-// pool is configured.
+// loading and only references avatars and light cones present in the resource cache.
+// GachaModule._CmdGetGachaInfoScRsp looks every gacha_id up in the client's GachaBasicInfo and throws on the first
+// unknown one, which drops the whole list, so the ids have to come from that table. These are from OSPRODWin4.8.0,
+// one pool per limited 5-star; the 4.7.5x test clients know only 1001, 4001, 2001/2002 and 3001/3002 and show none.
 File.Copy(Path.Combine(repository, "Config/Custom/Banners.json"), Path.Combine(scratch, "Custom/Banners.json"));
 var banners = ResourceManager.LoadBanners();
-int[] bannerIds = [1001];
-Check("banner config loads only pools the 4.7.51 client knows, with known rate-up items",
-    banners.Banners.Select(b => b.GachaId).Order().SequenceEqual(bannerIds) &&
+int[] standardAvatars = [1003, 1004, 1101, 1104, 1107, 1209, 1211];
+var limitedAvatars = GameData.AvatarConfigData.Values
+    .Where(a => a.Rarity == RarityEnum.CombatPowerAvatarRarityType5 && a.AvatarID < 8000 &&
+                !standardAvatars.Contains(a.AvatarID))
+    .Select(a => a.AvatarID).Order().ToList();
+var avatarPools = banners.Banners
+    .Where(b => b.GachaType is GachaTypeEnum.AvatarUp or GachaTypeEnum.CollaborationAvatarUp).ToList();
+Check("banner config has the standard pool and one pool per limited 5-star avatar, with known rate-up items",
+    banners.Banners.Any(b => b.GachaId == 1001) &&
+    banners.Banners.Select(b => b.GachaId).Distinct().Count() == banners.Banners.Count &&
+    avatarPools.SelectMany(b => b.RateUpItems5).Order().SequenceEqual(limitedAvatars) &&
     banners.Banners.All(b => b.RateUpItems5.Concat(b.RateUpItems4).Concat(b.PrizeItems)
         .All(id => GameData.AvatarConfigData.ContainsKey(id) || GameData.EquipmentConfigData.ContainsKey(id))));
 

@@ -89,7 +89,7 @@ dotnet run --project Proto/Tool/ProtoOrganizer -c Release -- cmdids
 
 ## 4.8 协议备注
 
-当前定义来自 OSBETAWin4.7.51 客户端的 Demiurge 静态 dump（`BinaryVersion.bytes` 标注 `EngineReleaseV4.8`，GameAssembly 链接于 2026-11-05）。协议版本按测试客户端对应的正式版本命名：4.6.5x 客户端对应 4.7，4.7.5x 客户端对应 4.8；`GameConstants.GAME_VERSION` 写客户端自报的 `4.7.51`。
+当前定义来自 OSBETAWin4.7.51 客户端的 Demiurge 静态 dump（`BinaryVersion.bytes` 标注 `EngineReleaseV4.8`，GameAssembly 链接于 2026-11-05）。协议版本按测试客户端对应的正式版本命名：4.6.5x 客户端对应 4.7，4.7.5x 客户端对应 4.8；`GameConstants.GAME_VERSION` 写正式服客户端自报的 `4.8.0`，`GameVersionInt` 为 `4800`。2026-12-23 用这里的 `GateServer` 定义解析了官方对 `OSPRODWin4.8.0` 和 `CNPRODWin4.8.0` 的网关响应：没有字段的线类型冲突，前者 45 个字段全部已知，后者有 3 个字段（288、1238、1597）不在 dump 中。其余消息尚未和正式服客户端对照。
 
 4.7 -> 4.8 的变化（完整记录见 `4.8` 分支的 `Proto/4.8/migration-report.txt`）：2717 个 cmdId 中 2685 个换号，4040 条消息字段重新编号，新增 63 条消息与 4 个枚举（均为混淆名，含两组新命令目录：`MFNJLCNMBON` 对应邦布联动 `RPG.Client.ActivityBangboo`，`LDJDDDDPLLH` 对应骰子收容 `RPG.Client.DiceyDungeon`，后者的消息与字段对照见[骰子收容](dicey-dungeon.zh-CN.md)），26 条消息形状变化，集中在 GridFight。需要服务端跟进的有三处：
 
