@@ -87,11 +87,6 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         var list = new List<MissionSync?>();
         foreach (var i in mission.MissionInfo?.StartSubMissionList ?? [])
             list.Add(await AcceptSubMission(i, sendPacket));
-        if (missionId == 1000400)
-        {
-            await Player.AvatarManager!.AddAvatar(1003);
-            await Player.LineupManager!.AddAvatarToCurTeam(1003);
-        }
 
         // message
         foreach (var sectionConfigExcel in GameData.MessageSectionConfigData.Values.Where(x =>
@@ -1577,6 +1572,23 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         return mainMission.MissionInfo.SubMissionList
             .Select(x => x.LevelFloorID)
             .FirstOrDefault(x => x > 0);
+    }
+
+    /// <summary>
+    ///     Story commands (rollback, reaccept) change mission state without moving the player. The mission's
+    ///     first beat often only starts on its own floor, and the client may refuse to teleport there by itself while
+    ///     the story is rewound, so the player is taken to that floor unless already on it. Returns the floor moved to,
+    ///     or 0 when nothing moved.
+    /// </summary>
+    public async ValueTask<int> MoveToMissionFloor(int mainMissionId)
+    {
+        if (Player.SceneInstance == null) return 0;
+        var floorId = GetMissionFloorId(mainMissionId);
+        if (floorId == 0 || Player.Data.FloorId == floorId) return 0;
+        var entrance = FindEntranceForFloor(floorId);
+        if (entrance == null) return 0;
+        await Player.EnterScene(entrance.ID, 0, true);
+        return Player.Data.FloorId == floorId ? floorId : 0;
     }
 
     /// <summary>Map entrance to use when teleporting to a floor, preferring one with a start anchor.</summary>
