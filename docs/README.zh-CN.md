@@ -50,4 +50,5 @@
 - [任务重接受回归](testing/reaccept-regression.zh-CN.md)
 - [任务图谱回归](testing/mission-graph-regression.zh-CN.md)
 - [任务谓词回归](testing/predicate-regression.zh-CN.md)
+- [秘技回归](testing/technique-regression.zh-CN.md)
 - [任务奖励回归](testing/reward-regression.zh-CN.md)

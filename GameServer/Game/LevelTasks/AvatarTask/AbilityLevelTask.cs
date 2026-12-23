@@ -389,6 +389,21 @@ public class AbilityLevelTask(PlayerInstance player)
         return new AbilityLevelResult();
     }
 
+    // The Destruction Trailblazer's technique (Immortal Third Strike, skills 800107/800207) heals every ally by 15% of
+    // max HP when cast; it is the only avatar ability with AdventureModifyTeamPlayerHP. The ratio is a dynamic expression
+    // bound to the skill's ParamList (0.15 in AvatarSkillConfig), which this server does not evaluate. Team HP is stored
+    // in 1/10000 of max HP, so 15% = 1500. Downed allies are not revived.
+    private const int TechniqueTeamHpRecover = 1500;
+
+    public async ValueTask<object> AdventureModifyTeamPlayerHP(AbilityLevelParam param)
+    {
+        var lineup = Player.LineupManager!.GetCurLineup();
+        if (lineup != null && lineup.Heal(TechniqueTeamHpRecover, false))
+            await Player.SendPacket(new PacketSyncLineupNotify(lineup));
+
+        return new AbilityLevelResult();
+    }
+
     public async ValueTask<object> AddMazeBuff(AbilityLevelParam param)
     {
         BattleInstance? instance = null;
