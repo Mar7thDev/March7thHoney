@@ -15,4 +15,10 @@ public class RogueData : BaseDatabaseDataHelper
 
     // Base64 MemoryPack blob of the live run so a mid-run relog resumes.
     public string? RunBlob { get; set; }
+
+    // Simulated Universe Index: what this account has obtained (blessing MazeBuffID, curio handbook id, Occurrence
+    // handbook event id). Only these are sent as unlocked; the index used to report every entry.
+    public List<int> HandbookBuffs { get; set; } = [];
+    public List<int> HandbookMiracles { get; set; } = [];
+    public List<int> HandbookEvents { get; set; } = [];
 }

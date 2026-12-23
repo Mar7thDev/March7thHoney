@@ -233,7 +233,7 @@ public sealed class HandlerGetRogueHandbookDataCsReq : PlayerHandler
     protected override async Task OnHandle(Connection connection, PlayerInstance player)
     {
         await connection.SendPacket(BasePacket.Create(CmdIds.GetRogueHandbookDataScRsp,
-            new GetRogueHandbookDataScRsp { HAMKPLCBEBG = RogueManager.BuildHandbookData() }));
+            new GetRogueHandbookDataScRsp { HAMKPLCBEBG = player.RogueManager!.BuildHandbookData() }));
     }
 }
 

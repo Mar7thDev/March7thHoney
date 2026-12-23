@@ -923,17 +923,42 @@ public partial class RogueManager : BasePlayerManager
         return info;
     }
 
-    public static NHGJEIHKKHB BuildHandbookData()
+    /// <summary>
+    ///     The Simulated Universe Index. With missions on, only the blessings, curios and Occurrences this account
+    ///     obtained; with missions off, every entry.
+    /// </summary>
+    public NHGJEIHKKHB BuildHandbookData()
     {
         var data = new NHGJEIHKKHB();
-        foreach (var id in GameData.RogueHandBookEventData.Keys.OrderBy(x => x))
+        if (!Player.MissionEnabled)
+        {
+            // Missions off: the sandbox shows the whole Index, as before.
+            foreach (var id in GameData.RogueHandBookEventData.Keys.Order())
+                data.PMIFFBHOOOO.Add(new NMHMGHEHHCM { PNHGLNPDFEA = (uint)id, ALAJJMKOMML = true });
+            foreach (var id in GameData.RogueHandbookMiracleData.Keys.Order())
+                data.MAJGMMCOCIG.Add(new CIGDBCKOFBN { NPNMLPNBHDP = (uint)id, ALAJJMKOMML = true });
+            foreach (var id in GameData.RogueBuffData.Values.OfType<RogueBuffExcel>().Select(x => x.MazeBuffID)
+                         .Distinct().Order())
+                data.BuffList.Add(new BPHIKPCNBHM { MazeBuffId = (uint)id });
+            return data;
+        }
+
+        foreach (var id in RogueData.HandbookEvents.Where(GameData.RogueHandBookEventData.ContainsKey).Order())
             data.PMIFFBHOOOO.Add(new NMHMGHEHHCM { PNHGLNPDFEA = (uint)id, ALAJJMKOMML = true });
-        foreach (var id in GameData.RogueHandbookMiracleData.Keys.OrderBy(x => x))
+        foreach (var id in RogueData.HandbookMiracles.Where(GameData.RogueHandbookMiracleData.ContainsKey).Order())
             data.MAJGMMCOCIG.Add(new CIGDBCKOFBN { NPNMLPNBHDP = (uint)id, ALAJJMKOMML = true });
-        foreach (var id in GameData.RogueBuffData.Values.OfType<RogueBuffExcel>().Select(x => x.MazeBuffID)
-                     .Distinct().OrderBy(x => x))
+        foreach (var id in RogueData.HandbookBuffs.Order())
             data.BuffList.Add(new BPHIKPCNBHM { MazeBuffId = (uint)id });
         return data;
+    }
+
+    /// <summary>Adds an obtained entry to one of the account's Index lists; false when it was already there.</summary>
+    private bool RecordHandbook(List<int> list, int id)
+    {
+        if (id <= 0 || list.Contains(id)) return false;
+        list.Add(id);
+        DatabaseHelper.MarkDirty(Player.Uid);
+        return true;
     }
 
     public static IEnumerable<CCKJAEDDDCL> BuildCommonQueryEntries(IEnumerable<uint> types)

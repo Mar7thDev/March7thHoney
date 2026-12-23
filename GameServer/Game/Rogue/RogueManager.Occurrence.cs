@@ -1,5 +1,6 @@
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
+using March7thHoney.Data.Rogue;
 using March7thHoney.GameServer.Game.RogueTourn;
 using March7thHoney.GameServer.Server.Packet.Send.Rogue;
 using March7thHoney.Kcp;
@@ -33,6 +34,9 @@ public partial class RogueManager
         var npcId = OccurrenceNpcId(room);
         var options = DialogueOptions(npcId);
         if (options.Count == 0) return;
+
+        foreach (var eventId in RogueHandbookEventUnlocks.ForNpc(npcId))
+            RecordHandbook(RogueData.HandbookEvents, eventId);
 
         var handle = ++inst.DialogueSeq;
         inst.Dialogues[handle] = new RogueDialogueData
