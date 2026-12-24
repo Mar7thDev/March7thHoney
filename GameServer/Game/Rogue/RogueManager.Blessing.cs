@@ -86,7 +86,8 @@ public partial class RogueManager
     private async ValueTask SendBuffGranted(int buffId, int level)
     {
         await Player.SendPacket(new PacketSyncRogueBuffHolderChangeScNotify(buffId, level));
-        await Player.SendPacket(new PacketSyncRogueHandbookBuffScNotify(buffId));
+        if (RecordHandbook(RogueData.HandbookBuffs, buffId))
+            await Player.SendPacket(new PacketSyncRogueHandbookBuffScNotify(buffId));
         await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
             RogueActionResultRows.BuffGrant(NHHMEPILLHL.Midkknagofa, 0, buffId, level), DICEONDKEFF.Nlcdgipgfdj));
     }
