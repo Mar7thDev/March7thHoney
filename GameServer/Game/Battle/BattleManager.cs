@@ -1,5 +1,6 @@
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
+using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
@@ -404,6 +405,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         else switch (req.EndStatus)
         {
             case BattleEndStatus.BattleEndWin:
+                RecordArchiveMonsters(battle);
                 if (battle.EntityMonsters.Count == 0)
                     battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId);
 
@@ -596,5 +598,22 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         }
 
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.TeamLeaderChange);
+    }
+
+    /// <summary>Adds the monsters of a won battle's stage waves to the account's Data Bank.</summary>
+    private void RecordArchiveMonsters(BattleInstance battle)
+    {
+        var known = Player.PlayerUnlockData?.ArchiveMonsters;
+        if (known == null) return;
+        var added = false;
+        foreach (var wave in battle.Stages.SelectMany(stage => stage.MonsterList))
+        foreach (var monsterId in new[] { wave.Monster0, wave.Monster1, wave.Monster2, wave.Monster3, wave.Monster4 })
+            if (monsterId != 0 && !known.Contains(monsterId))
+            {
+                known.Add(monsterId);
+                added = true;
+            }
+
+        if (added) DatabaseHelper.MarkDirty(Player.Uid);
     }
 }
