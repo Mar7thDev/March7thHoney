@@ -89,6 +89,7 @@ Dispatch 与 GameServer 分开运行时，两端必须设置一致且非空的 `
 
 | 方法与路径 | 请求 / 结果 |
 |---|---|
+| `POST /admin/api/accounts/{uid}/gameplay/reset` | 重置该账号的游戏存档，保留登录凭据。玩家在线时会先断开连接。用 `?enable_mission=true` 或 `?enable_mission=false` 单独开启或关闭新存档的任务系统。省略该参数时跟随 `ServerOption.EnableMission`。 |
 | `POST /admin/api/accounts/bulk-delete` | `{"uids":[10001,10002],"confirm":"DELETE"}`；返回 `deleted_uids`、`missing_uids`、`failed` |
 | `GET /admin/api/identity-blocks` | 返回封锁列表，包含类型、值、原因、到期时间及是否有效 |
 | `POST /admin/api/identity-blocks` | `{"kind":"ip","value":"192.0.2.1","reason":"滥用","permanent":true}`；设备类型为 `device` |

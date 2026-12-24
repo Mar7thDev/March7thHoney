@@ -89,6 +89,7 @@ All of the following endpoints require an administrator Bearer session or `X-Adm
 
 | Method and path | Request / result |
 |---|---|
+| `POST /admin/api/accounts/{uid}/gameplay/reset` | Resets gameplay for this account and disconnects the player if online. Credentials are kept. Set `?enable_mission=true` or `?enable_mission=false` to override missions for the new save. Omit the parameter to follow `ServerOption.EnableMission`. |
 | `POST /admin/api/accounts/bulk-delete` | `{"uids":[10001,10002],"confirm":"DELETE"}`; returns `deleted_uids`, `missing_uids`, `failed` |
 | `GET /admin/api/identity-blocks` | Returns the block list, including type, value, reason, expiry time and whether the rule is valid |
 | `POST /admin/api/identity-blocks` | `{"kind":"ip","value":"192.0.2.1","reason":"abuse","permanent":true}`; the device type is `device` |
