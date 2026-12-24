@@ -1,6 +1,7 @@
 using March7thHoney.Enums.Mission;
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
+using March7thHoney.Data.Rogue;
 using March7thHoney.Database;
 using March7thHoney.Database.Rogue;
 using March7thHoney.Enums.Rogue;
@@ -100,10 +101,11 @@ public partial class RogueManager : BasePlayerManager
 
     public async ValueTask<Retcode> StartRogue(int areaId, int aeonId, List<int> avatarIds, bool trial)
     {
-        // A resurrected stale run is abandoned: the official instance is transient, a relog always starts fresh.
-        if (RogueInstance != null) await ClearRun();
+        if (!GameData.RogueAreaConfigData.TryGetValue(areaId, out var area) || !IsAreaUnlocked(area))
+            return Retcode.RetRogueAreaInvalid;
 
-        if (!GameData.RogueAreaConfigData.TryGetValue(areaId, out var area)) return Retcode.RetRogueAreaInvalid;
+        // A rejected world must leave the current run and its saved lineup intact.
+        if (RogueInstance != null) await ClearRun();
 
         var inst = new RogueInstance
         {
@@ -171,7 +173,9 @@ public partial class RogueManager : BasePlayerManager
         if (inst.EarnedTalentCoin > 0)
             await Player.InventoryManager!.AddItem(TalentCoinItemId, inst.EarnedTalentCoin);
 
-        if (area != null && !RogueData.FirstPassAreas.Contains(inst.AreaId))
+        // A world counts as cleared (and opens the next one for story accounts) only on a win; the tutorial keeps
+        // counting any finished run, which its mission chain checks.
+        if (area != null && (inst.IsWin || area.AreaProgress <= 0) && !RogueData.FirstPassAreas.Contains(inst.AreaId))
             RogueData.FirstPassAreas.Add(inst.AreaId);
         RogueData.ExploreScore += inst.RoomScore;
 
@@ -734,6 +738,34 @@ public partial class RogueManager : BasePlayerManager
             .FirstOrDefault();
     }
 
+    /// <summary>
+    ///     With missions off every world stays open (the sandbox default). With missions on, the world's official unlock
+    ///     condition (RogueAreaUnlocks): e.g. World 1 needs the tutorial missions 4030001/4030002 and main mission 1010403,
+    ///     World 2 needs World 1 cleared and main mission 1011001, the higher difficulties also a world level.
+    /// </summary>
+    private bool IsAreaUnlocked(RogueAreaConfigExcel area)
+    {
+        if (!Player.MissionEnabled || RogueData.FirstPassAreas.Contains(area.RogueAreaID)) return true;
+        var unlockId = RogueAreaUnlocks.UnlockIdOf(area.RogueAreaID);
+        return unlockId == 0 || IsRogueUnlockMet(unlockId, 0);
+    }
+
+    private bool IsRogueUnlockMet(int unlockId, int depth)
+    {
+        if (depth > 8 || RogueAreaUnlocks.ConditionOf(unlockId) is not { } condition) return true;
+        return condition.FinishType switch
+        {
+            "RogueFinishUnlock" => condition.ParamIntList.Count(id => IsRogueUnlockMet(id, depth + 1)) >=
+                                   condition.Progress,
+            "FinishMission" => condition.ParamIntList.Count(id =>
+                Player.MissionManager!.GetMainMissionStatus(id) == MissionPhaseEnum.Finish) >= condition.Progress,
+            "RoguePassAreaProgress" => GameData.RogueAreaConfigData.Values.Any(x =>
+                x.AreaProgress == condition.ParamInt1 && RogueData.FirstPassAreas.Contains(x.RogueAreaID)),
+            "WorldLevel" => Player.Data.WorldLevel >= condition.Progress,
+            _ => true
+        };
+    }
+
     private GOIEJOCFKEE BuildAreaInfo()
     {
         var info = new GOIEJOCFKEE();
@@ -742,12 +774,18 @@ public partial class RogueManager : BasePlayerManager
         {
             var firstPassed = RogueData.FirstPassAreas.Contains(areaId);
 
-            // Lock (0) is never sent: proto3 drops a zero enum and the entrance panel NREs on the missing field.
+            // Story accounts (missions on) get a world they have not reached as Lock. Leaving it out of the list
+            // hid every world: the entrance panel builds its list from these rows only. Lock is enum 0, which proto3
+            // leaves off the wire; the sandbox (missions off) never sends it, as before.
+            var locked = !firstPassed && GameData.RogueAreaConfigData.TryGetValue(areaId, out var areaExcel) &&
+                         !IsAreaUnlocked(areaExcel);
+
             var row = new CAJEBOPPMCJ
             {
                 AreaId = (uint)areaId,
                 ALAJJMKOMML = firstPassed,
-                AreaStatus = firstPassed ? RogueAreaStatus.FirstPass : RogueAreaStatus.Unlock
+                AreaStatus = locked ? RogueAreaStatus.Lock :
+                    firstPassed ? RogueAreaStatus.FirstPass : RogueAreaStatus.Unlock
             };
 
             if (RogueInstance?.AreaId == areaId)

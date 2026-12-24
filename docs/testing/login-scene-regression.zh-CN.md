@@ -98,6 +98,7 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 
 ### 模拟宇宙（经典 Rogue）
 
+- 进入世界的请求被拒绝时保留当前探索及其存档。有未解锁的世界时测试该世界，否则测试不存在的世界。
 - 兼容：`MapEntranceLD.json` 已纳入入口资源；经典 Rogue 的 904 地图可由站点房间池完整生成；ChessRogue 在开始包省略骰面分支时选择完整的默认分支；RogueMagic 查询包含非空区域和必需的嵌套信息；没有存档时差分宇宙大厅入口和徽标默认开启。
 - 房间出口：锚点组的 `PROP_ROGUE_DOOR` 携带指向下一房间的 `rogue_game_info{room_id, MAJKFIMPOOF}`。战斗房间以 Closed 加载并忽略已存的道具状态。祝福待选时不开门；经真实 `HandleRogueCommonPendingActionCsReq` 选择后，在响应之前下发 Open 刷新。没有祝福可选的战斗胜利直接开门。开门状态不写入楼层道具存档。
 - 祝福：缓存保留经典 `RogueBuffExcel` 与差分宇宙 `RogueTournBuffExcel` 子类型；`RogueBuffGroup` 按 4.5 混淆键加载，`100005` 等祝福组完整解析为经典祝福。原始 `RogueBuffGroup.json` 存在时，过期检查接受当前缓存，拒绝祝福组塌缩到 id `0` 的旧缓存。首个战斗房间胜利后从真实祝福组抽出 3 个经典祝福，两条 `SyncRogueCommonPendingActionScNotify` 下发相同选项，并可选入对局。

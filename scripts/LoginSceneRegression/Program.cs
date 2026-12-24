@@ -404,6 +404,18 @@ Check("new Rogue area starts and enters its generated first room",
     rogueStart == Retcode.RetSucc && roguePlayer.RogueManager.RogueInstance?.MapId == 904 &&
     roguePlayer.SceneInstance?.EntryId != 0);
 
+// A rejected start must keep the current run even with only Resource.bin and no raw unlock tables.
+var priorRun = roguePlayer.RogueManager.RogueInstance;
+var priorBlob = roguePlayer.RogueManager.RogueData.RunBlob;
+roguePlayer.MissionManager?.Data.EnableMissionOverride = true;
+var lockedArea = roguePlayer.RogueManager.BuildRogueGameInfo().LFLCDNGALME.ACLKMFCDMED.OJGOAOPLMLB
+    .FirstOrDefault(row => row.AreaStatus == RogueAreaStatus.Lock);
+var rejectedStart = await roguePlayer.RogueManager.StartRogue((int)(lockedArea?.AreaId ?? 0), 4, rogueAvatarIds, false);
+Check("a locked or unknown Rogue world leaves the active run and its save intact",
+    rejectedStart == Retcode.RetRogueAreaInvalid && priorRun != null && priorBlob != null &&
+    ReferenceEquals(priorRun, roguePlayer.RogueManager.RogueInstance) && priorBlob == roguePlayer.RogueManager.RogueData.RunBlob);
+roguePlayer.MissionManager?.Data.EnableMissionOverride = null;
+
 var rogueRoomScene = roguePlayer.SceneInstance!;
 var rogueRoomExcel = roguePlayer.RogueManager.GetActiveRoomExcel(rogueRoomScene.EntryId)!;
 Check("ordinary Rogue room loads only its configured main and content groups",
