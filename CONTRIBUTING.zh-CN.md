@@ -71,6 +71,7 @@ python3 scripts/check-docs.py
 | 远程控制图谱与性别判定 | `dotnet run --project scripts/RemoteControlRegression/RemoteControlRegression.csproj -c Release` |
 | 任务关卡图谱 | `dotnet run --project scripts/MissionGraphRegression/MissionGraphRegression.csproj -c Release` |
 | 任务谓词 | `dotnet run --project scripts/PredicateRegression/PredicateRegression.csproj -c Release` |
+| 大世界秘技任务 | `dotnet run --project scripts/TechniqueRegression/TechniqueRegression.csproj -c Release` |
 | 任务奖励幂等与刷盘保护 | `dotnet run --project scripts/RewardRegression/RewardRegression.csproj -c Release` |
 | 传送点解锁持久化 | `dotnet run --project scripts/TeleportUnlockRegression/TeleportUnlockRegression.csproj -c Release` |
 | 场景道具持久化 | `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` |
