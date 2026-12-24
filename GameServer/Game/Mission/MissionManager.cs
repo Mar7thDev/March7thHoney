@@ -87,11 +87,6 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         var list = new List<MissionSync?>();
         foreach (var i in mission.MissionInfo?.StartSubMissionList ?? [])
             list.Add(await AcceptSubMission(i, sendPacket));
-        if (missionId == 1000400)
-        {
-            await Player.AvatarManager!.AddAvatar(1003);
-            await Player.LineupManager!.AddAvatarToCurTeam(1003);
-        }
 
         // message
         foreach (var sectionConfigExcel in GameData.MessageSectionConfigData.Values.Where(x =>

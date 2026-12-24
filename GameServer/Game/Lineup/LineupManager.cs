@@ -9,6 +9,7 @@ using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
 using March7thHoney.Database.Lineup;
 using March7thHoney.Enums.Avatar;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Quest;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.Player;
@@ -452,6 +453,7 @@ public class LineupManager : BasePlayerManager<LineupData>
     public async ValueTask RepairAtLogin(bool extraLineupOwned)
     {
         if (GetCurLineup() == null) return;
+        await ReconcileBareStoryTrials(false);
 
         if (GetCurLineup()!.IsExtraLineup() && !extraLineupOwned)
         {
@@ -599,8 +601,62 @@ public class LineupManager : BasePlayerManager<LineupData>
     public async ValueTask GrantBareStoryTrial(SubMissionData subMission)
     {
         var specialId = ResolveStoryTrialAvatar(subMission);
+        if (specialId == 0)
+            specialId = BareStoryTrials.FirstOrDefault(entry => entry.CreateSubMission == subMission.MissionId)
+                .SpecialAvatarId;
         if (specialId != 0)
+        {
             await AddTrialAvatarToCurTeam(specialId);
+            return;
+        }
+
+        Logger.GetByClassName().Warn(
+            $"CreateTrialPlayer in sub mission {subMission.MissionId} names no trial avatar and none is known for it");
+    }
+
+    /// <summary>
+    ///     Story trials whose CreateTrialPlayer and DestroyTrialPlayer beats name no avatar: the client data carries
+    ///     only the bare task, and which trial joins is decided by the server. Each entry rests on the trial row itself.
+    ///     The prologue's Himeko is 1011003 (SpecialAvatar TYPE_TRIAL, level 8, with join and leave hints). She joins
+    ///     at 100030100 (main 1000300, together with SetVirtualLineupBindPlane), fights the Doomsday Beast in 1000400
+    ///     as a trial, and leaves at 100040125 (main 1000401). The story never grants Himeko as an owned avatar.
+    /// </summary>
+    private static readonly (int CreateSubMission, int DestroySubMission, int SpecialAvatarId)[] BareStoryTrials =
+    [
+        (100030100, 100040125, 1011003)
+    ];
+
+    /// <summary>The bare DestroyTrialPlayer beat of a known story trial removes that trial from the current team.</summary>
+    public async ValueTask RemoveBareStoryTrial(SubMissionData subMission)
+    {
+        foreach (var entry in BareStoryTrials.Where(entry => entry.DestroySubMission == subMission.MissionId))
+            await RemoveTrialAvatarFromCurTeam(entry.SpecialAvatarId);
+    }
+
+    private static bool HasStarted(MissionPhaseEnum phase)
+    {
+        return phase is MissionPhaseEnum.Accept or MissionPhaseEnum.Finish;
+    }
+
+    /// <summary>
+    ///     Makes the team match the story for each known story trial: it is in the team once its join beat has started
+    ///     and until its leave beat starts, and out of it otherwise. Login runs it for saves from before the trial was
+    ///     granted; story rollbacks run it because they clear the beats without running their tasks.
+    /// </summary>
+    public async ValueTask ReconcileBareStoryTrials(bool sendPacket = true)
+    {
+        var missions = Player.MissionManager;
+        if (missions == null || !Player.MissionEnabled) return;
+        foreach (var entry in BareStoryTrials)
+        {
+            // The join and leave tasks run when their beat starts, so a started beat counts as well as a finished one.
+            var due = HasStarted(missions.GetSubMissionStatus(entry.CreateSubMission)) &&
+                      !HasStarted(missions.GetSubMissionStatus(entry.DestroySubMission));
+            var present = GetCurLineup()?.BaseAvatars?.Any(avatar => avatar.SpecialAvatarId == entry.SpecialAvatarId)
+                          == true;
+            if (due && !present) await AddTrialAvatarToCurTeam(entry.SpecialAvatarId, sendPacket);
+            else if (!due && present) await RemoveTrialAvatarFromCurTeam(entry.SpecialAvatarId, sendPacket);
+        }
     }
 
     /// <summary>

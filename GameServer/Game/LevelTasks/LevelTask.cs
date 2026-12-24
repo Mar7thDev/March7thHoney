@@ -587,6 +587,8 @@ public class LevelTask(PlayerInstance player)
     {
         if (subMission.SubMissionInfo?.FinishType == MissionFinishTypeEnum.DelTrialAvatar)
             await Player.LineupManager!.RemoveAvatarFromCurTeam(subMission.SubMissionInfo.ParamInt1);
+        else
+            await Player.LineupManager!.RemoveBareStoryTrial(subMission);
 
         return null;
     }
