@@ -239,6 +239,7 @@
   "Game.Command.Mission.StartFromMission": "已从任务 {0} 重新开始。",
   "Game.Command.Mission.StartStarted": "正在清除 {0} 的存档。你将被断开连接，重新登录后将从第一个任务开始。",
   "Game.Command.Mission.StartSuccess": "已清除 {0} 的存档。重新登录后将从第一个任务开始。",
+  "Game.Command.Mission.MovedToFloor": "已传送至任务所在楼层 {0}。",
   "Game.Command.Mission.Teleported": "已传送到任务 {0} 的所在场景（楼层 {1}，入口 {2}）。",
   "Game.Command.Mission.Usage": "用法：/mission pass\n\n用法：/mission finish [子任务ID]\n\n用法：/mission running <-all>\n\n用法：/mission reaccept [主任务ID]\n\n用法：/mission finishmain [主任务ID]\n\n用法：/mission start\n\n用法：/mission remove [主任务ID]\n\n用法：/mission goto [主任务ID]\n\n用法：/mission start [主任务ID]\n\n用法：/mission repair\n\n用法：/mission next [1-10] <--strict>\n\n用法：/mission rollback\n\n用法：/mission status",
   "Game.Command.Mission.NextDone": "开拓等级 {0}，经验 {1}。",

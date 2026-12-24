@@ -239,6 +239,7 @@
   "Game.Command.Mission.StartFromMission": "Restarted from mission {0}.",
   "Game.Command.Mission.StartStarted": "Wiping save for {0}. You will be disconnected and will start from the first mission after reconnecting.",
   "Game.Command.Mission.StartSuccess": "Save for {0} has been wiped. They will start from the first mission after reconnecting.",
+  "Game.Command.Mission.MovedToFloor": "Moved to floor {0}, where the mission continues.",
   "Game.Command.Mission.Teleported": "Teleported to the scene of mission {0} (floor {1}, entrance {2}).",
   "Game.Command.Mission.Usage": "Usage: /mission pass\n\nUsage: /mission finish [SubMissionID]\n\nUsage: /mission running <-all>\n\nUsage: /mission reaccept [MainMissionID]\n\nUsage: /mission finishmain [MainMissionID]\n\nUsage: /mission start\n\nUsage: /mission remove [mainMissionId]\n\nUsage: /mission goto [mainMissionId]\n\nUsage: /mission start [mainMissionId]\n\nUsage: /mission repair\n\nUsage: /mission next [1-10] <--strict>\n\nUsage: /mission rollback\n\nUsage: /mission status",
   "Game.Command.Mission.NextDone": "Trailblaze Level {0}, EXP {1}.",

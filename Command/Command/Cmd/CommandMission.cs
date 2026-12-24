@@ -177,9 +177,12 @@ public class CommandMission : ICommand
             return;
         }
 
+        if (!await RequireMissionSystem(arg)) return;
+
         var mission = arg.Target!.Player!.MissionManager!;
         await mission.ReAcceptMainMission(missionId);
         await arg.SendMsg(I18NManager.Translate("Game.Command.Mission.MissionReAccepted", missionId.ToString()));
+        await ReportFloorMove(arg, await mission.MoveToMissionFloor(missionId));
     }
 
     [CommandMethod("0 repair")]
@@ -401,6 +404,7 @@ public class CommandMission : ICommand
 
         await arg.SendMsg(I18NManager.Translate("Game.Command.Mission.RollbackDone", anchor.ToString(),
             predecessor.ToString()));
+        await ReportFloorMove(arg, await arg.Target.Player!.MissionManager!.MoveToMissionFloor(predecessor));
     }
 
     [CommandMethod("0 status")]
@@ -433,6 +437,12 @@ public class CommandMission : ICommand
         if (arg.BasicArgs.Count < 1) return false;
         if (!int.TryParse(arg.BasicArgs[0], out missionId)) return false;
         return GameData.MainMissionData.ContainsKey(missionId);
+    }
+
+    private static async ValueTask ReportFloorMove(CommandArg arg, int floorId)
+    {
+        if (floorId != 0)
+            await arg.SendMsg(I18NManager.Translate("Game.Command.Mission.MovedToFloor", floorId.ToString()));
     }
 
     // Check the player's override, not just server config: /mission start can enable missions per player.

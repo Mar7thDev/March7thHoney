@@ -1425,6 +1425,27 @@ Check("TutorialFinish recursion takes strictness from the target tutorial's own 
     !TutorialClosesWith(99000001, 1000511, MissionPhaseEnum.Accept) && TutorialClosesWith(99000003, 1000511, MissionPhaseEnum.Accept));
 foreach (var id in new[] { 99000001, 99000002, 99000003, 99000004 }) GameData.TutorialDataData.Remove(id);
 
+var floorPlayer = new PlayerInstance(60089);
+await floorPlayer.InitializeAsync();
+var floorTarget = new ProbeConnection { Player = floorPlayer };
+var floorSender = new ProbeSender();
+var floorCommand = new CommandMission();
+var reaccept = new CommandArg("reaccept 1000300", floorSender, floorTarget);
+Check("mission floor test starts on another floor", (await floorPlayer.TryEnterScene(100000301, 0, false)).Success &&
+    floorPlayer.Data.FloorId == 10000003);
+await floorCommand.ReAcceptMission(reaccept);
+Check("disabled missions prevent reaccept from moving the player", floorPlayer.Data.FloorId == 10000003 &&
+    floorSender.Messages.SequenceEqual([I18NManager.Translate("Game.Command.Mission.MissionDisabled")]));
+floorPlayer.MissionManager?.Data.EnableMissionOverride = true;
+floorSender.Messages.Clear();
+await floorCommand.ReAcceptMission(reaccept);
+Check("reaccept moves to the mission floor and reports it", floorPlayer.Data.FloorId == 10001001 &&
+    floorSender.Messages.LastOrDefault() == I18NManager.Translate("Game.Command.Mission.MovedToFloor", "10001001"));
+floorSender.Messages.Clear();
+await floorCommand.ReAcceptMission(reaccept);
+Check("reaccept on the right floor sends no second move", floorPlayer.Data.FloorId == 10001001 &&
+    floorSender.Messages.SequenceEqual([I18NManager.Translate("Game.Command.Mission.MissionReAccepted", "1000300")]));
+
 // BeginParam is a second gate after TakeParam: 1010502 is taken after 1010403 but begins at Trailblaze Level 13.
 var gatedPlayer = new PlayerInstance(60007);
 await gatedPlayer.InitializeAsync();

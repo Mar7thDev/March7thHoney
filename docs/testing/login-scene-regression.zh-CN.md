@@ -94,6 +94,7 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 - 克里珀堡主线过图：使用真实 `FinishTalkMissionCsReq` 和内存 KCP 推进 `101020102 → 101020103`（进门）和 `101020104 → 101020105`（出门）。接取后续任务时，任务脚本可以嵌套传送并完成 EnterFloor 门；聚合通知按发送时的实际状态和进度更新，已发送 Finish 的门不会随后被旧的 Doing 快照覆盖。对照官服 4.6 seq `20633–20654`：出门后停在行政区 `101010102 / 10101001`，接取后续 `101020106`，重复对话只回 ACK，隐藏表演任务 `101020114` 完成后仍在行政区。
 - 教程可关闭判定：触发条件含 `OnMazeMainPage` 的自由探索弹窗（如 `3006 → 1000511`）要求目标任务已完成，目标仅进行中时不可关闭；战斗内教程（如 `1001 → 1000101`）仍接受进行中或已完成。`TutorialFinish` 递归时按目标教程自身的触发条件判定严格性。
 - 主线开始条件：`AcceptMainMissionByCondition` 同时要求 `TakeParam` 与 `BeginParam`。`1010403` 完成后、开拓等级为 11 时，`1010502` 只记为 `Prepared`（任务列表显示锁定，不启动子任务），经验发放升到 13 级后自动接取。空的或为 `Auto` 的 `BeginParam` 不构成限制。
+- 任务系统关闭时，`/mission reaccept` 不会移动玩家。开启后，重新接取 `1000300` 会传送至楼层 `10001001`，在该楼层再次接取不会重复提示传送。
 
 ### 模拟宇宙（经典 Rogue）
 
