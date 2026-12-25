@@ -21,7 +21,7 @@
   "Game.Command.Account.SetEmailUsage": "用法：/account setemail [用戶名|UID|郵箱] [郵箱] [verified:true|false]",
   "Game.Command.Account.SetPasswordUsage": "用法：/account setpassword <用戶名|UID|郵箱> <密碼>",
   "Game.Command.Account.UnbanUsage": "用法：/account unban [用戶名|UID|郵箱]",
-  "Game.Command.Account.Usage": "用法：/account create <用戶名> <郵箱> [密碼] [UID]\n用法：/account create <用戶名> <郵箱> [--password <密碼>] [--uid <UID>]\n用法：/account setpassword <用戶名|UID|郵箱> <密碼>\n用法：/account setemail <用戶名|UID|郵箱> <郵箱> [verified:true|false]\n用法：/account verifyemail <用戶名|UID|郵箱>\n用法：/account ban <用戶名|UID|郵箱> <permanent|duration> [原因]\n用法：/account unban <用戶名|UID|郵箱>\n用法：/account baninfo <用戶名|UID|郵箱>\n用法：/account reset [用戶名|UID|郵箱]\n用法：/account delete <用戶名|UID|郵箱> confirm\n用法：/account remove <用戶名|UID|郵箱> confirm\n用法：/account role <用戶名|UID|郵箱> <角色>\n用法：/account setrole <用戶名|UID|郵箱> <角色>\n用法：/account roles",
+  "Game.Command.Account.Usage": "用法：/account create <用戶名> <郵箱> [[--password] <密碼>] [[--uid] <UID>]\n用法：/account setpassword <用戶名|UID|郵箱> <密碼>\n用法：/account setemail <用戶名|UID|郵箱> <郵箱> [verified:true|false]\n用法：/account verifyemail <用戶名|UID|郵箱>\n用法：/account ban <用戶名|UID|郵箱> <permanent|duration> [原因]\n用法：/account unban <用戶名|UID|郵箱>\n用法：/account baninfo <用戶名|UID|郵箱>\n用法：/account reset [用戶名|UID|郵箱]\n用法：/account delete <用戶名|UID|郵箱> confirm\n用法：/account remove <用戶名|UID|郵箱> confirm\n用法：/account role <用戶名|UID|郵箱> <角色>\n用法：/account setrole <用戶名|UID|郵箱> <角色>\n用法：/account roles",
   "Game.Command.Account.VerifyEmailUsage": "用法：/account verifyemail [用戶名|UID|郵箱]",
   "Game.Command.Anno.Desc": "發送伺服器彈窗公告。",
   "Game.Command.Anno.Disabled": "公告功能未啟用，請先在配置中開啟 ServerOption.ServerAnnounce.EnableAnnounce。",
