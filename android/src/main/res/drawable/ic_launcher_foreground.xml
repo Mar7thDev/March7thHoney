@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The art has rounded corners of its own; at this size every launcher mask cuts inside them. -->
+<!-- The art is Program/March7thHoney.ico; at this size a round launcher mask shows all of it. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@mipmap/ic_launcher_art"
-    android:inset="9dp" />
+    android:inset="24dp" />
