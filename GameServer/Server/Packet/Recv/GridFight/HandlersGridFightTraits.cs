@@ -100,7 +100,7 @@ public sealed class HandlerGridFightTraitUpdateCsReq : GridFightHandler<GridFigh
                 session.AppointRanger(0, request.DPKFJEEJABC.RoleId, out var appointed);
                 return appointed ? manager.BuildSeasonTwoSelectionSync(traitId, effectId, 0) : null;
             case GridFightTraitUpdateCsReq.NEBNJDMFELOOneofCase.FLDEMEJEODJ:
-                return session.SetMemberLink(request.FLDEMEJEODJ.LKNGKJCFFBH.ToList())
+                return session.SetMemberLink(request.FLDEMEJEODJ.HLFIOPJFHDJ.ToList())
                     ? manager.BuildSeasonTwoSelectionSync(traitId, effectId, 0)
                     : null;
             case GridFightTraitUpdateCsReq.NEBNJDMFELOOneofCase.IFDICIIOHHI

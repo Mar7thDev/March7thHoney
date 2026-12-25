@@ -358,28 +358,28 @@ try
         videoRsp.VideoKeyInfoList.Select(x => x.Id).SequenceEqual(GameData.VideoKeysConfig.VideoKeyInfoData.Select(x => (uint)x.Id)) &&
         videoRsp.ActivityVideoKeyInfoList.Select(x => x.Id).SequenceEqual(GameData.VideoKeysConfig.ActivityVideoKeyData.Select(x => (uint)x.Id)));
     var openingVideoFields = UIntFields(videoRsp.VideoKeyInfoList.Single(x => x.Id == 8).ToByteArray());
-    // VideoKeyInfo on the 4.8 wire: HHCAKADKHAN (video_key) 10, IBDIMHPOPOJ 9, BOGECOHIINH 12 (4.7 had it on 7).
+    // VideoKeyInfo on the 5.0 wire: HHCAKADKHAN (video_key) 9, IBDIMHPOPOJ 7, BOGECOHIINH 3 (4.8 had them on 10, 9 and 12).
     Check("opening video 8 carries the captured decryption key at the active wire tag",
-        openingVideoFields.GetValueOrDefault(10) == 70220919 &&
-        !openingVideoFields.ContainsKey(12) && !openingVideoFields.ContainsKey(9));
+        openingVideoFields.GetValueOrDefault(9) == 70220919 &&
+        !openingVideoFields.ContainsKey(3) && !openingVideoFields.ContainsKey(7));
     var modernVideoFields = UIntFields(videoRsp.VideoKeyInfoList.Single(x => x.Id == 5600).ToByteArray());
     Check("modern story video preserves all three captured uint64 fields without swapping or truncation",
-        modernVideoFields.GetValueOrDefault(10) == 455385195335115081UL &&
-        modernVideoFields.GetValueOrDefault(9) == 453193354110313382UL &&
-        modernVideoFields.GetValueOrDefault(12) == 10148726845613043778UL);
+        modernVideoFields.GetValueOrDefault(9) == 455385195335115081UL &&
+        modernVideoFields.GetValueOrDefault(7) == 453193354110313382UL &&
+        modernVideoFields.GetValueOrDefault(3) == 10148726845613043778UL);
     var activityVideoFields = UIntFields(videoRsp.ActivityVideoKeyInfoList.Single(x => x.Id == 1806).ToByteArray());
     Check("activity video carries its captured key and third field independently of story videos",
-        activityVideoFields.GetValueOrDefault(10) == 452999623148752523UL &&
-        activityVideoFields.GetValueOrDefault(12) == 12506515817811705491UL);
+        activityVideoFields.GetValueOrDefault(9) == 452999623148752523UL &&
+        activityVideoFields.GetValueOrDefault(3) == 12506515817811705491UL);
 }
 finally
 {
     GameData.VideoKeysConfig = cachedVideoKeys;
 }
 var successFields = UIntFields(new SceneMapInfo { FloorId = 10202001 }.ToByteArray());
-// SceneMapInfo on the 4.8 wire: floor_id 14, retcode 3 (4.7 had floor_id on 11; 4.5 PROD uses 14 and 6).
-var sceneMapFloorTag = 14;
-var sceneMapRetcodeTag = applies45ProdCompatibility ? 6 : 3;
+// SceneMapInfo on the 5.0 wire: floor_id 15, retcode 8 (4.8 had 14 and 3; 4.5 PROD uses 14 and 6).
+var sceneMapFloorTag = applies45ProdCompatibility ? 14 : 15;
+var sceneMapRetcodeTag = applies45ProdCompatibility ? 6 : 8;
 Check("active SceneMapInfo writes floor_id to its verified wire field",
     successFields.GetValueOrDefault(sceneMapFloorTag) == 10202001 && !successFields.ContainsKey(sceneMapRetcodeTag));
 var errorFields = UIntFields(new SceneMapInfo { FloorId = 10202001, Retcode = 2 }.ToByteArray());
@@ -390,7 +390,7 @@ Check("active SceneMapInfo writes an independent retcode field",
 var boundaryPacket = new PacketSyncServerSceneChangeNotify();
 Check("active scene boundary uses the generated cmdid and an empty protobuf payload",
     boundaryPacket.CmdId == CmdIds.SyncServerSceneChangeNotify && boundaryPacket.Data.Length == 0 &&
-    (applies45ProdCompatibility || CmdIds.SyncServerSceneChangeNotify == 1471));
+    (applies45ProdCompatibility || CmdIds.SyncServerSceneChangeNotify == 1461));
 
 var player = new PlayerInstance(60001);
 await player.InitializeAsync();
@@ -1973,12 +1973,12 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     }
 
     // Official 4.6 seq 36813/36822/36827 pair quick-up request EKLIDIDKFHC with PMEMIDKDAFG.
-    // Later versions keep those identities but move the commands (4.7: 355/341, 4.8: 332/395) and reshuffle
+    // Later versions keep those identities but move the commands (4.7: 355/341, 4.8: 332/395, 5.0: 399/373) and reshuffle
     // the field numbers.
     Check("quick avatar-up binds the active version's request and response commands and scalar fields",
-        CmdIds.KELLLHMHFHL == 332 && CmdIds.MILFFHPMLMN == 395 &&
-        EKLIDIDKFHC.IGOOJKMPMDCFieldNumber == 10 && EKLIDIDKFHC.KLMIBJIKIBBFieldNumber == 12 &&
-        EKLIDIDKFHC.BaseAvatarIdFieldNumber == 9 && PMEMIDKDAFG.ReturnItemListFieldNumber == 12 && PMEMIDKDAFG.RetcodeFieldNumber == 15);
+        CmdIds.KELLLHMHFHL == 399 && CmdIds.MILFFHPMLMN == 373 &&
+        EKLIDIDKFHC.IGOOJKMPMDCFieldNumber == 3 && EKLIDIDKFHC.KLMIBJIKIBBFieldNumber == 13 &&
+        EKLIDIDKFHC.BaseAvatarIdFieldNumber == 15 && PMEMIDKDAFG.ReturnItemListFieldNumber == 12 && PMEMIDKDAFG.RetcodeFieldNumber == 14);
     March7thHoney.GameServer.Server.Packet.HandlerManager.Init();
     var quickHandler = March7thHoney.GameServer.Server.Packet.HandlerManager.GetHandler(CmdIds.KELLLHMHFHL);
     Check("quick-up request dispatches through the generated opcode registry",
@@ -2120,9 +2120,9 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     if (quickEquipmentHandler != null)
     {
         Check("equipment quick-up binds the active commands and fields from the stable EOBJKAMNNPI identity",
-            CmdIds.EquipmentQuickUpCsReq == 548 && CmdIds.EquipmentQuickUpScRsp == 529 &&
-            EquipmentQuickUpCsReq.IGOOJKMPMDCFieldNumber == 14 && EquipmentQuickUpCsReq.KLMIBJIKIBBFieldNumber == 1 &&
-            EquipmentQuickUpCsReq.BOBOKJBAMNBFieldNumber == 3 && EquipmentQuickUpCsReq.IDGEEENIMMKFieldNumber == 11);
+            CmdIds.EquipmentQuickUpCsReq == 578 && CmdIds.EquipmentQuickUpScRsp == 544 &&
+            EquipmentQuickUpCsReq.IGOOJKMPMDCFieldNumber == 13 && EquipmentQuickUpCsReq.KLMIBJIKIBBFieldNumber == 3 &&
+            EquipmentQuickUpCsReq.BOBOKJBAMNBFieldNumber == 4 && EquipmentQuickUpCsReq.IDGEEENIMMKFieldNumber == 2);
         var equipmentPlayer = new PlayerInstance(60019);
         await equipmentPlayer.InitializeAsync();
         var equipmentInventory = equipmentPlayer.InventoryManager!;
@@ -3404,8 +3404,8 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     // Classic Simulated Universe command pairs (the CmdID comments in Proto/StarRail.proto): enhance 1819/1875, pick 1804/1888.
     int OpcodeOf(Type handler) => handler.GetCustomAttribute<Opcode>()!.CmdId;
     Check("classic Simulated Universe enhance and pick handlers listen on the 18xx command ids",
-        OpcodeOf(typeof(HandlerEnhanceRogueBuffCsReq)) == 1819 && CmdIds.RogueEnhanceRogueBuffScRsp == 1875 &&
-        OpcodeOf(typeof(HandlerPickRogueAvatarCsReq)) == 1804 && CmdIds.PickRogueAvatarScRsp == 1888);
+        OpcodeOf(typeof(HandlerEnhanceRogueBuffCsReq)) == 1806 && CmdIds.RogueEnhanceRogueBuffScRsp == 1857 &&
+        OpcodeOf(typeof(HandlerPickRogueAvatarCsReq)) == 1875 && CmdIds.PickRogueAvatarScRsp == 1900);
     var enhanceFrames = await SentFrames(() => new HandlerEnhanceRogueBuffCsReq().OnHandle(rogueConnection, [], []));
     Check("classic Simulated Universe enhance answers on 1875", enhanceFrames.Select(frame => frame.Id)
         .SequenceEqual(new[] { (ushort)CmdIds.RogueEnhanceRogueBuffScRsp }));
@@ -3415,8 +3415,8 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     var pickAvatarRsp = pickAvatarFrames.Where(frame => frame.Id == CmdIds.PickRogueAvatarScRsp)
         .Select(frame => PickRogueAvatarScRsp.Parser.ParseFrom(frame.Body)).SingleOrDefault();
     Check("PickRogueAvatar echoes special ids (req #9) in rsp #14 and base ids (req #14) in rsp #12",
-        PickRogueAvatarCsReq.DFPPCAJDBFKFieldNumber == 9 && PickRogueAvatarCsReq.NOEPBNMJFGLFieldNumber == 14 &&
-        PickRogueAvatarScRsp.BFEDFBEKOBIFieldNumber == 14 && PickRogueAvatarScRsp.NOEPBNMJFGLFieldNumber == 12 &&
+        PickRogueAvatarCsReq.DFPPCAJDBFKFieldNumber == 4 && PickRogueAvatarCsReq.NOEPBNMJFGLFieldNumber == 2 &&
+        PickRogueAvatarScRsp.BFEDFBEKOBIFieldNumber == 2 && PickRogueAvatarScRsp.NOEPBNMJFGLFieldNumber == 6 &&
         pickAvatarRsp is { Retcode: 0 } && pickAvatarRsp.BFEDFBEKOBI.SequenceEqual(new uint[] { 4000005 }) &&
         pickAvatarRsp.NOEPBNMJFGL.SequenceEqual(new uint[] { 1001 }));
     roguePlayer.Connection = null;
@@ -3431,30 +3431,22 @@ File.Copy(Path.Combine(repository, "Config/Custom/ActivityConfig.json"), Path.Co
 var schedule = ResourceManager.LoadCustomFile<ActivityConfig>("Activity", "ActivityConfig");
 // The Role Trial modules of the captured 4.6 official schedule (ActivityModuleDemo -> AvatarDemoConfig TrialActivity).
 // Modules the 4.7 client moved to another activity (2000603 -> 20016, 2002303 -> 20024, 2002502 -> 20027) keep
-// being scheduled under that activity. 2008901 to 2009900 are the trials the 4.8.0 client adds.
+// being scheduled under that activity. The OSBETAWin4.8.51 tables have no panel for the trials after 20064.
 int[] trialModules = [2000603, 2001101, 2001102, 2001103, 2001104, 2001105, 2001106, 2001107, 2001108, 2001109,
-    2002303, 2002502, 2006301, 2006302, 2008201, 2008401, 2008601, 2008701, 2009301, 2008901, 2009001, 2009701, 2009800, 2009900];
+    2002303, 2002502];
 Check("activity schedule lists every Role Trial module", schedule != null &&
-    trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027 or 20064 or 20087 or 20091 or 20092 or 20093 or 20097 or 20098 or 20099)));
+    trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027)));
 
 // Banners.json is parsed row by row and a bad row is only skipped with a warning, so check that every pool survives
 // loading and only references avatars and light cones present in the resource cache.
 // GachaModule._CmdGetGachaInfoScRsp looks every gacha_id up in the client's GachaBasicInfo and throws on the first
-// unknown one, which drops the whole list, so the ids have to come from that table. These are from OSPRODWin4.8.0,
-// one pool per limited 5-star; the 4.7.5x test clients know only 1001, 4001, 2001/2002 and 3001/3002 and show none.
+// unknown one, which drops the whole list, so the ids have to come from that table. The OSBETAWin4.8.51 table has
+// only 1001, 4001, 2001/2002 and 3001/3002, so only the standard pool is configured.
 File.Copy(Path.Combine(repository, "Config/Custom/Banners.json"), Path.Combine(scratch, "Custom/Banners.json"));
 var banners = ResourceManager.LoadBanners();
-int[] standardAvatars = [1003, 1004, 1101, 1104, 1107, 1209, 1211];
-var limitedAvatars = GameData.AvatarConfigData.Values
-    .Where(a => a.Rarity == RarityEnum.CombatPowerAvatarRarityType5 && a.AvatarID < 8000 &&
-                !standardAvatars.Contains(a.AvatarID))
-    .Select(a => a.AvatarID).Order().ToList();
-var avatarPools = banners.Banners
-    .Where(b => b.GachaType is GachaTypeEnum.AvatarUp or GachaTypeEnum.CollaborationAvatarUp).ToList();
-Check("banner config has the standard pool and one pool per limited 5-star avatar, with known rate-up items",
-    banners.Banners.Any(b => b.GachaId == 1001) &&
-    banners.Banners.Select(b => b.GachaId).Distinct().Count() == banners.Banners.Count &&
-    avatarPools.SelectMany(b => b.RateUpItems5).Order().SequenceEqual(limitedAvatars) &&
+int[] bannerIds = [1001];
+Check("banner config loads only pools the 4.8.51 client knows, with known rate-up items",
+    banners.Banners.Select(b => b.GachaId).Order().SequenceEqual(bannerIds) &&
     banners.Banners.All(b => b.RateUpItems5.Concat(b.RateUpItems4).Concat(b.PrizeItems)
         .All(id => GameData.AvatarConfigData.ContainsKey(id) || GameData.EquipmentConfigData.ContainsKey(id))));
 

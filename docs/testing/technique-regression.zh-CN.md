@@ -10,7 +10,7 @@
 dotnet run --project scripts/TechniqueRegression/TechniqueRegression.csproj -c Release
 ```
 
-预期输出为 `Technique regression checks: 7, failures: 0`。该测试已加入 `scripts/verify-security.py`，因此 CI 会与其他无需资源的回归测试一并执行。
+预期输出为 `Technique regression checks: 12, failures: 0`。该测试已加入 `scripts/verify-security.py`，因此 CI 会与其他无需资源的回归测试一并执行。
 
 ## 覆盖范围
 
@@ -18,6 +18,7 @@ dotnet run --project scripts/TechniqueRegression/TechniqueRegression.csproj -c R
 - 生命值不超过上限，倒下的角色不会被复活。
 - 回复后的队伍通过一次 `SyncLineupNotify` 下发，携带新的生命值。
 - 无需回复的队伍保持不变，也不会收到队伍同步。
+- 用于冻结敌人的秘技增益不会补加给施放者，资源中缺少对应 modifier 定义时也一样；其他秘技增益仍照常补加。
 
 ## 未覆盖
 

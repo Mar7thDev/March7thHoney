@@ -189,7 +189,7 @@ public partial class MissionManager
             if (!GameData.MainMissionData.TryGetValue(mainId, out var main)) continue;
             foreach (var subId in main.SubMissionIds)
             {
-                if (Data.GetSubMissionStatus(subId) == MissionPhaseEnum.Finish) continue;
+                if (Data.GetSubMissionStatus(subId) == MissionPhaseEnum.Finish || IsUnchosenEndingSub(subId)) continue;
                 Data.SetSubMissionStatus(subId, MissionPhaseEnum.Finish);
                 sync.MissionList.Add(new Proto.Mission
                 {

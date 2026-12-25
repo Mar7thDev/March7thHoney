@@ -54,6 +54,17 @@ public partial class SubMissionInfo
     public int WayPointFloorID { get; set; }
     public int WayPointGroupID { get; set; }
     public int WayPointEntityID { get; set; }
+
+    // Append-only below (MemoryPack member order). Role of the sub in a main whose endings can be replayed.
+    [JsonConverter(typeof(SafeStringEnumConverter<SubMissionTypeEnum>))]
+    public SubMissionTypeEnum SubMissionType { get; set; }
+
+    // Authored on every MainMissionSettleRewindEnding sub and on some subs of older mains. Its effect on the
+    // official server is not established and nothing reads it yet.
+    public bool IsBackTrack { get; set; }
+
+    // Names of the custom values this sub's talk reports. A cache written before this member reads null.
+    public List<string>? CustomValueList { get; set; } = [];
 }
 
 [MemoryPackable]

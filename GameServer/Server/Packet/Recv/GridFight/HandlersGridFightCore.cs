@@ -370,7 +370,7 @@ public sealed class HandlerGridFightHandlePendingActionCsReq : GridFightHandler<
                 break;
             }
             case GridFightHandlePendingActionCsReq.FGLIODAJFMLOneofCase.FKEAHOKGDPO:
-                if (session.SetMemberLink(request.FKEAHOKGDPO.MLNHFIKMAMP.ToList()))
+                if (session.SetMemberLink(request.FKEAHOKGDPO.EMEAAJBPOFE.ToList()))
                     sync = manager.BuildSeasonTwoSelectionSync(
                         GridFightSession.MemberLinkTraitId, GridFightSession.MemberLinkEffectId, 0);
                 break;
@@ -465,9 +465,6 @@ public sealed class HandlerGridFightGetOrbCsReq : GridFightHandler<GridFightGetO
         var applications = session.OpenOrbs(request.OrbUniqueIdList.ToList(), request.TakeAll);
         foreach (var application in applications)
         {
-            await connection.SendPacket(BasePacket.Create(
-                CmdIds.GridFightOpenOrbResultScNotify,
-                manager.BuildOpenOrbResult(application)));
             await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(
                 manager.BuildOrbOpenSync(application)));
         }

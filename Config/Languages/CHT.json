@@ -160,7 +160,7 @@
   "Game.Command.Hero.GenderNotSpecified": "性別不存在!",
   "Game.Command.Hero.HeroTypeChanged": "主角類型已更改!",
   "Game.Command.Hero.HeroTypeNotSpecified": "主角類型不存在!",
-  "Game.Command.Hero.Usage": "用法：/hero gender <genderId: 1=男, 2=女>\n\n用法：/hero type <typeId: 8001|8003|8005|8007|8009>",
+  "Game.Command.Hero.Usage": "用法：/hero gender <genderId: 1=男, 2=女>\n\n用法：/hero type <typeId: 8001|8003|8005|8007|8009|8011>",
   "Game.Command.Htl.Desc": "開發者專用 HoyoToonLua 控制命令。",
   "Game.Command.Htl.ReadError": "讀取 HTL 腳本失敗：{0}",
   "Game.Command.Htl.ScriptNotFound": "未找到 HTL 腳本：{0}",

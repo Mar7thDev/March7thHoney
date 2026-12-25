@@ -7,6 +7,7 @@ public enum MultiPathAvatarTypeEnum
     Shaman = 8005,
     Memory = 8007,
     Elation = 8009,
+    Finality = 8011,
     Mar_7thKnight = 1001,
     Mar_7thRogue = 1224
 }

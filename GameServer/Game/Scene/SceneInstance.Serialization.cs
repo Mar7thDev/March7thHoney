@@ -5,6 +5,7 @@ using March7thHoney.Database.Avatar;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Activity.Loaders;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Mission;
@@ -36,7 +37,8 @@ public partial class SceneInstance
             returnPlane.WorldID != InheritWorldId)
             worldId = returnPlane.WorldID;
 
-        return worldId == 100 ? GameConstants.LAST_TRAIN_WORLD_ID : worldId;
+        if (worldId != 100) return worldId;
+        return Player.SceneData is { TrainWorldId: > 0 } data ? data.TrainWorldId : GameConstants.LAST_TRAIN_WORLD_ID;
     }
 
     public int ResolveDimensionId()
@@ -154,6 +156,9 @@ public partial class SceneInstance
         SceneInfo sceneInfo = new()
         {
             WorldId = (uint)ResolveWorldId(),
+            // The client keeps this as the floor the Express is parked at (AdventureModule._CurrPlayerWorldFloorID): it
+            // picks the scenery outside, the landing destination and which star map planet cannot be jumped to.
+            OFFFDFKKPIH = (uint)(Player.SceneData?.TrainWorldFloorId ?? 0),
             GameModeType = (uint)GameModeType,
             PlaneId = (uint)PlaneId,
             FloorId = (uint)FloorId,
@@ -162,7 +167,8 @@ public partial class SceneInstance
             SceneMissionInfo = new MissionStatusBySceneInfo(),
             FiveDimGameData = new SceneFiveDimGameData
             {
-                MaxJumpEnergy = Player.GetComponent<FiveDimComponent>().MaxJumpEnergy
+                MaxJumpEnergy = Player.GetComponent<FiveDimComponent>().MaxJumpEnergy,
+                EJNDKHAFIFD = Player.GetComponentOrDefault<FlyingSaucerManager>()?.ToSceneProto()
             },
             DimensionId = (uint)ResolveDimensionId(),
             GameStoryLineId = (uint)(Player.StoryLineManager?.StoryLineData.CurStoryLineId ?? 0),

@@ -1,0 +1,17 @@
+{
+  "_source": "OSBETAWin4.8.51 DesignData. WeekCondition: ConstValueCommon ActivityVersionReward_WeekCondition. Terms: ExcelOutput/ActivityVersionReward (missing from the resource export, decoded with the field order of ActivityVersionRewardRow.FromBinary; the table was consumed to its last byte). Module 5014801 belongs to activity 50148.",
+  "WeekCondition": 5,
+  "Terms": [
+    {
+      "ID": 1,
+      "ModuleID": 5014801,
+      "RewardIDList": [
+        3300001,
+        3300002,
+        3300003,
+        3300004
+      ],
+      "RewardIDRepeat": 3300005
+    }
+  ]
+}

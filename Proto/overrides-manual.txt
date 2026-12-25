@@ -1,4 +1,4 @@
-// Hand-checked decisions for the dump StarRail.proto currently describes (4.8), each with its evidence.
+// Hand-checked decisions for the dump StarRail.proto currently describes (5.0), each with its evidence.
 // They take priority over carried names and are read by the ProtoOrganizer carry command.
 // OBF = TypeName, or OBF.PROPERTY = field_name for a property the client renamed, which the carry
 // cannot follow because it moves names by property identity.

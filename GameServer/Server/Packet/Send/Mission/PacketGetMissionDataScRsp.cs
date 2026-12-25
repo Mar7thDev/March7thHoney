@@ -56,6 +56,7 @@ public class PacketGetMissionDataScRsp : BasePacket
                 };
                 MissionSyncBuilder.FillMainCustomValues(mainMission,
                     player.MissionManager.GetMainMissionCustomValues(mission));
+                mainMission.PDIEMAGNJDH = player.MissionManager.BuildRewindInfo(mission);
                 proto.MainMissionList.Add(mainMission);
             }
 

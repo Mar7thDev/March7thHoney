@@ -1,5 +1,5 @@
 {
-  "Source": "4.6.53 AvatarConfig.json (design-2026-10-16), SPNeed.Value. Wire energy scale: 1000.",
+  "Source": "OSBETAWin4.8.51 AvatarConfig.json, SPNeed.Value. Wire energy scale: 1000.",
   "SpecialEnergyAvatarIds": [
     1220,
     1308,
@@ -90,6 +90,8 @@
     "1513": 130,
     "1514": 240,
     "1515": 240,
+    "1601": 100,
+    "1602": 220,
     "8001": 120,
     "8002": 120,
     "8003": 120,
@@ -99,6 +101,8 @@
     "8007": 160,
     "8008": 160,
     "8009": 160,
-    "8010": 160
+    "8010": 160,
+    "8011": 110,
+    "8012": 110
   }
 }

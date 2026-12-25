@@ -38,5 +38,10 @@ public enum GridFightTraitEffectTypeEnum
     AhaUnique = 32,
     BandRoleChoose = 33,
     // New in the OSBETAWin4.7.51 tables; 34 is also its value in the client (RPG.GameCore.GridFightTraitEffectType).
-    GainOtherRoleTrait = 34
+    GainOtherRoleTrait = 34,
+    // New in the OSBETAWin4.8.51 tables, with the client's values.
+    ChooseTraitByRole = 35,
+    ChooseTraitByModifier = 36,
+    FireflyUnique = 37,
+    FireflyEquipEffect = 38
 }

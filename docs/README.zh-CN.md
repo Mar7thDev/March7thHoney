@@ -24,7 +24,7 @@
 - [玩家组件](development/player-components.zh-CN.md)
 - [任务系统](development/mission-system.zh-CN.md)
 - [枚举命名约定](development/enum-conventions.zh-CN.md)
-- 活动：[骰子收容（DiceyDungeon）](development/dicey-dungeon.zh-CN.md)、[成名之路（RealityShow）](development/reality-show.zh-CN.md)、
+- 活动：[骰子收容（DiceyDungeon）](development/dicey-dungeon.zh-CN.md)、[成名之路（RealityShow）](development/reality-show.zh-CN.md)、[匣中银河（StarRoads）](development/star-roads.zh-CN.md)、
   [邦布联动（ActivityBangboo）](development/activity-bangboo.zh-CN.md)
 
 ## 运维

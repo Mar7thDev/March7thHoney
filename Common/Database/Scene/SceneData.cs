@@ -58,6 +58,14 @@ public class SceneData : BaseDatabaseDataHelper
     /// </summary>
     public List<DefeatedMonsterRecord> DefeatedMonsters { get; set; } = [];
 
+    /// <summary>
+    ///     World and floor the Astral Express is parked at, written by a star map jump. 0 until the first jump.
+    ///     Appended as their own columns.
+    /// </summary>
+    public int TrainWorldId { get; set; }
+
+    public int TrainWorldFloorId { get; set; }
+
     public int GetFloorSavedValue(int floorId, string key)
     {
         if (FloorSavedData.TryGetValue(floorId, out var data) && data.TryGetValue(key, out var value)) return value;

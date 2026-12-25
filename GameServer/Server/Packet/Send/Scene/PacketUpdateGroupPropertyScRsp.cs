@@ -30,5 +30,25 @@ public class PacketUpdateGroupPropertyScRsp : BasePacket
 
         SetData(proto);
     }
+
+    /// <summary>
+    ///     Reply to a request that names several properties. HFOLEJLDEAK carries one result per requested property:
+    ///     group IMNGBHHAKAN, name HMELFPDPCFC, old value DHPDILNLIPC, new value KHBBNDBJAFK. The client
+    ///     (BOBAFKMFHBP.MHMPGAPONEK in the 4.8.51 dump) rejects a different count or value.
+    /// </summary>
+    public PacketUpdateGroupPropertyScRsp(IEnumerable<GroupPropertyRefreshData> results, UpdateGroupPropertyCsReq req)
+        : base(CmdIds.UpdateGroupPropertyScRsp)
+    {
+        var proto = new UpdateGroupPropertyScRsp { DimensionId = req.DimensionId, FloorId = req.FloorId };
+        proto.HFOLEJLDEAK.AddRange(results.Select(result => new LLEHNCPCMHJ
+        {
+            IMNGBHHAKAN = (uint)result.GroupId,
+            HMELFPDPCFC = result.PropertyName,
+            DHPDILNLIPC = result.OldValue,
+            KHBBNDBJAFK = result.NewValue
+        }));
+
+        SetData(proto);
+    }
 }
 

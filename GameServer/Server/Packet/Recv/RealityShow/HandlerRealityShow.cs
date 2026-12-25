@@ -8,7 +8,7 @@ namespace March7thHoney.GameServer.Server.Packet.Recv.RealityShow;
 // Interastral Peace Gala: Road to Fame requests, sent by the client's RealityShow network service (LDFEDNEMOCD in the
 // 4.7.51 dump): the data query at login, StartChallenge, ResetFirstStage and the friend ranking query.
 
-/// <summary>GetData (CKMHMAJPJEP, 10786, empty). Unanswered, the client keeps its loading spinner up at login.</summary>
+/// <summary>GetData (CKMHMAJPJEP, 10799, empty). Unanswered, the client keeps its loading spinner up at login.</summary>
 [Opcode(CmdIds.CKMHMAJPJEP)]
 public sealed class HandlerRealityShowGetDataCsReq : PlayerHandler
 {
@@ -19,7 +19,7 @@ public sealed class HandlerRealityShowGetDataCsReq : PlayerHandler
 }
 
 /// <summary>
-///     StartChallenge (OHFEIJJDJIE, 10798): challenge_id, LAJAGHBKIJH = IsFirstStage (the warm-up rather than the
+///     StartChallenge (OHFEIJJDJIE, 10789): challenge_id, LAJAGHBKIJH = IsFirstStage (the warm-up rather than the
 ///     final stage), avatar_list = the team (trial avatars by SpecialAvatar id, own avatars by base id).
 /// </summary>
 [Opcode(CmdIds.OHFEIJJDJIE)]
@@ -34,7 +34,7 @@ public sealed class HandlerRealityShowStartChallengeCsReq : Handler<OHFEIJJDJIE>
     }
 }
 
-/// <summary>ResetFirstStage (IOOHJLNKKKD, 10794): challenge_id. Sent by RealityShowChallengeViewModel._OnResetFirstStage.</summary>
+/// <summary>ResetFirstStage (IOOHJLNKKKD, 10800): challenge_id. Sent by RealityShowChallengeViewModel._OnResetFirstStage.</summary>
 [Opcode(CmdIds.IOOHJLNKKKD)]
 public sealed class HandlerRealityShowResetFirstStageCsReq : Handler<IOOHJLNKKKD>
 {
@@ -46,7 +46,7 @@ public sealed class HandlerRealityShowResetFirstStageCsReq : Handler<IOOHJLNKKKD
     }
 }
 
-/// <summary>Friend ranking (NKEMNFGCBLO, 10797): challenge_id. The client sends it without waiting for a reply.</summary>
+/// <summary>Friend ranking (NKEMNFGCBLO, 10785): challenge_id. The client sends it without waiting for a reply.</summary>
 [Opcode(CmdIds.NKEMNFGCBLO)]
 public sealed class HandlerRealityShowFriendRankCsReq : Handler<NKEMNFGCBLO>
 {

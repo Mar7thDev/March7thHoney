@@ -59,8 +59,8 @@ internal static class MainFixRegression
         var queryReply = Response(await Request(new HandlerCommonRogueQueryCsReq(), query),
             CmdIds.CommonRogueQueryScRsp, CommonRogueQueryScRsp.Parser);
         check("CommonRogueQuery uses the active unlock field 15 and preserves requested order and duplicates",
-            CCKJAEDDDCL.BBEKBJPHEJKFieldNumber == 15 && CCKJAEDDDCL.MECOEFEJANEFieldNumber == 3 &&
-            CCKJAEDDDCL.BMGOLFNGHGHFieldNumber == 6 && queryReply.LFLCDNGALME.Count == 5 &&
+            CCKJAEDDDCL.BBEKBJPHEJKFieldNumber == 12 && CCKJAEDDDCL.MECOEFEJANEFieldNumber == 4 &&
+            CCKJAEDDDCL.BMGOLFNGHGHFieldNumber == 13 && queryReply.LFLCDNGALME.Count == 5 &&
             queryReply.LFLCDNGALME[1].BBEKBJPHEJK?.LFCGPOKMJLC.Count == Enum.GetValues<MGJDNGHDIKG>().Length &&
             queryReply.LFLCDNGALME[3].BBEKBJPHEJK?.LFCGPOKMJLC.Count == Enum.GetValues<MGJDNGHDIKG>().Length &&
             new[] { 0, 2, 4 }.All(index => queryReply.LFLCDNGALME[index].KKNBOACNCONCase == CCKJAEDDDCL.KKNBOACNCONOneofCase.None));
@@ -121,7 +121,7 @@ internal static class MainFixRegression
         var favourite = Response(await Request(new HandlerMarkPresetLineupCsReq(), new MarkPresetLineupCsReq { Index = 5, IsFavourite = true }),
             CmdIds.SetTeamFavourite, SetTeamFavourite.Parser);
         check("favourite team answers the active commands 779 to 721 and marks the correct team",
-            CmdIds.MarkPresetLineupCsReq == 779 && CmdIds.SetTeamFavourite == 721 && favourite.Retcode == 0 &&
+            CmdIds.MarkPresetLineupCsReq == 725 && CmdIds.SetTeamFavourite == 751 && favourite.Retcode == 0 &&
             favourite.Index == 5 && favourite.IsFavourite && fifth.ToProto().IsFavourite);
         DatabaseHelper.Instance.SaveDatabase();
         check("favourite flag and repaired team indexes survive SQLite storage", (await Stored<LineupData>()).Lineups[5].IsFavourite &&

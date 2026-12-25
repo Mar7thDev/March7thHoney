@@ -1,0 +1,69 @@
+{
+  "_source": "OSBETAWin4.8.51 DesignData. Challenges: ExcelOutput/ChallengeChiefConfig (missing from the resource export, decoded with the field order of ChallengeChiefConfigRow.FromBinary; the table was consumed to its last byte). MonsterGroupID is not a column of it: it is TemplateGroupID of the boss in MonsterTemplateConfig. BattleTargets: BattleTargetConfig.",
+  "Challenges": [
+    {
+      "ChallengeID": 601,
+      "EventID": 106001,
+      "MonsterID": 6014010,
+      "MonsterGroupID": 6013010,
+      "BattleTargetList": [
+        6006011,
+        6006012,
+        6006013
+      ],
+      "TargetRewardList": [
+        102501,
+        102502,
+        102503
+      ]
+    },
+    {
+      "ChallengeID": 602,
+      "EventID": 106002,
+      "MonsterID": 5024020,
+      "MonsterGroupID": 5024020,
+      "BattleTargetList": [
+        6006021,
+        6006022,
+        6006023
+      ],
+      "TargetRewardList": [
+        102501,
+        102502,
+        102503
+      ]
+    }
+  ],
+  "BattleTargets": [
+    {
+      "ID": 6006011,
+      "ParamType": "GreaterEqual",
+      "TargetParam": 1
+    },
+    {
+      "ID": 6006012,
+      "ParamType": "GreaterEqual",
+      "TargetParam": 2
+    },
+    {
+      "ID": 6006013,
+      "ParamType": "GreaterEqual",
+      "TargetParam": 3
+    },
+    {
+      "ID": 6006021,
+      "ParamType": "GreaterEqual",
+      "TargetParam": 1
+    },
+    {
+      "ID": 6006022,
+      "ParamType": "GreaterEqual",
+      "TargetParam": 2
+    },
+    {
+      "ID": 6006023,
+      "ParamType": "GreaterEqual",
+      "TargetParam": 3
+    }
+  ]
+}

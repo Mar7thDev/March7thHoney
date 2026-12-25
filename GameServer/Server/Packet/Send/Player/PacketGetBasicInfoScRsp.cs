@@ -18,6 +18,8 @@ public class PacketGetBasicInfoScRsp : BasePacket
             // check; the official capture ships those nested messages present and empty.
             PlayerSettingInfo = ProtoPresence.FillEmptySubMessages(player.Data.PrivacySettings.ToSettingProto()),
             Gender = (uint)player.Data.CurrentGender,
+            // Seconds; the client adds HeroGenderChange_CD (ConstValueCommon, 86400) to show the cooldown.
+            LastChangeGenderTime = player.Data.LastChangeGenderTime,
             // Story mode reports the gender as unset until the prompt (AvatarManager.IsHeroGenderPending).
             IsGenderSet = player.AvatarManager?.IsHeroGenderPending != true
         };

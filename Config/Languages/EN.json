@@ -160,7 +160,7 @@
   "Game.Command.Hero.GenderNotSpecified": "Gender does not exist!",
   "Game.Command.Hero.HeroTypeChanged": "Hero type changed!",
   "Game.Command.Hero.HeroTypeNotSpecified": "Hero type does not exist!",
-  "Game.Command.Hero.Usage": "Usage: /hero gender <genderId: 1=male, 2=female>\n\nUsage: /hero type <typeId: 8001|8003|8005|8007|8009>",
+  "Game.Command.Hero.Usage": "Usage: /hero gender <genderId: 1=male, 2=female>\n\nUsage: /hero type <typeId: 8001|8003|8005|8007|8009|8011>",
   "Game.Command.Htl.Desc": "Developer-only HoyoToonLua controls.",
   "Game.Command.Htl.ReadError": "Error reading HTL script: {0}",
   "Game.Command.Htl.ScriptNotFound": "HTL script not found: {0}",

@@ -10,7 +10,7 @@ Run it from the repository root:
 dotnet run --project scripts/TechniqueRegression/TechniqueRegression.csproj -c Release
 ```
 
-Expect `Technique regression checks: 7, failures: 0`. The suite is part of `scripts/verify-security.py`, so CI runs it with the other resource-free regressions.
+Expect `Technique regression checks: 12, failures: 0`. The suite is part of `scripts/verify-security.py`, so CI runs it with the other resource-free regressions.
 
 ## Covered behaviour
 
@@ -18,6 +18,7 @@ Expect `Technique regression checks: 7, failures: 0`. The suite is part of `scri
 - HP is capped at full HP, and a downed ally is not revived.
 - The healed lineup is sent once with `SyncLineupNotify`, carrying the new HP.
 - A team with nothing to heal is left unchanged and gets no lineup sync.
+- A technique buff that freezes enemies is not backfilled onto the caster, including when the modifier definition is missing from the resources; other technique buffs still are.
 
 ## Not covered
 

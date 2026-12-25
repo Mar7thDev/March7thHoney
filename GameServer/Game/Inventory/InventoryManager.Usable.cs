@@ -2,6 +2,7 @@ using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
+using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Server.Packet.Send.Avatar;
 using March7thHoney.GameServer.Server.Packet.Send.Phone;
 using March7thHoney.GameServer.Server.Packet.Send.Player;
@@ -60,6 +61,11 @@ public partial class InventoryManager
                 // Kept in the bag once (PileLimit 1): the client's HeadFrameUtils.HasHeadFrame looks for a
                 // HeadIconFrame item there before it offers the head-frame display switch.
                 itemData = GetItem(itemId) ?? await PutItem(itemId, 1);
+                break;
+            case ItemSubTypeEnum.FlyingSaucerSkin:
+                // The item in the bag is the ownership record; the saucer learns of a new skin from its data push.
+                itemData = GetItem(itemId) ?? await PutItem(itemId, 1);
+                if (Player.GetComponentOrDefault<FlyingSaucerManager>() is { } saucer) await saucer.NotifyGlobalData();
                 break;
             case ItemSubTypeEnum.AvatarSkin:
                 if (!GameData.AvatarSkinData.TryGetValue(itemId, out var skinExcel)) break;

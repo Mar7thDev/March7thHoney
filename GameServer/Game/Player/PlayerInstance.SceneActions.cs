@@ -3,6 +3,7 @@ using March7thHoney.Data;
 using March7thHoney.Database.Scene;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Player.Components;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
@@ -198,6 +199,7 @@ public partial class PlayerInstance
         }
 
         await MissionManager!.HandleFinishType(MissionFinishTypeEnum.EnterMapByEntrance, entrance);
+        await MissionManager!.HandleFinishType(MissionFinishTypeEnum.PrepareEnterScene, entrance);
 
         var beforeEntryId = Data.EntryId;
 
@@ -205,6 +207,24 @@ public partial class PlayerInstance
             anchor.ToRotationProto(), sendPacket, mapTp);
 
         return (loaded, loaded && (beforeEntryId != Data.EntryId || beforeStoryLineId != storyLineId));
+    }
+
+    /// <summary>
+    ///     Parks the Astral Express at a star map destination. Returns false, leaving it where it is, when the floor has
+    ///     no entrance or does not belong to <paramref name="worldId" />.
+    /// </summary>
+    public bool SetTrainWorld(int worldId, int floorId)
+    {
+        if (SceneData == null) return false;
+        var entrance = GameData.MapEntranceData.Values.FirstOrDefault(x => x.FloorID == floorId);
+        if (entrance == null || !GameData.MazePlaneData.TryGetValue(entrance.PlaneID, out var plane) ||
+            plane.WorldID != worldId)
+            return false;
+
+        SceneData.TrainWorldId = worldId;
+        SceneData.TrainWorldFloorId = floorId;
+        March7thHoney.Database.DatabaseHelper.MarkDirty(Uid);
+        return true;
     }
 
     /// <summary>
@@ -272,6 +292,7 @@ public partial class PlayerInstance
         }
 
         await MissionManager!.HandleFinishType(MissionFinishTypeEnum.EnterMapByEntrance, entrance);
+        await MissionManager!.HandleFinishType(MissionFinishTypeEnum.PrepareEnterScene, entrance);
         await LoadScene(entrance.PlaneID, entrance.FloorID, entranceId, anchor.ToPositionProto(),
             anchor.ToRotationProto(), sendPacket);
     }
@@ -357,6 +378,7 @@ public partial class PlayerInstance
                 // after the load would erase that fresh state. A map teleport on the same scene does not
                 // rebuild it and must leave the handover intact.
                 GetComponentOrDefault<RemoteControlComponent>()?.ClearRemoteControl();
+                GetComponentOrDefault<FlyingSaucerManager>()?.OnSceneRebuilt(floorId, previousScene == null);
                 if (previousScene != null) await previousScene.OnDestroy();
                 SceneInstance instance = new(this, plane, floorId, entryId) { LastEntityId = previousLastEntityId };
                 SceneInstance = instance;

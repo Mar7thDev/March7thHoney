@@ -5,6 +5,7 @@ using March7thHoney.Database.Avatar;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Activity.Loaders;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Mission;
@@ -88,8 +89,13 @@ public partial class SceneInstance
             data.PropertyName == "CrystalBall_State_GP")
             await UpdateFloorSavedValue("FSV_StageState_01", data.NewValue);
 
+        if (Player.GetComponentOrDefault<FlyingSaucerManager>() is { } saucer)
+            await saucer.OnGroupPropertyChanged(FloorId, data);
+
         await SyncLittleGameFloorSavedValue(data.GroupId, data.PropertyName, data.NewValue);
+        await ApplyPropertyLinks(data.GroupId, data.PropertyName, data.NewValue);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.GroupPropertyValue);
+        await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.GroupPropertyValueIgnoreVerse);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.FiveDimFinish);
     }
 
@@ -148,6 +154,7 @@ public partial class SceneInstance
 
         await Player.SendPacket(new PacketUpdateFloorSavedValueNotify(name, value, Player));
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.FloorSavedValue);
+        await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.FloorSavedValueIgnoreVerse);
     }
 
     public int GetFloorSavedValue(string name)

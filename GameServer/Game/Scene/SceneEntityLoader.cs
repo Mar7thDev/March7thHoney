@@ -143,6 +143,7 @@ public class SceneEntityLoader(SceneInstance scene)
         await Scene.ClearDousedFogVolumes();
         await Scene.ApplyFinishedStoryLiftUnlocks();
         await Scene.OpenSolvedMapMarkers(false);
+        await Scene.ApplyConsoleLinks();
         if (Scene.Excel.PlaneType == PlaneTypeEnum.Raid)
             await Scene.ReopenFinishedRaidPortals();
 
@@ -231,6 +232,8 @@ public class SceneEntityLoader(SceneInstance scene)
 
         if (loadedGroups.Count > 0 || unloadedGroups.Count > 0)
             await Scene.Player.SendPacket(new PacketSceneGroupRefreshScNotify(Scene, loadedGroups, unloadedGroups));
+
+        await Scene.ApplyConsoleLinks();
     }
 
     public virtual async ValueTask<List<BaseGameEntity>?> LoadGroup(GroupInfo info, bool forceLoad = false)

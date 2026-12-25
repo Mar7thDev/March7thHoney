@@ -6,6 +6,7 @@ using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Avatar;
+using March7thHoney.GameServer.Game.Activity.ChallengeChief;
 using March7thHoney.GameServer.Game.Activity.FinalityBattle;
 using March7thHoney.GameServer.Game.Activity.RealityShow;
 using March7thHoney.Enums.Scene;
@@ -115,9 +116,11 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     public CalyxOverrideContext? CalyxOverride { get; set; }
     public FinalityBattleContext? FinalityContext { get; set; }
     public RealityShowBattleContext? RealityShowContext { get; set; }
+    public ChallengeChiefBattleContext? ChallengeChiefContext { get; set; }
 
     /// <summary>An activity battle fought with its own team: the result must not touch the player's lineups.</summary>
-    public bool HasActivityLineup => FinalityContext != null || RealityShowContext != null;
+    public bool HasActivityLineup =>
+        FinalityContext != null || RealityShowContext != null || ChallengeChiefContext != null;
 
     public delegate ValueTask OnBattleEndDelegate(BattleInstance battle, PVEBattleResultCsReq req);
 

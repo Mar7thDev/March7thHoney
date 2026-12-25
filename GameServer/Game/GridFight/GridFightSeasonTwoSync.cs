@@ -143,7 +143,7 @@ public sealed partial class GridFightManager
     private static GridFightDropEntry BuildSeasonTwoDropEntry(GridFightRewardEntry reward)
     {
         if (reward.Type == Enums.GridFight.GridFightBonusTypeEnum.Refresh)
-            return new GridFightDropEntry { DropType = GridFightDropType.Refresh, Num = reward.Count };
+            return new GridFightDropEntry { DropType = GridFightDropType.Refresh, Num = (int)reward.Count };
         return BuildDropEntry(reward);
     }
 

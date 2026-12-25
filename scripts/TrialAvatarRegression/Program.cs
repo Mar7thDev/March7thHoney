@@ -212,9 +212,9 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
     var packet = new PacketStoryLineTrialAvatarChangeScNotify([TrialId, SecondTrialId, 0], [SecondTrialId], true);
     var proto = StoryLineTrialAvatarChangeScNotify.Parser.ParseFrom(packet.Data);
     Check("story trial change notify writes only the declared proto tags",
-        StoryLineTrialAvatarChangeScNotify.EDBMIFNEHHHFieldNumber == 12 &&
-        StoryLineTrialAvatarChangeScNotify.OLPNMKAPDLPFieldNumber == 4 &&
-        StoryLineTrialAvatarChangeScNotify.ILIDIIGALKDFieldNumber == 3);
+        StoryLineTrialAvatarChangeScNotify.EDBMIFNEHHHFieldNumber == 1 &&
+        StoryLineTrialAvatarChangeScNotify.OLPNMKAPDLPFieldNumber == 11 &&
+        StoryLineTrialAvatarChangeScNotify.ILIDIIGALKDFieldNumber == 12);
     Check("story trial change notify payload round-trips without byte drift",
         proto.ToByteArray().SequenceEqual(packet.Data));
     var declaredOnly = new StoryLineTrialAvatarChangeScNotify { OLPNMKAPDLP = proto.OLPNMKAPDLP };
@@ -238,7 +238,7 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
         restored.InitTrialAvatarList.SequenceEqual(excel.InitTrialAvatarList));
 }
 
-// 4. Production send sites: a trial joining and leaving the current lineup emits 6207 exactly once.
+// 4. Production send sites: a trial joining and leaving the current lineup emits 6246 exactly once.
 {
     var player = await NewPlayer(910_003);
 
@@ -247,7 +247,7 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
     var addedNotify = (await Drain(join.Transport))
         .Where(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify)
         .Select(p => StoryLineTrialAvatarChangeScNotify.Parser.ParseFrom(p.Payload)).ToList();
-    Check("trial join sends exactly one 6207 with the added id and joined=true",
+    Check("trial join sends exactly one 6246 with the added id and joined=true",
         addedNotify.Count == 1 && addedNotify[0].EDBMIFNEHHH.Count == 1 &&
         addedNotify[0].EDBMIFNEHHH[0] == TrialId && addedNotify[0].ILIDIIGALKD.Count == 0 &&
         addedNotify[0].OLPNMKAPDLP);
@@ -255,7 +255,7 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
 
     var duplicate = AttachCapture(player);
     await player.LineupManager.AddTrialAvatarToCurTeam(TrialId);
-    Check("repeated trial join sends no second 6207", (await Drain(duplicate.Transport))
+    Check("repeated trial join sends no second 6246", (await Drain(duplicate.Transport))
         .Count(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify) == 0);
     duplicate.Connection.DisposeConversation();
 
@@ -264,7 +264,7 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
     var removedNotify = (await Drain(leave.Transport))
         .Where(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify)
         .Select(p => StoryLineTrialAvatarChangeScNotify.Parser.ParseFrom(p.Payload)).ToList();
-    Check("trial leave sends exactly one 6207 with the removed id and joined=false",
+    Check("trial leave sends exactly one 6246 with the removed id and joined=false",
         removedNotify.Count == 1 && removedNotify[0].EDBMIFNEHHH.Count == 0 &&
         removedNotify[0].ILIDIIGALKD.Count == 1 && removedNotify[0].ILIDIIGALKD[0] == TrialId &&
         !removedNotify[0].OLPNMKAPDLP);
@@ -272,37 +272,37 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
 
     var duplicateLeave = AttachCapture(player);
     await player.LineupManager.RemoveTrialAvatarFromCurTeam(TrialId);
-    Check("repeated trial leave sends no second 6207", (await Drain(duplicateLeave.Transport))
+    Check("repeated trial leave sends no second 6246", (await Drain(duplicateLeave.Transport))
         .Count(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify) == 0);
     duplicateLeave.Connection.DisposeConversation();
 
     var suppressed = AttachCapture(player);
     await player.LineupManager.AddTrialAvatarToCurTeam(SecondTrialId, sendPacket: false);
-    Check("sendPacket=false suppresses 6207", (await Drain(suppressed.Transport))
+    Check("sendPacket=false suppresses 6246", (await Drain(suppressed.Transport))
         .Count(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify) == 0);
     suppressed.Connection.DisposeConversation();
 
     var suppressedRemove = AttachCapture(player);
     await player.LineupManager.RemoveTrialAvatarFromCurTeam(SecondTrialId, sendPacket: false);
-    Check("sendPacket=false suppresses 6207 on trial leave", (await Drain(suppressedRemove.Transport))
+    Check("sendPacket=false suppresses 6246 on trial leave", (await Drain(suppressedRemove.Transport))
         .Count(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify) == 0);
     suppressedRemove.Connection.DisposeConversation();
 }
 
-// 5. 6207 is the delta of the current line's trial list, so nothing is published while no Story
+// 5. 6246 is the delta of the current line's trial list, so nothing is published while no Story
 //    Line is current. Ordinary trial missions keep using the virtual-lineup notify alone.
 {
     var player = await NewPlayer(910_004);
     player.StoryLineManager!.StoryLineData.CurStoryLineId = 0;
     var capture = AttachCapture(player);
     await player.LineupManager!.AddTrialAvatarToCurTeam(TrialId);
-    Check("6207 is not emitted on trial join outside a Story Line",
+    Check("6246 is not emitted on trial join outside a Story Line",
         (await Drain(capture.Transport)).Count(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify) == 0);
     capture.Connection.DisposeConversation();
 
     var leaveCapture = AttachCapture(player);
     await player.LineupManager.RemoveTrialAvatarFromCurTeam(TrialId);
-    Check("6207 is not emitted on trial leave outside a Story Line",
+    Check("6246 is not emitted on trial leave outside a Story Line",
         (await Drain(leaveCapture.Transport))
         .Count(p => p.CmdId == CmdIds.StoryLineTrialAvatarChangeScNotify) == 0);
     leaveCapture.Connection.DisposeConversation();
@@ -310,29 +310,29 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
 
 // Literal opcode/field assertions: the constants and the packets must both come from the current
 // 4.8 protocol, not from the 4.7 numbers used by the development source tree.
-Check("Story Line opcodes match the 4.8 dump",
-    CmdIds.StoryLineTrialAvatarChangeScNotify == 6207 &&
-    CmdIds.GetStoryLineInfoScRsp == 6254 &&
-    CmdIds.GetStoryLineInfoCsReq == 6283 &&
-    CmdIds.StoryLineInfoScNotify == 6296);
-Check("trial list field numbers match the 4.8 dump",
-    GetStoryLineInfoScRsp.TrialAvatarIdListFieldNumber == 2 &&
+Check("Story Line opcodes match the 5.0 dump",
+    CmdIds.StoryLineTrialAvatarChangeScNotify == 6246 &&
+    CmdIds.GetStoryLineInfoScRsp == 6201 &&
+    CmdIds.GetStoryLineInfoCsReq == 6208 &&
+    CmdIds.StoryLineInfoScNotify == 6216);
+Check("trial list field numbers match the 5.0 dump",
+    GetStoryLineInfoScRsp.TrialAvatarIdListFieldNumber == 3 &&
     StoryLineInfoScNotify.TrialAvatarIdListFieldNumber == 10);
 
 {
     var p = await NewPlayer(910_007);
     var c = AttachCapture(p);
     await c.Connection.SendPacket(new PacketGetStoryLineInfoScRsp(p));
-    Check("Story Line response carries 6254 on the wire",
-        (await Drain(c.Transport)).Count(frame => frame.CmdId == 6254) == 1);
+    Check("Story Line response carries 6201 on the wire",
+        (await Drain(c.Transport)).Count(frame => frame.CmdId == 6201) == 1);
     c.Connection.DisposeConversation();
 }
 {
     var p = await NewPlayer(910_008);
     var c = AttachCapture(p);
     await c.Connection.SendPacket(new PacketStoryLineInfoScNotify(p));
-    Check("Story Line info notify carries 6296 on the wire",
-        (await Drain(c.Transport)).Count(frame => frame.CmdId == 6296) == 1);
+    Check("Story Line info notify carries 6216 on the wire",
+        (await Drain(c.Transport)).Count(frame => frame.CmdId == 6216) == 1);
     c.Connection.DisposeConversation();
 }
 

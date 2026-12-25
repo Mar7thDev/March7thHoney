@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using MemoryPack;
+using March7thHoney.Database.Scene;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Util;
 
@@ -57,6 +58,12 @@ public class MissionData : BaseDatabaseDataHelper
     ///     credited twice. Existing rows default to empty and are not backfilled: Finish does not prove a payout.
     /// </summary>
     public List<int> PaidSubRewardIds { get; set; } = [];
+
+    /// <summary>
+    ///     Replayable endings per main mission. The records are never changed in place: every update stores a new one,
+    ///     so the save thread cannot serialize a half-written record. Existing rows default to empty.
+    /// </summary>
+    public ConcurrentDictionary<int, MissionRewindRecord> MainMissionRewinds { get; set; } = new();
 
     private static readonly object PaidSubRewardLock = new();
 
@@ -195,6 +202,43 @@ public partial class MissionInfo
 {
     public int MissionId { get; set; }
     public MissionPhaseEnum Status { get; set; }
+}
+
+[MemoryPackable]
+public partial class MissionRewindRecord
+{
+    /// <summary>The ending the player settled the main with, 0 while it can still be rewound.</summary>
+    public int SettledEndingSubMissionId { get; set; }
+
+    /// <summary>Rewind subs finished in any pass of this run. A rewind does not remove them.</summary>
+    public List<int> EverFinishedSubMissionIds { get; set; } = [];
+
+    public Dictionary<int, MissionRewindCheckpoint> Checkpoints { get; set; } = []; // Dictionary<SubMissionId, state>
+}
+
+/// <summary>
+///     What a rewind to a checkpoint puts back: the main's other rewind subs, its custom values, and the world state
+///     those subs own. A rewind sub in none of the three lists had not been accepted.
+/// </summary>
+[MemoryPackable]
+public partial class MissionRewindCheckpoint
+{
+    public List<int> FinishedSubMissionIds { get; set; } = [];
+    public List<int> RunningSubMissionIds { get; set; } = [];
+    public List<int> CancelledSubMissionIds { get; set; } = [];
+    public List<MissionCustomValueRecord> CustomValues { get; set; } = [];
+    public Dictionary<int, Dictionary<string, int>> FloorSavedValues { get; set; } = []; // Dictionary<FloorId, values>
+    public List<MissionRewindGroupState> Groups { get; set; } = [];
+}
+
+[MemoryPackable]
+public partial class MissionRewindGroupState
+{
+    public int FloorId { get; set; }
+    public int GroupId { get; set; }
+    public Dictionary<string, int> Properties { get; set; } = [];
+    public List<ScenePropData> Props { get; set; } = [];
+    public List<DefeatedMonsterRecord> DefeatedMonsters { get; set; } = [];
 }
 
 [MemoryPackable]

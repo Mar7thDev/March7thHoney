@@ -120,6 +120,11 @@ static bool IsGridFight(System.Reflection.PropertyInfo property)
 static bool IsMessage(System.Reflection.PropertyInfo property) =>
     property.DeclaringType == typeof(GameDataSnapshot) && property.Name is "MessageContactsConfigData"
         or "MessageGroupConfigData" or "MessageSectionConfigData" or "MessageItemConfigData";
+// So do the item tables. ItemFactory.CreateItemData throws on an id the client's own table lacks and takes the rest
+// of that PlayerSyncScNotify handler with it: on OSBETAWin4.8.51, /giveall reached items carried over from 4.8.0.
+static bool IsItem(System.Reflection.PropertyInfo property) =>
+    property.DeclaringType == typeof(GameDataSnapshot) && property.Name is "ItemConfigData" or "AvatarSkinData"
+        or "ChatBubbleConfigData";
 static int Size(Type type, object? value) => value == null ? 0 : MemoryPackSerializer.Serialize(type, value).Length;
 static bool IsDefault(Type type, object? value)
 {
@@ -156,8 +161,10 @@ void Fill(object target, object source, string prefix)
         }
 
         var gridFight = IsGridFight(property);
-        var resourcesOnly = gridFight || IsMessage(property);
-        var note = gridFight ? "resources only (GridFight)" : resourcesOnly ? "resources only (Message)" : "";
+        var message = IsMessage(property);
+        var resourcesOnly = gridFight || message || IsItem(property);
+        var note = gridFight ? "resources only (GridFight)" : message ? "resources only (Message)" :
+            resourcesOnly ? "resources only (Item)" : "";
 
         if (freshValue is IDictionary freshMap && baseValue is IDictionary baseMap)
         {

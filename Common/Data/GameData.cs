@@ -53,6 +53,24 @@ public static partial class GameData
     /// </summary>
     public static RealityShowConfig RealityShowConfig { get; set; } = new();
 
+    /// <summary>Cosmos in a Box (StarRoads) star maps from Config/Custom/StarRoads.json, kept out of Resource.bin.</summary>
+    public static StarRoadsConfig StarRoadsConfig { get; set; } = new();
+
+    /// <summary>Flying saucer and Raiden tables from Config/Custom/FlyingSaucer.json, kept out of Resource.bin.</summary>
+    public static FlyingSaucerConfig FlyingSaucerConfig { get; set; } = new();
+
+    /// <summary>Ember Hunt (ChallengeChief) bosses from Config/Custom/ChallengeChief.json, kept out of Resource.bin.</summary>
+    public static ChallengeChiefConfig ChallengeChiefConfig { get; set; } = new();
+
+    /// <summary>Our Wondrous Journey (ChallengeHoriz) tables from Config/Custom/ChallengeHoriz.json, kept out of Resource.bin.</summary>
+    public static ChallengeHorizConfig ChallengeHorizConfig { get; set; } = new();
+
+    /// <summary>Version reward terms from Config/Custom/ActivityVersionReward.json, kept out of Resource.bin.</summary>
+    public static ActivityVersionRewardConfig ActivityVersionRewardConfig { get; set; } = new();
+
+    /// <summary>Scratch card terms from Config/Custom/ActivityBenefitV3.json, kept out of Resource.bin.</summary>
+    public static ActivityBenefitV3Config ActivityBenefitV3Config { get; set; } = new();
+
     #endregion
 
     #region Pam

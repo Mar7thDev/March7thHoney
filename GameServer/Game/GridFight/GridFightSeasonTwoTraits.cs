@@ -584,13 +584,20 @@ public sealed partial class GridFightSession
 
     // ---------------------------------------------------------------- Member Link (梦境交织) / Counter (反击)
 
-    /// <summary>TraitMemberLink: TraitUpdate 1698 / HandlePendingAction 1765 with two member unique ids.</summary>
-    public bool SetMemberLink(IReadOnlyList<uint> uniqueIds)
+    /// <summary>
+    ///     TraitMemberLink: a TraitUpdate or HandlePendingAction request naming two members. Up to 4.8 both lists held
+    ///     unique ids. The 5.0 dump renames them, the TraitUpdate one to HLFIOPJFHDJ, which holds role ids in every
+    ///     other message (BABEOGJBCEL has it next to the unique id list), so an entry may name either.
+    /// </summary>
+    public bool SetMemberLink(IReadOnlyList<uint> members)
     {
-        if (Phase != GridFightSessionPhase.Preparing || uniqueIds.Count != 2 || uniqueIds[0] == uniqueIds[1]) return false;
+        if (Phase != GridFightSessionPhase.Preparing || members.Count != 2 || members[0] == members[1]) return false;
         var layers = ResolveTraitLayers();
         if (!layers.TryGetValue(MemberLinkTraitId, out var state) || state.Layer == 0) return false;
-        if (!uniqueIds.All(uid => state.Members.Any(role => role.UniqueId == uid))) return false;
+        var uniqueIds = members.Select(id => (state.Members.FirstOrDefault(role => role.RoleId == id) ??
+                                              state.Members.FirstOrDefault(role => role.UniqueId == id))?.UniqueId ?? 0)
+            .ToList();
+        if (uniqueIds.Contains(0) || uniqueIds[0] == uniqueIds[1]) return false;
         _memberLinkUniqueIds.Clear();
         _memberLinkUniqueIds.AddRange(uniqueIds);
         return true;
