@@ -2,6 +2,7 @@ using MemoryPack;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using March7thHoney.Internationalization;
 using March7thHoney.Proto;
 using March7thHoney.Util;
 
@@ -20,6 +21,7 @@ public readonly record struct AccountBanStatus(
     public int? RuleId { get; init; }
     public string? IdentityKey { get; init; }
     public bool KnownDeviceMatched { get; init; }
+    public bool RegistrationOnly { get; init; }
 
     public bool IsPermanent => IsActive && ExpireAt <= 0;
 
@@ -87,6 +89,12 @@ public static class AccountBanHelper
         return string.IsNullOrWhiteSpace(normalized) ? null : "ip:" + HashIdentity(normalized);
     }
 
+    public static string? CreateCidrIdentityKey(string? cidr)
+    {
+        var normalized = NormalizeCidr(cidr);
+        return string.IsNullOrWhiteSpace(normalized) ? null : "cidr:" + HashIdentity(normalized);
+    }
+
     public static string MergeIdentityKeys(string? existingIdentityKeys, IEnumerable<string>? newIdentityKeys)
     {
         var incoming = NormalizeIdentityKeys(newIdentityKeys).ToList();
@@ -121,9 +129,14 @@ public static class AccountBanHelper
             return true;
         }
 
+        // Account allowlist protects verified accounts from shared-network / shared-device collateral blocks,
+        // while explicit account bans above still take precedence.
+        if (AccountRiskHelper.IsAccountWhitelisted(account.Uid))
+            return false;
+
         // A client cannot evade a device block by omitting its ID on the next token exchange.
         if (IdentityBlockHelper.TryGetActiveBan(ParseIdentityKeys(account.KnownIdentityKeys)
-                .Where(IsDeviceIdentityKey), out status))
+                .Where(IsDeviceIdentityKey), out status, registration: false))
         {
             status = status with { KnownDeviceMatched = true };
             LogRejection(stage, account.Uid, status, identityKeys);
@@ -131,7 +144,7 @@ public static class AccountBanHelper
         }
 
         // Account bans apply only to their UID. Broader restrictions require an independent rule.
-        if (IdentityBlockHelper.TryGetActiveBan(identityKeys, out status))
+        if (IdentityBlockHelper.TryGetActiveBan(identityKeys, out status, registration: false))
         {
             LogRejection(stage, account.Uid, status, identityKeys);
             return true;
@@ -147,10 +160,10 @@ public static class AccountBanHelper
             status.IdentityKey?.StartsWith("ip:", StringComparison.Ordinal) == true ? "ip_block" : "device_block";
         var match = !status.IdentityMatched ? "uid" : status.KnownDeviceMatched ? "known_device" : "current";
         var remote = (identityKeys as LoginIdentityContext)?.IpAddress ?? "unknown";
-        Logger.Warn($"Authentication rejected. stage={stage.Replace('\r', ' ').Replace('\n', ' ')} " +
-                    $"uid={uid?.ToString() ?? "unknown"} remote={remote} source={source} match={match} " +
-                    $"rule_id={status.RuleId?.ToString() ?? "none"} identity_key={status.IdentityKey ?? "none"} " +
-                    $"expire_at={status.ExpireAt}");
+        Logger.Warn(I18NManager.Translate("Server.Log.LoginBlocked",
+            $"stage={stage.Replace('\r', ' ').Replace('\n', ' ')} uid={uid?.ToString() ?? "unknown"} remote={remote} " +
+            $"source={source} match={match} rule_id={status.RuleId?.ToString() ?? "none"} " +
+            $"identity_key={status.IdentityKey ?? "none"} expire_at={status.ExpireAt}"));
     }
 
     public static bool TryFindAccountByIdentityKeys(IEnumerable<string>? identityKeys, string? mode,
@@ -232,7 +245,7 @@ public static class AccountBanHelper
 
     private static bool IsIdentityKey(string? key)
     {
-        if (!IsDeviceIdentityKey(key) && !IsIpIdentityKey(key)) return false;
+        if (!IsDeviceIdentityKey(key) && !IsIpIdentityKey(key) && !IsCidrIdentityKey(key)) return false;
         if (IgnoredDeviceKeys.Contains(key!)) return false;
         var hash = key![(key!.IndexOf(':') + 1)..];
         Span<byte> buffer = stackalloc byte[32];
@@ -249,6 +262,12 @@ public static class AccountBanHelper
     {
         return !string.IsNullOrWhiteSpace(key) &&
                key.StartsWith("ip:", StringComparison.Ordinal);
+    }
+
+    private static bool IsCidrIdentityKey(string? key)
+    {
+        return !string.IsNullOrWhiteSpace(key) &&
+               key.StartsWith("cidr:", StringComparison.Ordinal);
     }
 
     public static string? NormalizeDeviceValue(string? value)
@@ -277,6 +296,23 @@ public static class AccountBanHelper
             parsed = parsed.MapToIPv4();
 
         return parsed.ToString().ToLowerInvariant();
+    }
+
+    public static string? NormalizeCidr(string? cidr)
+    {
+        if (string.IsNullOrWhiteSpace(cidr))
+            return null;
+
+        cidr = cidr.Trim();
+        if (!IPNetwork.TryParse(cidr, out var network))
+            return null;
+
+        var maxPrefix = network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+        if (network.PrefixLength < 8 || network.PrefixLength > maxPrefix)
+            return null;
+
+        var canonical = new IPNetwork(network.BaseAddress, network.PrefixLength);
+        return $"{canonical.BaseAddress.ToString().ToLowerInvariant()}/{canonical.PrefixLength}";
     }
 
     private static string HashIdentity(string value)

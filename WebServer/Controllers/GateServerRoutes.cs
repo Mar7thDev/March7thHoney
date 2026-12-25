@@ -4,6 +4,8 @@ using March7thHoney.WebServer.Request;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace March7thHoney.WebServer.Controllers;
 
@@ -15,13 +17,14 @@ public static class GateServerRoutes
 
     public static void MapGateServerRoutes(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/query_gateway", (HttpContext ctx) =>
+        app.MapGet("/query_gateway", async (HttpContext ctx) =>
         {
             if (!ConfigManager.Config.ServerOption.ServerConfig.RunGateway)
                 return Results.StatusCode(404);
 
-            // 手动从查询串读参，缺失取空串。Minimal API 的 [AsParameters] 会把非空 string
-            // 属性当作必填参数，客户端缺任一参数即静默 400，故改回与 QueryDispatch 一致的宽松读取。
+            // Read the parameters from the query string by hand; a missing one becomes an empty string. Minimal API's
+            // [AsParameters] treats non-nullable string properties as required and silently answers 400 when the
+            // client omits any of them, so this reads as leniently as QueryDispatch does.
             var q = ctx.Request.Query;
             var req = new GateWayRequest
             {
@@ -41,8 +44,10 @@ public static class GateServerRoutes
             };
 
             var publicBaseUrl = $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}";
-            var handler = new QueryGatewayHandler(req, publicBaseUrl);
-            return Results.Text(handler.Data, "text/plain");
+            var applicationStopping = ctx.RequestServices.GetService<IHostApplicationLifetime>()?.ApplicationStopping
+                                      ?? CancellationToken.None;
+            var data = await QueryGatewayHandler.HandleAsync(req, publicBaseUrl, ctx.RequestAborted, applicationStopping);
+            return Results.Text(data, "text/plain");
         });
 
         // These are exact routes because the prefix is under our control and the client appends the

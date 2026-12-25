@@ -1,4 +1,5 @@
 {
+  "BossStarsByChapter": [2, 3, 3],
   "RotationPortalId": 114,
   "ShopRarityWeightOverrides": {
     "3": [100, 0, 0, 0, 0],

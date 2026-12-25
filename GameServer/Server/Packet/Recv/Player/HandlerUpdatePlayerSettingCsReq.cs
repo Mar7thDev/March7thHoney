@@ -14,6 +14,8 @@ public class HandlerUpdatePlayerSettingCsReq : Handler<UpdatePlayerSettingCsReq>
         var setting = req.PlayerSetting;
         if (setting is { BKAGLMFNKKACase: UpdatePlayerSetting.BKAGLMFNKKAOneofCase.BOMGNMDOGLM })
             HeadFrameService.SetHidden(player, setting.BOMGNMDOGLM);
+        else
+            player.InventoryManager?.UpdateAutoLockSetting(setting);
 
         await connection.SendPacket(new PacketUpdatePlayerSettingScRsp(req.PlayerSetting));
     }

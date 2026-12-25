@@ -9,18 +9,24 @@ public class PacketGetArchiveDataScRsp : BasePacket
 {
     public PacketGetArchiveDataScRsp(PlayerInstance player) : base(CmdIds.GetArchiveDataScRsp)
     {
-        var proto = new GetArchiveDataScRsp();
+        SetData(new GetArchiveDataScRsp { ArchiveData = Build(player) });
+    }
 
+    /// <summary>The Data Bank contents; also the reply to GetUpdatedArchiveDataCsReq, sent when the page is reopened.</summary>
+    public static ArchiveData Build(PlayerInstance player)
+    {
         var info = new ArchiveData();
 
-        GameData.MonsterConfigData.Values.ToList().ForEach(monster =>
-        {
+        // Story accounts (missions on) see only the monsters they have beaten; the sandbox lists every monster.
+        var monsterIds = player.MissionEnabled
+            ? player.PlayerUnlockData?.ArchiveMonsters ?? []
+            : GameData.MonsterConfigData.Values.Select(monster => monster.GetId()).ToList();
+        foreach (var monsterId in monsterIds)
             info.KillMonsterList.Add(new MonsterList
             {
-                MonsterId = (uint)monster.GetId(),
+                MonsterId = (uint)monsterId,
                 Num = 1
             });
-        });
 
         info.ArchiveAvatarIdList.Add(23027);
 
@@ -42,8 +48,6 @@ public class PacketGetArchiveDataScRsp : BasePacket
 
         ;
 
-        proto.ArchiveData = info;
-
-        SetData(proto);
+        return info;
     }
 }

@@ -1,35 +1,37 @@
 using March7thHoney.Enums.Mission;
 using March7thHoney.Data;
-using March7thHoney.Data.Custom;
 using March7thHoney.Data.Excel;
+using March7thHoney.Data.Rogue;
 using March7thHoney.Database;
-using March7thHoney.Database.Avatar;
 using March7thHoney.Database.Rogue;
 using March7thHoney.Enums.Rogue;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.RogueCommon;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
 using March7thHoney.GameServer.Server.Packet.Send.Rogue;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
 using March7thHoney.Proto;
-using MemoryPack;
 
 namespace March7thHoney.GameServer.Game.Rogue;
 
 public partial class RogueManager : BasePlayerManager
 {
-    public const int RogueEntranceId = 801120102;
-
     // Official 4.4 capture grants 50 (Java/C# references say 100).
     private const int StartCoinCount = 50;
+    private const int CoinItemId = 31;
     private const int TalentCoinItemId = 32;
+
+    // No table prices a smashed room destructible; official 4.5 World 1 pays 12 Cosmic Fragments for each of the two
+    // destructs in room 301.
+    private const int DestructFragmentCount = 12;
 
     // The official login capture lists aeons 1..7 although RogueAeon has 9 rows.
     private const int AeonLimit = 7;
-    private const int NormalDraftGroupId = 100005;
-    private const int EliteDraftGroupId = 100003;
+    private const int RoomTypeOccurrence = 3;
+    private const int RoomTypeRespite = 5;
     private const int RoomTypeElite = 6;
     private const int RoomTypeBoss = 7;
     // A query type is the field number of its CCKJAEDDDCL oneof arm, and versions renumber the arms (4.5 put the
@@ -49,25 +51,13 @@ public partial class RogueManager : BasePlayerManager
 
     private void SaveRun()
     {
-        RogueData.RunBlob = RogueInstance == null
-            ? null
-            : Convert.ToBase64String(MemoryPackSerializer.Serialize(RogueInstance));
+        RogueData.RunBlob = RogueRunBlob.Serialize(RogueInstance);
         DatabaseHelper.MarkDirty(Player.Uid);
     }
 
     private void ResurrectInstance()
     {
-        if (string.IsNullOrEmpty(RogueData.RunBlob)) return;
-
-        RogueInstance? inst;
-        try
-        {
-            inst = MemoryPackSerializer.Deserialize<RogueInstance>(Convert.FromBase64String(RogueData.RunBlob));
-        }
-        catch
-        {
-            inst = null;
-        }
+        if (!RogueRunBlob.TryLoad<RogueInstance>(RogueData.RunBlob, out var inst)) return;
 
         // Earlier builds marked the single-room tutorial won after its first encounter. Keep its real
         // task progress and selected blessings when recovering that unfinished run.
@@ -96,6 +86,7 @@ public partial class RogueManager : BasePlayerManager
         // A run that already won but was never left is dropped: resuming it strands the client on a finished run.
         if (inst is { Status: RogueStatus.Doing, IsWin: false })
         {
+            RestoreDialogueDraft(inst);
             RogueInstance = inst;
             return;
         }
@@ -110,10 +101,11 @@ public partial class RogueManager : BasePlayerManager
 
     public async ValueTask<Retcode> StartRogue(int areaId, int aeonId, List<int> avatarIds, bool trial)
     {
-        // A resurrected stale run is abandoned: the official instance is transient, a relog always starts fresh.
-        if (RogueInstance != null) await ClearRun();
+        if (!GameData.RogueAreaConfigData.TryGetValue(areaId, out var area) || !IsAreaUnlocked(area))
+            return Retcode.RetRogueAreaInvalid;
 
-        if (!GameData.RogueAreaConfigData.TryGetValue(areaId, out var area)) return Retcode.RetRogueAreaInvalid;
+        // A rejected world must leave the current run and its saved lineup intact.
+        if (RogueInstance != null) await ClearRun();
 
         var inst = new RogueInstance
         {
@@ -128,6 +120,7 @@ public partial class RogueManager : BasePlayerManager
         };
         inst.InitRooms();
         if (inst.StartSiteId == 0 || inst.Rooms.Count == 0) return Retcode.RetRogueAreaInvalid;
+        RollBonusOffer(inst);
 
         if (!await ActivateRogueLineup(avatarIds)) return Retcode.RetRogueStatusNotMatch;
 
@@ -180,7 +173,9 @@ public partial class RogueManager : BasePlayerManager
         if (inst.EarnedTalentCoin > 0)
             await Player.InventoryManager!.AddItem(TalentCoinItemId, inst.EarnedTalentCoin);
 
-        if (area != null && !RogueData.FirstPassAreas.Contains(inst.AreaId))
+        // A world counts as cleared (and opens the next one for story accounts) only on a win; the tutorial keeps
+        // counting any finished run, which its mission chain checks.
+        if (area != null && (inst.IsWin || area.AreaProgress <= 0) && !RogueData.FirstPassAreas.Contains(inst.AreaId))
             RogueData.FirstPassAreas.Add(inst.AreaId);
         RogueData.ExploreScore += inst.RoomScore;
 
@@ -224,20 +219,28 @@ public partial class RogueManager : BasePlayerManager
 
     private async ValueTask<bool> ExitToLobby()
     {
-        await Player.LineupManager!.SetExtraLineup(ExtraLineupType.LineupNone, false);
-        await Player.EnterScene(RogueEntranceId, 0, false);
-        return Player.SceneInstance?.EntryId == RogueEntranceId;
+        await RogueExtraLineup.Release(Player);
+        await Player.EnterScene(RogueLobby.EntranceId, 0, false);
+        return Player.SceneInstance?.EntryId == RogueLobby.EntranceId;
     }
 
     private async ValueTask ClearRun()
     {
         RogueInstance = null;
-        await Player.LineupManager!.SetExtraLineup(ExtraLineupType.LineupNone, false);
+        await RogueExtraLineup.Release(Player);
         SaveRun();
     }
 
     private int ResolveRunMapId(RogueAreaConfigExcel area)
     {
+        // The formula is not the official rule for every area: World 1 (area 110) runs the authored seven-room map 3
+        // (official 4.5 StartRogueScRsp). Its formula map 101 has no RogueRoom rows, so the shared site pools left
+        // most of its sites without a room and the run could not leave the first one. World 2 (area 120) runs map 200
+        // (official 4.6 and 4.7), not 201.
+        if (GameData.RogueAreaMapData.TryGetValue(area.RogueAreaID, out var mapped) &&
+            GameData.RogueMapData.ContainsKey(mapped))
+            return mapped;
+
         var tier = RogueData.AreaDifficulty.GetValueOrDefault(area.RogueAreaID);
         if (tier == 0) tier = Math.Max(1, area.Difficulty);
         var mapId = area.AreaProgress * 100 + tier;
@@ -251,6 +254,25 @@ public partial class RogueManager : BasePlayerManager
             inst.IsWin && !(HasPendingTutorialSettlement(inst) && inst.GetCurrentRoom()?.Status == RogueRoomStatus.Finish) ||
             inst.BaseAvatarIds.Count == 0 || GetActiveRoomExcel(Player.Data.EntryId) == null) return false;
 
+        return await RestoreRunLineup(inst);
+    }
+
+    /// <summary>
+    ///     Resumes the live run from the lobby: the run overview's Continue sends EnterRogueCsReq, and official 4.5
+    ///     answers it by returning the player to the current room with the run lineup. Unhandled, the client retried
+    ///     the request forever.
+    /// </summary>
+    public async ValueTask<Retcode> ResumeRun()
+    {
+        if (RogueInstance is not { Status: RogueStatus.Doing, IsWin: false } inst ||
+            inst.GetCurrentRoom() is not { } room || inst.BaseAvatarIds.Count == 0 || !await RestoreRunLineup(inst))
+            return Retcode.RetRogueStatusNotMatch;
+
+        return await EnterRoomScene(room) ? Retcode.RetSucc : Retcode.RetFail;
+    }
+
+    private async ValueTask<bool> RestoreRunLineup(RogueInstance inst)
+    {
         var lineupManager = Player.LineupManager!;
         var lineup = lineupManager.GetExtraLineup(ExtraLineupType.LineupRogue);
         if (lineup?.BaseAvatars == null || !lineup.BaseAvatars
@@ -270,32 +292,18 @@ public partial class RogueManager : BasePlayerManager
         return true;
     }
 
-    private async ValueTask<bool> ActivateRogueLineup(List<int> avatarIds)
+    private ValueTask<bool> ActivateRogueLineup(List<int> avatarIds)
     {
-        var lineupManager = Player.LineupManager!;
-        lineupManager.SetExtraLineup(ExtraLineupType.LineupRogue, avatarIds);
-        var lineup = lineupManager.GetExtraLineup(ExtraLineupType.LineupRogue);
-        if (lineup?.BaseAvatars is not { Count: > 0 }) return false;
-
-        await lineupManager.SetExtraLineup(ExtraLineupType.LineupRogue, false);
-
-        // The official rogue lineup starts at 3 technique points, not the challenge full reset.
-        lineup.Mp = 3;
-        foreach (var slot in lineup.BaseAvatars)
-        {
-            BaseAvatarInfo? avatar = slot.SpecialAvatarId > 0
-                ? Player.AvatarManager!.GetTrialAvatar(slot.SpecialAvatarId)
-                : Player.AvatarManager!.GetFormalAvatar(slot.BaseAvatarId);
-            avatar?.SetCurHp(10000, true);
-            avatar?.SetCurSp(5000, true);
-        }
-
-        return true;
+        // The official rogue lineup starts at 3 technique points, not the challenge full reset, and a trial roster
+        // is refilled like an owned one.
+        return RogueExtraLineup.Activate(Player, ExtraLineupType.LineupRogue, avatarIds,
+            new RogueLineupStart(3, RogueExtraLineup.HalfSp, RogueLineupRefill.LineupSlots));
     }
 
     private async ValueTask<bool> EnterRoomScene(RogueRoomData room)
     {
         if (!GameData.RogueRoomData.TryGetValue(room.RoomId, out var roomExcel)) return false;
+        if (RogueInstance != null) OpenRoomDialogue(RogueInstance, room);
 
         // Spawn at the room's group anchor; the entrance's own start anchor is a positionless placeholder.
         await Player.EnterSceneByEntranceId(roomExcel.MapEntrance, roomExcel.GroupID, 1, false);
@@ -334,11 +342,17 @@ public partial class RogueManager : BasePlayerManager
     public async ValueTask<bool> OpenRoomExit()
     {
         if (RogueInstance is not { Status: RogueStatus.Doing } inst || inst.BuffSelect?.HasSelection == true ||
-            IsTutorial(inst) && !IsTutorialRoomCleared(inst))
+            IsTutorial(inst) && !IsTutorialRoomCleared(inst) || HasOpenRoomDialogue())
             return false;
         var scene = Player.SceneInstance;
         var roomExcel = scene == null ? null : GetActiveRoomExcel(scene.EntryId);
         if (scene == null || roomExcel == null) return false;
+        // A room can draft while another of its monster groups still stands (official tutorial room 201 drafts after
+        // its group-4 fight with the group-19 one alive); opening the exit then would let the player walk past the
+        // fight, and the run-start blessing draft would open the first room before any. The tutorial keeps its own
+        // mission-driven gate above.
+        if (!IsTutorial(inst) && scene.Entities.Values.OfType<EntityMonster>().Any(monster => monster.IsAlive))
+            return false;
 
         var doors = scene.GetEntitiesInGroup<EntityProp>(roomExcel.GroupID)
             .Where(door => door.RogueDoorTarget != null && door.State != PropStateEnum.Open)
@@ -349,7 +363,69 @@ public partial class RogueManager : BasePlayerManager
             door.State = ScenePropRules.RogueDoorOpenState(door.Excel, PropStateEnum.Open);
         await Player.SendPacket(new PacketSceneGroupRefreshScNotify(Player, doors.Cast<BaseGameEntity>().ToList(),
             null, SceneGroupRefreshType.Afibfmafncc));
+        await FinishCurrentRoom(inst);
         return true;
+    }
+
+    /// <summary>
+    ///     Marks the cleared room Finish and announces the rooms after it as Unlock. The official always sends the pair
+    ///     right after the exit portal appears (4.7 World 1-3 run: 646 portal, 647 Finish, 648 next room Unlock); without
+    ///     the Unlock the next domain's map icon stays grey.
+    /// </summary>
+    private async ValueTask FinishCurrentRoom(RogueInstance inst)
+    {
+        if (inst.GetCurrentRoom() is not { } room || room.Status == RogueRoomStatus.Finish) return;
+
+        room.Status = RogueRoomStatus.Finish;
+        await Player.SendPacket(new PacketSyncRogueMapRoomScNotify(inst));
+        foreach (var siteId in room.NextSiteIds)
+            if (inst.Rooms.TryGetValue(siteId, out var next))
+            {
+                next.Status = RogueRoomStatus.Unlock;
+                await Player.SendPacket(new PacketSyncRogueMapRoomScNotify(inst.MapId, next));
+            }
+
+        SaveRun();
+    }
+
+    /// <summary>
+    ///     The portal the exit must render, chosen by the DESTINATION room type: Occurrence 1022 (the blue "?" gate),
+    ///     Respite 1023, any other room 1021. Measured on all 22 portal refreshes of an official 4.7 World 1-3 run;
+    ///     the level groups mostly author 1000 (AetherDividePortal), which renders the wrong gate.
+    /// </summary>
+    internal static MazePropExcel? PortalPropFor(int roomId)
+    {
+        if (!GameData.RogueRoomData.TryGetValue(roomId, out var room)) return null;
+        var propId = room.RogueRoomType switch
+        {
+            RoomTypeOccurrence => 1022,
+            RoomTypeRespite => 1023,
+            _ => 1021
+        };
+        return GameData.MazePropData.TryGetValue(propId, out var excel) && excel.PropType == PropTypeEnum.PROP_ROGUE_DOOR
+            ? excel
+            : null;
+    }
+
+    /// <summary>
+    ///     Pays a smashed room destructible into the live run, in the official order (4.5 World 1, both destructs of
+    ///     room 301): the money row with the gain, the coin total, then a plane event naming Cosmic Fragments; the
+    ///     caller's removal refresh follows.
+    /// </summary>
+    public async ValueTask GrantDestructFragments()
+    {
+        if (RogueInstance is not { Status: RogueStatus.Doing } inst || Player.SceneInstance is not { } scene ||
+            GetActiveRoomExcel(scene.EntryId) == null) return;
+
+        inst.Coin += DestructFragmentCount;
+        SaveRun();
+        await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
+            RogueActionResultRows.MoneyGain(NHHMEPILLHL.Nlcdgipgfdj, inst.ActionSeq, DestructFragmentCount), DICEONDKEFF.Icfoncmfnlg));
+        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+        await Player.SendPacket(new PacketScenePlaneEventScNotify(new ItemList
+        {
+            ItemList_ = { new Item { ItemId = CoinItemId } }
+        }));
     }
 
     public int GetCurrentMonsterLevel()
@@ -455,7 +531,7 @@ public partial class RogueManager : BasePlayerManager
         if (room.NextSiteIds.Count == 0 && (!IsTutorial(inst) || IsTutorialRoomCleared(inst)))
             inst.IsWin = true;
 
-        var coinGained = false;
+        var coinGain = 0;
         if (room.RoomType == RoomTypeBoss || tutorialBossWin)
         {
             inst.BuffSelect = null;
@@ -463,8 +539,8 @@ public partial class RogueManager : BasePlayerManager
         }
         else
         {
-            inst.Coin += Random.Shared.Next(20, 41) * Math.Max(1, battle.EntityMonsters.Count);
-            coinGained = true;
+            coinGain = Random.Shared.Next(20, 41) * Math.Max(1, battle.EntityMonsters.Count);
+            inst.Coin += coinGain;
 
             var pool = ResolveDraftPool(room, battle);
             if (pool.Count == 0)
@@ -488,6 +564,15 @@ public partial class RogueManager : BasePlayerManager
         }
         SaveRun();
 
+        // Official 4.5 World 1: a won battle reports its pay (the money row with the gain, then the coin total) ahead
+        // of the draft; with only a late coin sync the HUD lagged a room behind.
+        if (coinGain > 0)
+        {
+            await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
+                RogueActionResultRows.MoneyGain(NHHMEPILLHL.Nlcdgipgfdj, inst.ActionSeq, coinGain), DICEONDKEFF.Nlcdgipgfdj));
+            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+        }
+
         if (inst.BuffSelect?.HasSelection == true)
         {
             // The 4.5 client needs the identical draft notify twice to arm RogueSelectBuffPage.
@@ -500,8 +585,6 @@ public partial class RogueManager : BasePlayerManager
             await OpenRoomExit();
         }
 
-        if (coinGained) await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
-
         if (inst is { IsWin: true, ExploreWin: true })
         {
             inst.ExploreWin = false;
@@ -511,7 +594,7 @@ public partial class RogueManager : BasePlayerManager
 
     private static List<BaseRogueBuffExcel> ResolveDraftPool(RogueRoomData room, BattleInstance battle)
     {
-        var groupId = room.RoomType == RoomTypeElite ? EliteDraftGroupId : NormalDraftGroupId;
+        var groupId = room.RoomType == RoomTypeElite ? RogueDraftGroups.Elite : RogueDraftGroups.Normal;
 
         // The official draft pool is the killed group's room content + 8000 when that pool exists.
         if (GameData.RogueRoomData.TryGetValue(room.RoomId, out var roomExcel))
@@ -533,13 +616,18 @@ public partial class RogueManager : BasePlayerManager
             : [];
     }
 
-    public Retcode? SelectBuff(int buffId)
+    public async ValueTask<Retcode?> SelectBuff(int buffId)
     {
-        if (RogueInstance?.BuffSelect is not { HasSelection: true } menu) return null;
-        if (buffId == 0 || menu.Select(RogueInstance, buffId) == null) return Retcode.RetRogueSelectBuffNotExist;
+        if (RogueInstance is not { BuffSelect: { HasSelection: true } menu } inst) return null;
+        if (buffId == 0 || menu.Select(inst, buffId) is not { } chosen) return Retcode.RetRogueSelectBuffNotExist;
 
-        TryOfferAeonBuff(RogueInstance);
+        TryOfferAeonBuff(inst);
         SaveRun();
+        // A drafted blessing the run already holds is enhanced instead, so report the level it now has.
+        var level = inst.Buffs.GetValueOrDefault(chosen.MazeBuffID)?.Level ?? chosen.MazeBuffLevel;
+        await SendBuffGranted(chosen.MazeBuffID, level);
+        // Official 4.5: the grants, then the finish notify of the Occurrence option that opened this draft.
+        await TakeDeferredDialogueFinish(inst);
         return Retcode.RetSucc;
     }
 
@@ -650,6 +738,34 @@ public partial class RogueManager : BasePlayerManager
             .FirstOrDefault();
     }
 
+    /// <summary>
+    ///     With missions off every world stays open (the sandbox default). With missions on, the world's official unlock
+    ///     condition (RogueAreaUnlocks): e.g. World 1 needs the tutorial missions 4030001/4030002 and main mission 1010403,
+    ///     World 2 needs World 1 cleared and main mission 1011001, the higher difficulties also a world level.
+    /// </summary>
+    private bool IsAreaUnlocked(RogueAreaConfigExcel area)
+    {
+        if (!Player.MissionEnabled || RogueData.FirstPassAreas.Contains(area.RogueAreaID)) return true;
+        var unlockId = RogueAreaUnlocks.UnlockIdOf(area.RogueAreaID);
+        return unlockId == 0 || IsRogueUnlockMet(unlockId, 0);
+    }
+
+    private bool IsRogueUnlockMet(int unlockId, int depth)
+    {
+        if (depth > 8 || RogueAreaUnlocks.ConditionOf(unlockId) is not { } condition) return true;
+        return condition.FinishType switch
+        {
+            "RogueFinishUnlock" => condition.ParamIntList.Count(id => IsRogueUnlockMet(id, depth + 1)) >=
+                                   condition.Progress,
+            "FinishMission" => condition.ParamIntList.Count(id =>
+                Player.MissionManager!.GetMainMissionStatus(id) == MissionPhaseEnum.Finish) >= condition.Progress,
+            "RoguePassAreaProgress" => GameData.RogueAreaConfigData.Values.Any(x =>
+                x.AreaProgress == condition.ParamInt1 && RogueData.FirstPassAreas.Contains(x.RogueAreaID)),
+            "WorldLevel" => Player.Data.WorldLevel >= condition.Progress,
+            _ => true
+        };
+    }
+
     private GOIEJOCFKEE BuildAreaInfo()
     {
         var info = new GOIEJOCFKEE();
@@ -658,12 +774,18 @@ public partial class RogueManager : BasePlayerManager
         {
             var firstPassed = RogueData.FirstPassAreas.Contains(areaId);
 
-            // Lock (0) is never sent: proto3 drops a zero enum and the entrance panel NREs on the missing field.
+            // Story accounts (missions on) get a world they have not reached as Lock. Leaving it out of the list
+            // hid every world: the entrance panel builds its list from these rows only. Lock is enum 0, which proto3
+            // leaves off the wire; the sandbox (missions off) never sends it, as before.
+            var locked = !firstPassed && GameData.RogueAreaConfigData.TryGetValue(areaId, out var areaExcel) &&
+                         !IsAreaUnlocked(areaExcel);
+
             var row = new CAJEBOPPMCJ
             {
                 AreaId = (uint)areaId,
                 ALAJJMKOMML = firstPassed,
-                AreaStatus = firstPassed ? RogueAreaStatus.FirstPass : RogueAreaStatus.Unlock
+                AreaStatus = locked ? RogueAreaStatus.Lock :
+                    firstPassed ? RogueAreaStatus.FirstPass : RogueAreaStatus.Unlock
             };
 
             if (RogueInstance?.AreaId == areaId)
@@ -740,6 +862,15 @@ public partial class RogueManager : BasePlayerManager
     public static INHBMHCJJCN BuildPendingAction(RogueInstance inst)
     {
         var action = new INHBMHCJJCN();
+        // The run-start offer is answered before any draft exists (official 4.7 queue position 2).
+        if (inst.BonusOffer.Count > 0)
+        {
+            action.QueuePosition = (uint)inst.ActionSeq;
+            action.Detail = new DCFPEIMAMCN { JIPEPMDMCMB = new INKPGECIDNE() };
+            action.Detail.JIPEPMDMCMB.KPJPABDIOJB.AddRange(inst.BonusOffer.Select(id => (uint)id));
+            return action;
+        }
+
         if (inst.BuffSelect is not { HasSelection: true } menu) return action;
 
         action.QueuePosition = (uint)inst.ActionSeq;
@@ -830,17 +961,42 @@ public partial class RogueManager : BasePlayerManager
         return info;
     }
 
-    public static NHGJEIHKKHB BuildHandbookData()
+    /// <summary>
+    ///     The Simulated Universe Index. With missions on, only the blessings, curios and Occurrences this account
+    ///     obtained; with missions off, every entry.
+    /// </summary>
+    public NHGJEIHKKHB BuildHandbookData()
     {
         var data = new NHGJEIHKKHB();
-        foreach (var id in GameData.RogueHandBookEventData.Keys.OrderBy(x => x))
+        if (!Player.MissionEnabled)
+        {
+            // Missions off: the sandbox shows the whole Index, as before.
+            foreach (var id in GameData.RogueHandBookEventData.Keys.Order())
+                data.PMIFFBHOOOO.Add(new NMHMGHEHHCM { PNHGLNPDFEA = (uint)id, ALAJJMKOMML = true });
+            foreach (var id in GameData.RogueHandbookMiracleData.Keys.Order())
+                data.MAJGMMCOCIG.Add(new CIGDBCKOFBN { NPNMLPNBHDP = (uint)id, ALAJJMKOMML = true });
+            foreach (var id in GameData.RogueBuffData.Values.OfType<RogueBuffExcel>().Select(x => x.MazeBuffID)
+                         .Distinct().Order())
+                data.BuffList.Add(new BPHIKPCNBHM { MazeBuffId = (uint)id });
+            return data;
+        }
+
+        foreach (var id in RogueData.HandbookEvents.Where(GameData.RogueHandBookEventData.ContainsKey).Order())
             data.PMIFFBHOOOO.Add(new NMHMGHEHHCM { PNHGLNPDFEA = (uint)id, ALAJJMKOMML = true });
-        foreach (var id in GameData.RogueHandbookMiracleData.Keys.OrderBy(x => x))
+        foreach (var id in RogueData.HandbookMiracles.Where(GameData.RogueHandbookMiracleData.ContainsKey).Order())
             data.MAJGMMCOCIG.Add(new CIGDBCKOFBN { NPNMLPNBHDP = (uint)id, ALAJJMKOMML = true });
-        foreach (var id in GameData.RogueBuffData.Values.OfType<RogueBuffExcel>().Select(x => x.MazeBuffID)
-                     .Distinct().OrderBy(x => x))
+        foreach (var id in RogueData.HandbookBuffs.Order())
             data.BuffList.Add(new BPHIKPCNBHM { MazeBuffId = (uint)id });
         return data;
+    }
+
+    /// <summary>Adds an obtained entry to one of the account's Index lists; false when it was already there.</summary>
+    private bool RecordHandbook(List<int> list, int id)
+    {
+        if (id <= 0 || list.Contains(id)) return false;
+        list.Add(id);
+        DatabaseHelper.MarkDirty(Player.Uid);
+        return true;
     }
 
     public static IEnumerable<CCKJAEDDDCL> BuildCommonQueryEntries(IEnumerable<uint> types)

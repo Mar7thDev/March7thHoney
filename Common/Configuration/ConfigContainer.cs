@@ -79,6 +79,8 @@ public class GameServerConfig
 public class PathConfig
 {
     public string ResourcePath { get; set; } = "Resources";
+    // Set only after identifying the raw resource or cache source. Null applies no version-specific repairs.
+    public string? ResourceVersion { get; set; }
     public List<string> ExcelOutputDirs { get; set; } = ["ExcelOutput", "ExcelOutputGameCore"];
     public string ConfigPath { get; set; } = "Config";
     public string DatabasePath { get; set; } = "Config/Database";
@@ -113,7 +115,9 @@ public class ServerOption
     public string FallbackLanguage { get; set; } = "EN";
     public string DefaultPermissionRole { get; set; } = CommandRoles.User;
     public Dictionary<string, HashSet<string>> PermissionRoles { get; set; } = CommandRoles.DefaultRoles();
-    public HashSet<string> DefaultPermissions { get; set; } = ["*"];
+    // Granted to every account on top of its role. Keep it to low-risk permissions: anything here is
+    // available to every registered player.
+    public HashSet<string> DefaultPermissions { get; set; } = [];
     public ServerAnnounce ServerAnnounce { get; set; } = new();
     public ServerProfile ServerProfile { get; set; } = new();
     public GlobalChatConfig GlobalChat { get; set; } = new();
@@ -225,13 +229,18 @@ public class AuthOption
     public bool EnableRegistration { get; set; } = true;
     public string RegistrationPageIcon { get; set; } = "M7";
     public bool SendVerificationEmailOnRegister { get; set; } = true;
+    public bool RequireEmailCodeForRegistration { get; set; } = true;
     public bool RequireVerifiedEmailForLogin { get; set; } = false;
+    // Fixed UTC Unix seconds set when the binding entry opens, never reset on boot.
+    public long LegacyEmailBindingStartsAt { get; set; }
+    public string LegacyEmailBindingUrl { get; set; } = "";
     public string EmailVerificationRequiredMessage { get; set; } =
         "Email verification required. Please check your inbox and verify your account before entering the server.";
     public int EmailVerificationTokenExpireMinutes { get; set; } = 1440;
     public int PasswordResetTokenExpireMinutes { get; set; } = 60;
     public EmailOption Email { get; set; } = new();
     public AntiAbuseOption AntiAbuse { get; set; } = new();
+    public RiskControlOption RiskControl { get; set; } = new();
 
     // When public registration is off, the built-in register page redirects here (e.g. the website
     // that provisions accounts through WebAccountApi). Empty keeps the "registration closed" page.
@@ -252,23 +261,46 @@ public class WebAccountApiOption
     public List<string> AllowedAddresses { get; set; } = ["127.0.0.1", "::1"];
 }
 
+/// <summary>
+///     Registration, login and email rate limits and the one-account-per-device/IP rule. All are off by default so a
+///     self-hosted server lets its players register and sign in freely; a public server turns them on here or on the
+///     admin settings page.
+/// </summary>
 public class AntiAbuseOption
 {
-    public bool RateLimitEnabled { get; set; } = true;
+    public bool RateLimitEnabled { get; set; } = false;
     public int RateLimitMaxRequests { get; set; } = 10;
     public int RateLimitWindowSeconds { get; set; } = 60;
     public int RateLimitBlockSeconds { get; set; } = 900;
-    public bool LimitRegistrationPerIdentity { get; set; } = true;
+    public bool LimitRegistrationPerIdentity { get; set; } = false;
     public string RegistrationIdentityMode { get; set; } = "DeviceOrIp";
     public bool RequireRegistrationIdentity { get; set; } = false;
-    public bool LoginRateLimitEnabled { get; set; } = true;
+    public bool LoginRateLimitEnabled { get; set; } = false;
     public int LoginRateLimitMaxRequests { get; set; } = 8;
     public int LoginRateLimitWindowSeconds { get; set; } = 900;
     public int LoginRateLimitBlockSeconds { get; set; } = 900;
-    public bool EmailRateLimitEnabled { get; set; } = true;
+    public bool EmailRateLimitEnabled { get; set; } = false;
     public int EmailRateLimitMaxRequests { get; set; } = 3;
     public int EmailRateLimitWindowSeconds { get; set; } = 3600;
     public int EmailRateLimitBlockSeconds { get; set; } = 900;
+}
+
+/// <summary>
+///     Suspicion scoring and automated anti-reseller enforcement across registration bursts, shared devices and
+///     batch-farming behavior. Loopback addresses are ignored for IP clustering so local deployments are unaffected.
+/// </summary>
+public class RiskControlOption
+{
+    public bool Enabled { get; set; } = true;
+    public bool AutoRestrictBatchCommands { get; set; } = true;
+    public int RestrictBatchScore { get; set; } = 65;
+    public bool AutoBanEnabled { get; set; }
+    public int AutoBanScore { get; set; } = 85;
+    public string AutoBanDuration { get; set; } = "7d";
+    public bool AutoBlockDeviceOnCritical { get; set; } = false;
+    public int DeviceSharedThreshold { get; set; } = 3;
+    public int IpBurstWindowMinutes { get; set; } = 60;
+    public int IpBurstThreshold { get; set; } = 3;
 }
 
 public class EmailOption
@@ -353,6 +385,7 @@ public class LogOption
     public bool DisableLogDetailPacket { get; set; } = false;
     public bool SavePersonalDebugFile { get; set; } = false;
     public bool LogResourceCacheLoading { get; set; } = true;
+    public bool ShowDebugInConsole { get; set; } = false;
 }
 
 public class ServerAnnounce

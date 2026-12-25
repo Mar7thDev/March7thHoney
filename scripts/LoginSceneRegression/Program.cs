@@ -11,6 +11,8 @@ using March7thHoney.Command;
 using March7thHoney.Command.Command;
 using March7thHoney.Command.Command.Cmd;
 using March7thHoney.Data;
+using March7thHoney.Data.Avatar;
+using March7thHoney.Data.Challenge;
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Custom;
 using March7thHoney.Data.Excel;
@@ -22,12 +24,15 @@ using March7thHoney.Database.Player;
 using March7thHoney.Database.Quests;
 using March7thHoney.Enums;
 using March7thHoney.Enums.Avatar;
+using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Scene;
 using March7thHoney.Enums.Task;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Command;
 using March7thHoney.Enums.Mission;
+using March7thHoney.Enums.Server;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.Database.DiceyDungeon;
 using March7thHoney.GameServer.Server.Packet.Recv.DiceyDungeon;
@@ -36,6 +41,7 @@ using March7thHoney.GameServer.Game.ChessRogue;
 using March7thHoney.GameServer.Game.Friend;
 using March7thHoney.GameServer.Game.Rogue;
 using March7thHoney.GameServer.Game.RogueMagic;
+using March7thHoney.GameServer.Game.RogueCommon;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
 using March7thHoney.GameServer.Game.Tutorial;
@@ -56,7 +62,6 @@ using March7thHoney.GameServer.Server.Packet.Recv.Rogue;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
 using March7thHoney.Internationalization;
 using March7thHoney.Proto;
-using March7thHoney.ProtoOrganizer;
 using March7thHoney.Kcp;
 using March7thHoney.Kcp.KcpSharp;
 using Google.Protobuf;
@@ -65,6 +70,7 @@ using Microsoft.Data.Sqlite;
 using March7thHoney.Util;
 using March7thHoney.WebServer;
 using March7thHoney.WebServer.Handler;
+using March7thHoney.WebServer.Services;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,6 +100,7 @@ config.ServerOption.EnableMission = false;
 config.ServerOption.AutoCreateUser = true;
 config.ServerOption.Auth.PasswordHashIterations = 10000;
 config.ServerOption.Auth.SendVerificationEmailOnRegister = false;
+config.ServerOption.Auth.RequireEmailCodeForRegistration = false;
 config.ServerOption.Auth.AntiAbuse.RateLimitEnabled = false;
 config.ServerOption.Auth.AntiAbuse.LoginRateLimitEnabled = false;
 config.ServerOption.Auth.AntiAbuse.LimitRegistrationPerIdentity = false;
@@ -256,7 +263,9 @@ var cacheSource = OptionValue("--resource-cache") ?? Path.Combine(repository, "C
 File.Copy(cacheSource, Path.Combine(scratch, "Resource.bin"), overwrite: true);
 var rawResourcePath = config.Path.ResourcePath;
 config.Path.ResourcePath = Path.Combine(scratch, "no-raw-resource-json");
-var loadedCache = ResourceCache.LoadCache();
+var versionOption = Array.IndexOf(args, "--resource-version");
+var resourceVersion = versionOption >= 0 && versionOption + 1 < args.Length ? args[versionOption + 1] : null;
+var loadedCache = ResourceCache.LoadCache(resourceVersion);
 Check("upgraded cache loads without the raw Resources tree", loadedCache);
 if (!loadedCache) throw new InvalidOperationException("The checked-out 4.5 resource cache could not be loaded.");
 config.Path.ResourcePath = rawResourcePath;
@@ -378,17 +387,6 @@ Check("active SceneMapInfo writes an independent retcode field",
     errorFields.GetValueOrDefault(sceneMapFloorTag) == 10202001 &&
     errorFields.GetValueOrDefault(sceneMapRetcodeTag) == 2);
 
-// Explicit field corrections must also survive a full same-seed regeneration, not just protoc.
-TypeDef Definition(string name, string fields) => new()
-{
-    Name = name, Kind = DefKind.Message, Refs = [], Body = $"message {name} {{\n{fields}\n}}"
-};
-var rawMap = Definition("HEACNLOGGPH", "    uint32 JFFKLDOPFOJ = 14;\n    uint32 BPKNKCKFEIF = 6;");
-var oldMap = Definition("SceneMapInfo", "    uint32 retcode = 14;\n    uint32 floor_id = 6;");
-var translations = Translations.Load(Path.Combine(repository, "Proto/4.5v3/translations.txt"));
-var migratedMap = SameSeedMigrator.Apply([rawMap], [rawMap], [oldMap], translations).Definitions.Single().Body;
-Check("forced 4.5 field mappings override inferred older field meanings",
-    migratedMap.Contains("floor_id = 14;") && migratedMap.Contains("retcode = 6;"));
 var boundaryPacket = new PacketSyncServerSceneChangeNotify();
 Check("active scene boundary uses the generated cmdid and an empty protobuf payload",
     boundaryPacket.CmdId == CmdIds.SyncServerSceneChangeNotify && boundaryPacket.Data.Length == 0 &&
@@ -405,6 +403,18 @@ var rogueStart = await roguePlayer.RogueManager!.StartRogue(193, 4, rogueAvatarI
 Check("new Rogue area starts and enters its generated first room",
     rogueStart == Retcode.RetSucc && roguePlayer.RogueManager.RogueInstance?.MapId == 904 &&
     roguePlayer.SceneInstance?.EntryId != 0);
+
+// A rejected start must keep the current run even with only Resource.bin and no raw unlock tables.
+var priorRun = roguePlayer.RogueManager.RogueInstance;
+var priorBlob = roguePlayer.RogueManager.RogueData.RunBlob;
+roguePlayer.MissionManager?.Data.EnableMissionOverride = true;
+var lockedArea = roguePlayer.RogueManager.BuildRogueGameInfo().LFLCDNGALME.ACLKMFCDMED.OJGOAOPLMLB
+    .FirstOrDefault(row => row.AreaStatus == RogueAreaStatus.Lock);
+var rejectedStart = await roguePlayer.RogueManager.StartRogue((int)(lockedArea?.AreaId ?? 0), 4, rogueAvatarIds, false);
+Check("a locked or unknown Rogue world leaves the active run and its save intact",
+    rejectedStart == Retcode.RetRogueAreaInvalid && priorRun != null && priorBlob != null &&
+    ReferenceEquals(priorRun, roguePlayer.RogueManager.RogueInstance) && priorBlob == roguePlayer.RogueManager.RogueData.RunBlob);
+roguePlayer.MissionManager?.Data.EnableMissionOverride = null;
 
 var rogueRoomScene = roguePlayer.SceneInstance!;
 var rogueRoomExcel = roguePlayer.RogueManager.GetActiveRoomExcel(rogueRoomScene.EntryId)!;
@@ -451,6 +461,7 @@ Check("RogueMagic area data builds a playable run",
 
 await RogueTournRegression.Run(Check, Path.Combine(repository, "Config"));
 await ChallengeRegression.Run(Check);
+await NewPlayerBatchRegression.Run(Path.Combine(scratch, "regression.db"), Check);
 
 // Global chat: a second synthetic contact whose messages are relayed to every online player.
 var serverOption = config.ServerOption;
@@ -468,6 +479,32 @@ Check("player detail lookup resolves the global contact, not the first system en
     == serverOption.GlobalChat.Name);
 Check("friend requests to system contacts are rejected", await player.FriendManager.AddFriend(globalChatUid)
     == Retcode.RetFriendAlreadyIsFriend && !player.FriendManager.FriendData.SendApplyList.Contains(globalChatUid));
+// HandleFriendCsReq carries a client-chosen uid: only an apply recorded on both sides may be accepted or refused.
+bool IsFriendOf(PlayerInstance a, PlayerInstance b) => a.FriendManager!.FriendData.FriendDetailList.ContainsKey(b.Uid);
+Check("accepting a friend request that was never sent is rejected",
+    await player.FriendManager.ConfirmAddFriend(roguePlayer.Uid) == null
+    && !IsFriendOf(player, roguePlayer) && !IsFriendOf(roguePlayer, player));
+player.FriendManager.FriendData.ReceiveApplyList.Add(roguePlayer.Uid);
+Check("a one-sided received apply cannot be accepted and is dropped",
+    await player.FriendManager.ConfirmAddFriend(roguePlayer.Uid) == null
+    && !IsFriendOf(player, roguePlayer) && !IsFriendOf(roguePlayer, player)
+    && !player.FriendManager.FriendData.ReceiveApplyList.Contains(roguePlayer.Uid));
+var magicApply = await magicPlayer.FriendManager!.AddFriend(player.Uid);
+await chessPlayer.FriendManager!.RefuseAddFriend(magicPlayer.Uid);
+Check("a friend request can only be refused by its recipient", magicApply == Retcode.RetSucc
+    && magicPlayer.FriendManager.FriendData.SendApplyList.Contains(player.Uid)
+    && player.FriendManager.FriendData.ReceiveApplyList.Contains(magicPlayer.Uid));
+await player.FriendManager.RefuseAddFriend(magicPlayer.Uid);
+Check("refusing a real friend request clears both sides",
+    !magicPlayer.FriendManager.FriendData.SendApplyList.Contains(player.Uid)
+    && !player.FriendManager.FriendData.ReceiveApplyList.Contains(magicPlayer.Uid) && !IsFriendOf(player, magicPlayer));
+Check("a real friend request can be accepted",
+    await roguePlayer.FriendManager!.AddFriend(player.Uid) == Retcode.RetSucc
+    && await player.FriendManager.ConfirmAddFriend(roguePlayer.Uid) != null
+    && IsFriendOf(player, roguePlayer) && IsFriendOf(roguePlayer, player)
+    && !roguePlayer.FriendManager.FriendData.SendApplyList.Contains(player.Uid)
+    && !player.FriendManager.FriendData.ReceiveApplyList.Contains(roguePlayer.Uid));
+await player.FriendManager.RemoveFriend(roguePlayer.Uid);
 List<FriendChatData> GlobalHistory(PlayerInstance p) =>
     p.FriendManager!.FriendData.ChatHistory.GetValueOrDefault(globalChatUid)?.MessageList ?? [];
 var chatClock = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -562,6 +599,40 @@ Check("explicit giveall level applies without touching Eidolons", ownedMarch.Lev
     && newAvatar?.Level == 80 && ownedMarch.PathInfos.Values.All(path => path.Rank == 6)
     && ownedMarch.Promotion == GameData.GetMinPromotionForLevel(80));
 
+// Offering rewards: a level repeated in one claim pays once, and a later claim of it is refused.
+const int ProbeOfferingId = 990001;
+const int ProbeOfferingRewardId = 99000101;
+GameData.OfferingTypeConfigData[ProbeOfferingId] = new OfferingTypeConfigExcel { ID = ProbeOfferingId, MaxLevel = 2 };
+GameData.OfferingLevelConfigData[ProbeOfferingId] = new()
+{
+    [1] = new OfferingLevelConfigExcel { TypeID = ProbeOfferingId, Level = 1, RewardID = ProbeOfferingRewardId }
+};
+GameData.RewardDataData[ProbeOfferingRewardId] = new RewardDataExcel { RewardID = ProbeOfferingRewardId, Hcoin = 10 };
+givePlayer.OfferingManager!.Data.Offerings[ProbeOfferingId] = new March7thHoney.Database.Inventory.OfferingTypeData
+    { OfferingId = ProbeOfferingId, State = OfferingState.Open, Level = 1 };
+var offeringHcoinBefore = givePlayer.Data.Hcoin;
+var duplicateOfferingClaim = await givePlayer.OfferingManager.TakeOfferingReward(ProbeOfferingId, [1, 1, 1]);
+Check("offering claim with a repeated level grants its reward once", duplicateOfferingClaim.Item1 == Retcode.RetSucc
+    && givePlayer.Data.Hcoin == offeringHcoinBefore + 10
+    && duplicateOfferingClaim.data!.TakenReward.SequenceEqual([1]));
+var repeatedOfferingClaim = await givePlayer.OfferingManager.TakeOfferingReward(ProbeOfferingId, [1]);
+Check("offering level already taken is refused without granting",
+    repeatedOfferingClaim.Item1 == Retcode.RetOfferingLevelNotUnlock && givePlayer.Data.Hcoin == offeringHcoinBefore + 10);
+givePlayer.OfferingManager.Data.Offerings.Remove(ProbeOfferingId);
+GameData.OfferingTypeConfigData.Remove(ProbeOfferingId);
+GameData.OfferingLevelConfigData.Remove(ProbeOfferingId);
+GameData.RewardDataData.Remove(ProbeOfferingRewardId);
+
+var relicCountBefore = givePlayer.InventoryManager!.Data.RelicItems.Count;
+foreach (var raw in new[] { $"61011 1 x{CommandRelic.MaxAmount + 1}", "61011 1 x2000000000", "61011 1 x0", "61011 1 x-5" })
+{
+    giveSender.Messages.Clear();
+    await new CommandRelic().GiveRelic(new CommandArg(raw, giveSender, giveTarget));
+    Check($"/relic {raw} is refused without creating relics",
+        giveSender.Messages.Single() == I18NManager.Translate("Game.Command.Notice.InvalidArguments")
+        && givePlayer.InventoryManager.Data.RelicItems.Count == relicCountBefore);
+}
+
 // /language: per-player pin persisted on PlayerData, used by command replies and chat notices.
 var languageCommand = new CommandLanguage();
 var languageTarget = new ProbeConnection { Player = givePlayer };
@@ -635,24 +706,24 @@ Check("avatar data basic types and path list agree on the hero's gender",
 var heroSync = PlayerSyncScNotify.Parser.ParseFrom(new PacketPlayerSyncScNotify(hero).Data);
 Check("avatar sync announces only the hero's gender paths",
     OnlyGender(heroSync.AvatarSync.AvatarPathDataInfoList.Select(x => x.AvatarId), 0));
-Check("female choosing a male path id stores the female variant", await givePlayer.ChangeAvatarPathType(8001,
+Check("female choosing a male path id stores the female variant", await givePlayer.AvatarManager!.ChangePathType(8001,
     (MultiPathAvatarTypeEnum)8003) == 8004 && hero.AvatarId == 8004 && givePlayer.Data.CurBasicType == 8004);
-Check("female choosing a female path id keeps it", await givePlayer.ChangeAvatarPathType(8001,
+Check("female choosing a female path id keeps it", await givePlayer.AvatarManager!.ChangePathType(8001,
     (MultiPathAvatarTypeEnum)8006) == 8006 && hero.AvatarId == 8006);
-Check("path change accepts any variant id as the base", await givePlayer.ChangeAvatarPathType(8004,
+Check("path change accepts any variant id as the base", await givePlayer.AvatarManager!.ChangePathType(8004,
     (MultiPathAvatarTypeEnum)8002) == 8002 && hero.AvatarId == 8002);
-Check("another character's path cannot be put on the hero", await givePlayer.ChangeAvatarPathType(8001,
+Check("another character's path cannot be put on the hero", await givePlayer.AvatarManager!.ChangePathType(8001,
     MultiPathAvatarTypeEnum.Mar_7thRogue) == 0 && hero.AvatarId == 8002);
-Check("non-hero path change stores the requested path", await givePlayer.ChangeAvatarPathType(1001,
+Check("non-hero path change stores the requested path", await givePlayer.AvatarManager!.ChangePathType(1001,
     MultiPathAvatarTypeEnum.Mar_7thRogue) == 1224 && ownedMarch.AvatarId == 1224);
 giveSender.Messages.Clear();
 await new CommandHero().ChangeType(new CommandArg("type 1001", giveSender, giveTarget));
 Check("/hero type rejects a non-Trailblazer path", hero.AvatarId == 8002
     && giveSender.Messages.Single() == I18NManager.Translate("Game.Command.Hero.HeroTypeNotSpecified"));
-await givePlayer.SetHeroGender(Gender.Man);
+await givePlayer.AvatarManager!.SetHeroGender(Gender.Man);
 Check("gender switch keeps stored paths and announces only male paths", hero.AvatarId == 8001
     && hero.PathInfos.ContainsKey(8004) && OnlyGender(AnnouncedHeroPaths(), 1));
-Check("male choosing a female path id stores the male variant", await givePlayer.ChangeAvatarPathType(8001,
+Check("male choosing a female path id stores the male variant", await givePlayer.AvatarManager!.ChangePathType(8001,
     (MultiPathAvatarTypeEnum)8004) == 8003 && hero.AvatarId == 8003 && OnlyGender(AnnouncedHeroPaths(), 1));
 
 var rogueTournLobby = new SceneInstance(player, GameData.MazePlaneData[10341], 10341001, 10341901);
@@ -1366,6 +1437,27 @@ Check("TutorialFinish recursion takes strictness from the target tutorial's own 
     !TutorialClosesWith(99000001, 1000511, MissionPhaseEnum.Accept) && TutorialClosesWith(99000003, 1000511, MissionPhaseEnum.Accept));
 foreach (var id in new[] { 99000001, 99000002, 99000003, 99000004 }) GameData.TutorialDataData.Remove(id);
 
+var floorPlayer = new PlayerInstance(60089);
+await floorPlayer.InitializeAsync();
+var floorTarget = new ProbeConnection { Player = floorPlayer };
+var floorSender = new ProbeSender();
+var floorCommand = new CommandMission();
+var reaccept = new CommandArg("reaccept 1000300", floorSender, floorTarget);
+Check("mission floor test starts on another floor", (await floorPlayer.TryEnterScene(100000301, 0, false)).Success &&
+    floorPlayer.Data.FloorId == 10000003);
+await floorCommand.ReAcceptMission(reaccept);
+Check("disabled missions prevent reaccept from moving the player", floorPlayer.Data.FloorId == 10000003 &&
+    floorSender.Messages.SequenceEqual([I18NManager.Translate("Game.Command.Mission.MissionDisabled")]));
+floorPlayer.MissionManager?.Data.EnableMissionOverride = true;
+floorSender.Messages.Clear();
+await floorCommand.ReAcceptMission(reaccept);
+Check("reaccept moves to the mission floor and reports it", floorPlayer.Data.FloorId == 10001001 &&
+    floorSender.Messages.LastOrDefault() == I18NManager.Translate("Game.Command.Mission.MovedToFloor", "10001001"));
+floorSender.Messages.Clear();
+await floorCommand.ReAcceptMission(reaccept);
+Check("reaccept on the right floor sends no second move", floorPlayer.Data.FloorId == 10001001 &&
+    floorSender.Messages.SequenceEqual([I18NManager.Translate("Game.Command.Mission.MissionReAccepted", "1000300")]));
+
 // BeginParam is a second gate after TakeParam: 1010502 is taken after 1010403 but begins at Trailblaze Level 13.
 var gatedPlayer = new PlayerInstance(60007);
 await gatedPlayer.InitializeAsync();
@@ -1393,7 +1485,7 @@ Check("an empty or Auto BeginParam does not gate a main", GameData.MainMissionDa
 // Rogue Index arms in the Simulated Universe lobby (80112001 group 3, MazeProp 1005 Prop_Rogue_Gallery).
 async Task<List<PropStateEnum?>> RogueIndexArmStates(PlayerInstance owner)
 {
-    var lobby = new SceneInstance(owner, GameData.MazePlaneData[80112], 80112001, RogueManager.RogueEntranceId);
+    var lobby = new SceneInstance(owner, GameData.MazePlaneData[80112], 80112001, RogueLobby.EntranceId);
     var armGroup = lobby.FloorInfo!.Groups[3];
     var states = new List<PropStateEnum?>();
     foreach (var armId in new[] { 300003, 300008 })
@@ -1528,8 +1620,9 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
                                      Math.Abs(progress.LBEGAHHDKBE - DateTimeOffset.UtcNow.ToUnixTimeSeconds()) < 60));
     // Player return (循行归程) is not implemented server-side; its modules must stay off the schedule, otherwise the
     // client falls back to the 3.6 return page whose bundle the 4.7 client no longer ships (black screen).
-    // 1001901 = PlayerReturnPanel, 1018301/1018401 = PlayerReturnConfig 29/30 (ExcelOutput/PlayerReturnConfig.json).
-    int[] playerReturnModules = [1001901, 1018301, 1018401];
+    // 1001901 = PlayerReturnPanel, 1018301/1018401/1018501 = PlayerReturnConfig 29/30/31
+    // (ExcelOutput/PlayerReturnConfig.json).
+    int[] playerReturnModules = [1001901, 1018301, 1018401, 1018501];
     using var scheduleJson = System.Text.Json.JsonDocument.Parse(
         File.ReadAllText(Path.Combine(repository, "Config/Custom/ActivityConfig.json")));
     var scheduledModules = scheduleJson.RootElement.GetProperty("scheduleData").EnumerateArray()
@@ -1597,7 +1690,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     // Skin changes must persist and both incremental and full snapshots must select the same owner.
     var skinPlayer = new PlayerInstance(60021);
     await skinPlayer.InitializeAsync();
-    await skinPlayer.AddAvatar(1415, false, false);
+    await skinPlayer.AvatarManager!.AddAvatar(1415, false, false);
     var skinAvatar = skinPlayer.AvatarManager!.GetFormalAvatar(1415)!;
     skinAvatar.Level = 21;
     var skinPath = skinAvatar.GetCurPathInfo();
@@ -1607,8 +1700,8 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         GameData.RelicSubAffixData.ContainsKey(relic.SubAffixGroup));
     var createdSkinRelic = (await skinPlayer.InventoryManager.AddItem(skinRelicConfig.ID, 1, false, sync: false, returnRaw: true))!;
     var skinRelic = skinPlayer.InventoryManager.Data.RelicItems.Single(item => item.UniqueId == createdSkinRelic.UniqueId);
-    await skinPlayer.InventoryManager.EquipAvatar(1415, skinCone.UniqueId);
-    await skinPlayer.InventoryManager.EquipRelic(1415, skinRelic.UniqueId, 1);
+    await skinPlayer.AvatarManager!.EquipAvatar(1415, skinCone.UniqueId);
+    await skinPlayer.AvatarManager!.EquipRelic(1415, skinRelic.UniqueId, 1);
     skinPlayer.PlayerUnlockData!.Skins[1415] = [1141501];
     var skinConnection = new ProbeConnection(serverPeer) { Player = skinPlayer };
     skinPlayer.Connection = skinConnection;
@@ -1634,7 +1727,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
             savedSkinAvatar.GetCurPathInfo().Skin == 1141501 && savedSkinAvatar.Level == 21 &&
             savedSkinAvatar.GetCurPathInfo().EquipId == skinCone.UniqueId && savedSkinAvatar.GetCurPathInfo().Relic[1] == skinRelic.UniqueId);
     }
-    await skinPlayer.AddAvatar(1415, false, false);
+    await skinPlayer.AvatarManager!.AddAvatar(1415, false, false);
     Check("adding an owned avatar does not create an empty duplicate or reset its loadout",
         skinPlayer.AvatarManager.Data.FormalAvatars.Count(avatar => avatar.BaseAvatarId == 1415) == 1 &&
         ReferenceEquals(skinPlayer.AvatarManager.GetFormalAvatar(1415), skinAvatar) && skinPath.Skin == 1141501);
@@ -1686,13 +1779,13 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
             relogSnapshot.AvatarList.Count(avatar => avatar.BaseAvatarId == 1415) == 1 && skinAvatar.Level == 21 &&
             skinPath.Skin == 1141501 && skinPath.EquipId == skinCone.UniqueId && skinPath.Relic[1] == skinRelic.UniqueId);
     }
-    // 奇缘星魂 apply in 货币战争 too: GridFight builds its battle avatar from the owned avatar, and it used to drop the
-    // activated ExRank there.
+    // ExRanks (奇缘星魂) apply in Currency War (货币战争) too: GridFight builds its battle avatar from the owned avatar,
+    // so the activated ExRank must be carried over.
     AvatarExRankMaterials.ApplyDocument(Newtonsoft.Json.Linq.JObject.Parse(
         File.ReadAllText(Path.Combine(repository, "Config", "Custom", "AvatarExRankMaterials.json"))));
     var exRankPlayer = new PlayerInstance(60031);
     await exRankPlayer.InitializeAsync();
-    await exRankPlayer.AddAvatar(1308, false, false);
+    await exRankPlayer.AvatarManager!.AddAvatar(1308, false, false);
     exRankPlayer.AvatarManager!.Data.ExRankIds[1308] = [130801];
     var exRankAvatar = exRankPlayer.AvatarManager.GetFormalAvatar(1308)!;
     var exRankCollection = new March7thHoney.Database.Avatar.PlayerDataCollection(exRankPlayer.Data, exRankPlayer.InventoryManager!.Data, new());
@@ -1737,12 +1830,65 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     var extraPathId = GameData.MultiplePathAvatarConfigData.Values.First(path => path.BaseAvatarID == 8001 &&
         path.AvatarID != 8001 && !pathOwner.PathInfos.ContainsKey(path.AvatarID) && GameData.AvatarConfigData.ContainsKey(path.AvatarID)).AvatarID;
     var currentPathId = pathOwner.AvatarId;
-    await skinPlayer.AddAvatar(extraPathId, false, false);
-    await skinPlayer.AddAvatar(extraPathId, false, false);
+    await skinPlayer.AvatarManager!.AddAvatar(extraPathId, false, false);
+    await skinPlayer.AvatarManager!.AddAvatar(extraPathId, false, false);
     Check("repeated alternate path unlock keeps a single owner and its current path",
         skinPlayer.AvatarManager.Data.FormalAvatars.Count(avatar => avatar.BaseAvatarId == 8001) == 1 &&
         pathOwner.AvatarId == currentPathId && pathOwner.PathInfos.ContainsKey(extraPathId));
     skinPlayer.Connection = null;
+
+    const int ahaAvatarId = 1511;
+    const int starLottoSkinId = 1151101;
+    if (GameData.AvatarConfigData.ContainsKey(ahaAvatarId) &&
+        (resourceVersion == "4.7.51" || (GameData.AvatarSkinData.ContainsKey(starLottoSkinId) &&
+                                         GameData.ItemConfigData.ContainsKey(starLottoSkinId))))
+    {
+        var ahaPlayer = new PlayerInstance(60042);
+        await ahaPlayer.InitializeAsync();
+        await ahaPlayer.AvatarManager!.AddAvatar(ahaAvatarId, false, false);
+        var ahaConnection = new ProbeConnection(serverPeer) { Player = ahaPlayer };
+        ahaPlayer.Connection = ahaConnection;
+
+        async Task<(int Unlocks, int Owned)> GiveAllSkins()
+        {
+            var frames = await SentFrames(() => giveall.GiveAllSkin(new CommandArg("skin", giveSender, ahaConnection)).AsTask());
+            var unlocked = frames.Count(frame => frame.Id == CmdIds.UnlockAvatarSkinScNotify &&
+                UnlockAvatarSkinScNotify.Parser.ParseFrom(frame.Body).SkinId == starLottoSkinId);
+            var avatarData = GetAvatarDataScRsp.Parser.ParseFrom(frames.Single(frame => frame.Id == CmdIds.GetAvatarDataScRsp).Body);
+            return (unlocked, avatarData.SkinList.Count(id => id == starLottoSkinId));
+        }
+
+        Check("giveall skin grants Aha's Star Lotto and syncs the unlock", await GiveAllSkins() == (1, 1));
+        Check("repeating giveall skin keeps one Star Lotto unlock without sending the unlock again", await GiveAllSkins() == (0, 1));
+        var ahaDress = await SentFrames(() => new March7thHoney.GameServer.Server.Packet.Recv.Avatar.HandlerDressAvatarSkinCsReq()
+            .OnHandle(ahaConnection, [], new DressAvatarSkinCsReq { AvatarId = ahaAvatarId, SkinId = starLottoSkinId }.ToByteArray()));
+        Check("Aha can equip the Star Lotto skin granted by giveall skin",
+            DressAvatarSkinScRsp.Parser.ParseFrom(ahaDress.Single(frame => frame.Id == CmdIds.DressAvatarSkinScRsp).Body).PLDKENJLKME == 0 &&
+            ahaPlayer.AvatarManager?.GetFormalAvatar(ahaAvatarId)?.GetCurPathInfo().Skin == starLottoSkinId);
+
+        DatabaseHelper.Instance.SaveDatabase();
+        await using var ahaDb = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}");
+        await ahaDb.OpenAsync();
+        var savedUnlocks = EntityStores.Map[typeof(PlayerUnlockData)].LoadAll(ahaDb)
+            .OfType<PlayerUnlockData>().Single(data => data.Uid == ahaPlayer.Uid);
+        var ahaRecords = DatabaseHelper.UidInstanceMap[ahaPlayer.Uid];
+        ahaRecords.RemoveAll(record => record is PlayerUnlockData);
+        ahaRecords.Add(savedUnlocks);
+        ahaPlayer.Connection = null;
+        var ahaRelogin = new PlayerInstance(ahaPlayer.Data);
+        await ahaRelogin.InitializeAsync();
+        ahaRelogin.Connection = new ProbeConnection(serverPeer) { Player = ahaRelogin };
+        await SentFrames(() => ahaRelogin.OnLogin().AsTask());
+        var ahaSnapshot = GetAvatarDataScRsp.Parser.ParseFrom(new PacketGetAvatarDataScRsp(ahaRelogin).Data);
+        Check("Star Lotto survives reading the unlocks from SQLite and logging in again",
+            savedUnlocks.Skins.GetValueOrDefault(ahaAvatarId)?.Count(id => id == starLottoSkinId) == 1 &&
+            ahaSnapshot.SkinList.Count(id => id == starLottoSkinId) == 1);
+        ahaRelogin.Connection = null;
+    }
+    else
+    {
+        Console.WriteLine("SKIP Star Lotto grant requires Aha and native Star Lotto rows, or a verified 4.7.51 cache (--resource-version 4.7.51).");
+    }
 
     // Official 4.6 seq 20633-20654: leaving Qlipoth Fort finishes the EnterFloor gate
     // before reporting the dialogue's successors. A delayed Doing snapshot sends the client back inside.
@@ -1790,6 +1936,41 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         fortPlayer.Data.EntryId == 101010102 &&
         fortPlayer.MissionManager.GetSubMissionStatus(101020114) == MissionPhaseEnum.Finish);
     fortPlayer.Connection = null;
+
+    // The Herta access cards are mission items; their ItemNum steps gate 2000107's console hand-in.
+    int[] accessCards = [140084, 140085, 140086];
+    if (GameData.MainMissionData.ContainsKey(2000106) && GameData.MainMissionData.ContainsKey(2000107) &&
+        accessCards.All(id => GameData.ItemConfigData.TryGetValue(id, out var card) &&
+                              card.ItemMainType == ItemMainTypeEnum.Mission))
+    {
+        var accessPlayer = new PlayerInstance(60072);
+        await accessPlayer.InitializeAsync();
+        var accessMissions = accessPlayer.MissionManager!;
+        accessMissions.Data.EnableMissionOverride = true;
+        accessPlayer.Connection = new ProbeConnection(serverPeer) { Player = accessPlayer };
+        await accessMissions.AcceptMainMission(2000106, false);
+        foreach (var card in accessCards[..2]) await accessPlayer.InventoryManager!.AddItem(card, 1, false);
+        await accessMissions.HandleAllFinishType();
+        Check("mission items are found in the inventory they are stored in",
+            accessPlayer.InventoryManager!.GetItem(140084)?.Count == 1);
+        Check("held access cards close their ItemNum steps while the missing card keeps its step open",
+            accessMissions.GetSubMissionStatus(200010611) == MissionPhaseEnum.Finish &&
+            accessMissions.GetSubMissionStatus(200010612) == MissionPhaseEnum.Finish &&
+            accessMissions.GetSubMissionStatus(200010613) == MissionPhaseEnum.Accept &&
+            accessMissions.GetMainMissionStatus(2000106) == MissionPhaseEnum.Accept &&
+            accessMissions.GetMainMissionStatus(2000107) == MissionPhaseEnum.None);
+        await accessPlayer.InventoryManager.AddItem(accessCards[2], 1, false);
+        await accessMissions.HandleAllFinishType();
+        Check("the third access card finishes 2000106 and arms the console hand-in 200010602",
+            accessMissions.GetMainMissionStatus(2000106) == MissionPhaseEnum.Finish &&
+            accessMissions.GetMainMissionStatus(2000107) == MissionPhaseEnum.Accept &&
+            accessMissions.GetSubMissionStatus(200010602) == MissionPhaseEnum.Accept);
+        accessPlayer.Connection = null;
+    }
+    else
+    {
+        Console.WriteLine("SKIP access-card chain needs missions 2000106/2000107 and mission items 140084-140086.");
+    }
 
     // Official 4.6 seq 36813/36822/36827 pair quick-up request EKLIDIDKFHC with PMEMIDKDAFG.
     // Later versions keep those identities but move the commands (4.7: 355/341, 4.8: 332/395) and reshuffle
@@ -2113,7 +2294,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     var ambushAvatar = ambushScene.AvatarInfo.Values.First();
     var ambushConnection = new ProbeConnection(serverPeer) { Player = ambushPlayer };
     ambushPlayer.Connection = ambushConnection;
-    async Task<(SceneCastSkillScRsp Response, List<(ushort Id, byte[] Body)> Frames)> CastAmbush(SceneCastSkillCsReq request)
+    async Task<(SceneCastSkillScRsp Response, List<(ushort Id, byte[] Body)> Frames)> CastSceneSkill(SceneCastSkillCsReq request)
     {
         var frames = await SentFrames(async () => await new March7thHoney.GameServer.Server.Packet.Recv.Scene.HandlerSceneCastSkillCsReq()
             .OnHandle(ambushConnection, [], request.ToByteArray()));
@@ -2126,7 +2307,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         TargetMotion = new MotionInfo { Pos = new Vector { X = -71464, Y = 10273, Z = -122029 } }
     };
     missedAttack.SkillExtraTags.Add(SkillExtraTag.SceneCastSkillProjectileHit);
-    var miss = await CastAmbush(missedAttack);
+    var miss = await CastSceneSkill(missedAttack);
     Check("ramp monster projectile without a hit target only ACKs and leaves the scene outside battle",
         miss.Response.Retcode == 0 && miss.Response.CastEntityId == 98 && miss.Response.BattleInfo == null &&
         miss.Response.MonsterBattleInfo.Count == 0 && ambushPlayer.BattleInstance == null &&
@@ -2135,20 +2316,20 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     var invalidTargetAttack = missedAttack.Clone();
     invalidTargetAttack.CastEntityId = (uint)ambushAvatar.EntityId; // sequence number can collide with an entity id
     invalidTargetAttack.AssistMonsterEntityIdList.Add(uint.MaxValue);
-    var invalidTarget = await CastAmbush(invalidTargetAttack);
+    var invalidTarget = await CastSceneSkill(invalidTargetAttack);
     Check("unknown projectile targets and a cast-id collision cannot reinterpret a monster as an avatar attack",
         invalidTarget.Response.BattleInfo == null && invalidTarget.Response.MonsterBattleInfo.Count == 0 &&
         ambushPlayer.BattleInstance == null);
     ambushPlayer.BattleInstance = null;
     var missingSourceAttack = missedAttack.Clone();
     missingSourceAttack.AttackedByEntityId = uint.MaxValue;
-    var missingSource = await CastAmbush(missingSourceAttack);
+    var missingSource = await CastSceneSkill(missingSourceAttack);
     Check("an unknown attack source is rejected without substituting the leader avatar",
         missingSource.Response.Retcode == (uint)Retcode.RetSceneEntityNotExist && ambushPlayer.BattleInstance == null);
     var avatarAttack = new SceneCastSkillCsReq { AttackedByEntityId = (uint)ambushAvatar.EntityId, CastEntityId = 99 };
     avatarAttack.AssistMonsterEntityIdList.Add((uint)rampMonster.EntityId);
     avatarAttack.SkillExtraTags.Add(SkillExtraTag.SceneCastSkillProjectileHit);
-    var avatarHit = await CastAmbush(avatarAttack);
+    var avatarHit = await CastSceneSkill(avatarAttack);
     Check("a real avatar attack still starts the ramp monster's configured battle",
         avatarHit.Response.BattleInfo?.StageId == 200020080 && ambushPlayer.BattleInstance != null &&
         avatarHit.Response.MonsterBattleInfo.Any(x => x.TargetMonsterEntityId == rampMonster.EntityId));
@@ -2159,13 +2340,13 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     landedAttack.CastEntityId = 100;
     landedAttack.AssistMonsterEntityIdList.Add((uint)ambushAvatar.EntityId);
     landedAttack.SkillExtraTags.Add(SkillExtraTag.SceneCastSkillProjectileLifetimeFinish);
-    var landed = await CastAmbush(landedAttack);
+    var landed = await CastSceneSkill(landedAttack);
     Check("a monster hit on an avatar starts an ambush and identifies the monster rather than the avatar",
         landed.Response.BattleInfo != null && ambushPlayer.BattleInstance?.Buffs.Any(x => x.BuffID == GameConstants.AMBUSH_BUFF_ID) == true &&
         landed.Response.MonsterBattleInfo.Count == 1 &&
         landed.Response.MonsterBattleInfo[0].TargetMonsterEntityId == rampMonster.EntityId);
     var firstAmbush = ambushPlayer.BattleInstance;
-    var repeatedHit = await CastAmbush(landedAttack);
+    var repeatedHit = await CastSceneSkill(landedAttack);
     Check("a repeated monster hit reuses the active battle",
         firstAmbush != null && ReferenceEquals(firstAmbush, ambushPlayer.BattleInstance) &&
         repeatedHit.Response.BattleInfo?.BattleId == landed.Response.BattleInfo?.BattleId);
@@ -2174,7 +2355,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     GameData.AdventureAbilityConfigListData.Remove(monsterAbilityId, out var monsterAbility);
     try
     {
-        var abilitylessHit = await CastAmbush(landedAttack);
+        var abilitylessHit = await CastSceneSkill(landedAttack);
         Check("a monster with no exported ability still ambushes only a reported avatar target",
             abilitylessHit.Response.BattleInfo != null && abilitylessHit.Response.MonsterBattleInfo.Count == 1 &&
             abilitylessHit.Response.MonsterBattleInfo[0].TargetMonsterEntityId == rampMonster.EntityId);
@@ -2185,6 +2366,73 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         ambushPlayer.BattleInstance = null;
         ambushPlayer.Connection = null;
     }
+
+    int[] collabLineup = [1015, 1514, 1515];
+    if (collabLineup.All(GameData.AvatarConfigData.ContainsKey))
+    {
+        foreach (var avatarId in collabLineup) await ambushPlayer.AvatarManager!.AddAvatar(avatarId, false, false);
+        await ambushPlayer.LineupManager!.ReplaceLineup(ambushPlayer.LineupManager.Data.GetCurLineupIndex(), [.. collabLineup]);
+        await ambushScene.SyncLineup(true);
+        ambushPlayer.Connection = ambushConnection;
+
+        var archer = ambushScene.AvatarInfo.Values.Single(avatar => avatar.AvatarInfo.AvatarId == 1015);
+        var archerCast = new SceneCastSkillCsReq
+        {
+            CastEntityId = 102,
+            AttackedByEntityId = (uint)archer.EntityId,
+            SkillIndex = 1,
+            MazeAbilityStr = "LocalPlayer_Archer_MazeSkill",
+            SkillExtraTags = { SkillExtraTag.SceneCastSkillProjectileHit },
+            HitTargetEntityIdList = { (uint)rampMonster.EntityId }
+        };
+        var archerMiss = archerCast.Clone();
+        archerMiss.CastEntityId = 101;
+        archerMiss.SkillExtraTags[0] = SkillExtraTag.SceneCastSkillProjectileLifetimeFinish;
+        var archerMissResponse = (await CastSceneSkill(archerMiss)).Response;
+        Check("Archer's projectile expiration without an impact leaves no battle or pending opening buff",
+            archerMissResponse.Retcode == 0 && archerMissResponse.BattleInfo == null &&
+            archerMissResponse.MonsterBattleInfo.Count == 0 && archer.BuffList.All(buff => buff.BuffId != 101501));
+
+        var archerHit = (await CastSceneSkill(archerCast)).Response;
+        Check("Archer's technique enters the target's battle on a direct projectile hit and applies its opening buff once",
+            archerHit.BattleInfo?.StageId == 200020080 && archerHit.BattleInfo.BuffList.Count(buff => buff.Id == 101501) == 1 &&
+            archerHit.MonsterBattleInfo.Count == 1 && archerHit.MonsterBattleInfo[0].TargetMonsterEntityId == rampMonster.EntityId);
+        ambushPlayer.BattleInstance = null;
+
+        archerCast.CastEntityId++;
+        archerCast.AssistMonsterEntityIdList.Add((uint)rampMonster.EntityId);
+        archerCast.SkillExtraTags.Add(SkillExtraTag.SceneCastSkillProjectileLifetimeFinish);
+        archerHit = (await CastSceneSkill(archerCast)).Response;
+        Check("Archer's hit and lifetime callbacks report one battle target when both tags are present",
+            archerHit.BattleInfo?.StageId == 200020080 && archerHit.BattleInfo.BuffList.Count(buff => buff.Id == 101501) == 1 &&
+            archerHit.MonsterBattleInfo.Count == 1 && archerHit.MonsterBattleInfo[0].TargetMonsterEntityId == rampMonster.EntityId);
+        ambushPlayer.BattleInstance = null;
+
+        foreach (var (avatarId, name) in new[] { (1514, "Ellen"), (1515, "Astra") })
+        {
+            var attacker = ambushScene.AvatarInfo.Values.Single(avatar => avatar.AvatarInfo.AvatarId == avatarId);
+            var ordinaryAttack = new SceneCastSkillCsReq
+            {
+                CastEntityId = (uint)avatarId,
+                AttackedByEntityId = (uint)attacker.EntityId,
+                AssistMonsterEntityIdList = { (uint)rampMonster.EntityId },
+                SkillExtraTags = { SkillExtraTag.SceneCastSkillProjectileHit, SkillExtraTag.SceneCastSkillProjectileLifetimeFinish }
+            };
+            var entry = (await CastSceneSkill(ordinaryAttack)).Response;
+            Check($"{name}'s normal attack enters battle even if the hit also ends the projectile",
+                entry.BattleInfo?.StageId == 200020080 &&
+                entry.BattleInfo.BattleAvatarList.Select(avatar => (int)avatar.Id).SequenceEqual(collabLineup) &&
+                entry.MonsterBattleInfo.Count == 1 && entry.MonsterBattleInfo[0].TargetMonsterEntityId == rampMonster.EntityId);
+            ambushPlayer.BattleInstance = null;
+        }
+
+        ambushPlayer.Connection = null;
+    }
+    else
+    {
+        Console.WriteLine("SKIP Archer, Ellen and Astra scene casts require their avatar rows in the resource cache.");
+    }
+
     // Official seq 14891-14971: Herta's talk unlocks tutorial main 4030001, then area 100
     // starts directly with story avatars. It must never auto-complete on acceptance.
     var tutorialFlowPlayer = new PlayerInstance(60013);
@@ -2298,7 +2546,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
             .Select(slot => slot.SpecialAvatarId).SequenceEqual(new[] { 4000004, 4000001, 4000002 }));
     var tutorialRoomEntry = previouslyResetTutorial.Data.EntryId;
     await previouslyResetTutorial.LineupManager!.SetExtraLineup(ExtraLineupType.LineupNone, false);
-    previouslyResetTutorial.Data.EntryId = RogueManager.RogueEntranceId;
+    previouslyResetTutorial.Data.EntryId = RogueLobby.EntranceId;
     Check("a saved Rogue run outside its current room cannot replace the lobby's ordinary squad",
         !await previouslyResetTutorial.RogueManager!.RestoreLineupAtLogin() &&
         previouslyResetTutorial.LineupManager.Data.CurExtraLineup == -1);
@@ -2926,6 +3174,21 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     }
 
     var rogueInst = roguePlayer.RogueManager.RogueInstance!;
+    // The portal-open path is gated on a cleared room. Keep the monsters in the scene (the battle case below
+    // still needs them) but mark them defeated, as a real battle win would, before injecting the draft.
+    foreach (var monster in rogueRoomScene.Entities.Values.OfType<EntityMonster>())
+        typeof(EntityMonster).GetProperty(nameof(EntityMonster.IsAlive),
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(monster, false);
+    // The run-start Trailblaze offer still takes priority over any buff draft. Answer its fragment branch
+    // through the real handler so the later draft is the pending action the server reports.
+    if (rogueInst.BonusOffer.Count > 0)
+    {
+        var fragmentOfferId = rogueInst.BonusOffer.FirstOrDefault(id => id is 1 or 4);
+        if (fragmentOfferId > 0)
+            await SentFrames(() => new HandlerHandleRogueCommonPendingActionCsReq().OnHandle(rogueConnection, [],
+                new OFEDNNJIJFL { ILHBOODLNOH = new CIBMBDDOGBH { OOMKNHFIGAF = (uint)fragmentOfferId } }
+                    .ToByteArray()));
+    }
     // Any level-1 blessing rows: the draft mechanics, not the pool contents, are under test here.
     var draftPool = GameData.RogueBuffData.Values.Where(buff => buff.MazeBuffLevel == 1).Take(5).ToList();
     rogueInst.BuffSelect = RogueBuffSelectMenu.Create(rogueInst, draftPool);
@@ -2979,7 +3242,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
                 .SequenceEqual(draftedBuffs.Select(buff => buff.MazeBuffID)) == true));
     var draftedPick = draftedBuffs.FirstOrDefault();
     Check("drafted classic blessing can be picked into the run",
-        draftedPick != null && roguePlayer.RogueManager.SelectBuff(draftedPick.MazeBuffID) == Retcode.RetSucc &&
+        draftedPick != null && await roguePlayer.RogueManager.SelectBuff(draftedPick.MazeBuffID) == Retcode.RetSucc &&
         rogueInst.Buffs.TryGetValue(draftedPick.MazeBuffID, out var ownedPick) &&
         ownedPick.Level == draftedPick.MazeBuffLevel);
     rogueInst.BuffSelect = null;
@@ -2995,8 +3258,8 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     }
     var orphanLeave = await LeaveRogue();
     Check("LeaveRogue with no live run returns an orphaned Rogue room to the lobby",
-        orphanLeave.Rsp is { Retcode: 0 } && orphanLeave.Rsp.Scene?.EntryId == RogueManager.RogueEntranceId &&
-        orphanLeave.Rsp.Lineup != null && roguePlayer.SceneInstance?.EntryId == RogueManager.RogueEntranceId &&
+        orphanLeave.Rsp is { Retcode: 0 } && orphanLeave.Rsp.Scene?.EntryId == RogueLobby.EntranceId &&
+        orphanLeave.Rsp.Lineup != null && roguePlayer.SceneInstance?.EntryId == RogueLobby.EntranceId &&
         roguePlayer.LineupManager.Data.CurExtraLineup == -1 &&
         orphanLeave.Frames.FindIndex(frame => frame.Id == CmdIds.SyncServerSceneChangeNotify) is var boundary and >= 0 &&
         boundary < orphanLeave.Frames.FindIndex(frame => frame.Id == CmdIds.LeaveRogueScRsp) &&
@@ -3034,7 +3297,111 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         talkPlayer.MissionManager.GetSubMissionStatus(TalkGateSub) == MissionPhaseEnum.Finish);
     talkPlayer.Connection = null;
 
-    // Classic Simulated Universe command pairs (Proto/4.8/Raw/packetIds.txt): enhance 1819/1875, pick 1804/1888.
+    async Task<UpdateTrackMainMissionScRsp[]> TrackResponses(Func<Task> action)
+    {
+        var frames = await SentFrames(action);
+        return frames.Where(frame => frame.Id == CmdIds.UpdateTrackMainMissionScRsp)
+            .Select(frame => UpdateTrackMainMissionScRsp.Parser.ParseFrom(frame.Body)).ToArray();
+    }
+
+    // A forced re-accept changes the tracked objective server-side, so the client must be told on the
+    // tracker response: storing the id alone leaves the navigator on the previous mission until the
+    // client happens to re-pull mission data.
+    var trackPlayer = new PlayerInstance(71001);
+    await trackPlayer.InitializeAsync();
+    trackPlayer.MissionManager!.Data.EnableMissionOverride = true;
+    var trackMains = GameData.MainMissionData.Values
+        .Where(x => x.MainMissionID > 0 && x.MissionInfo?.StartSubMissionList.Count > 0 &&
+                    trackPlayer.B51RacingManager?.IsCompletedMainMission(x.MainMissionID) != true)
+        .OrderBy(x => x.MainMissionID).Take(2).Select(x => x.MainMissionID).ToArray();
+    async Task<UpdateTrackMainMissionScRsp[]> ReacceptPushesTrack(int prev, int next)
+    {
+        trackPlayer.MissionManager!.Data.TrackingMainMissionId = prev;
+        trackPlayer.Connection = new ProbeConnection(serverPeer) { Player = trackPlayer };
+        var responses = await TrackResponses(async () => await trackPlayer.MissionManager!.ReAcceptMainMission(next));
+        trackPlayer.Connection = null;
+        return responses;
+    }
+    var reacceptResponses = trackMains.Length == 2 ? await ReacceptPushesTrack(trackMains[0], trackMains[1]) : [];
+    Check("forced re-accept pushes the tracked mission id and persists the new value",
+        reacceptResponses.Length == 1 && reacceptResponses[0].PrevTrackMissionId == (uint)trackMains[0] &&
+        reacceptResponses[0].TrackMissionId == (uint)trackMains[1] &&
+        trackPlayer.MissionManager.Data.TrackingMainMissionId == trackMains[1]);
+    var repeatedResponses = trackMains.Length == 2 ? await ReacceptPushesTrack(trackMains[1], trackMains[1]) : [];
+    Check("a repeated re-accept re-asserts the track id even when the stored value already matches",
+        repeatedResponses.Length == 1 && repeatedResponses[0].PrevTrackMissionId == (uint)trackMains[1] &&
+        repeatedResponses[0].TrackMissionId == (uint)trackMains[1] &&
+        trackPlayer.MissionManager.Data.TrackingMainMissionId == trackMains[1]);
+
+    // Rollback is another server-authoritative track change: exactly one response, with the restored
+    // predecessor as the new tracked mission.
+    var rollbackPlayer = new PlayerInstance(71002);
+    await rollbackPlayer.InitializeAsync();
+    rollbackPlayer.MissionManager!.Data.EnableMissionOverride = true;
+    var rollbackData = rollbackPlayer.MissionManager.Data;
+    var rollbackPair = GameData.MainMissionData.Values
+        .Where(x => x.Type == MainMissionTypeEnum.Main && x.MainMissionID > 0 &&
+                    rollbackPlayer.MissionManager.StoryPredecessor(x.MainMissionID) > 0)
+        .OrderBy(x => x.MainMissionID)
+        .Select(x => (Anchor: x.MainMissionID, Predecessor: rollbackPlayer.MissionManager.StoryPredecessor(x.MainMissionID)))
+        .FirstOrDefault();
+    UpdateTrackMainMissionScRsp[] rollbackResponses = [];
+    if (rollbackPair.Predecessor > 0 && rollbackPair.Predecessor != rollbackPair.Anchor)
+    {
+        rollbackData.SetMainMissionStatus(rollbackPair.Anchor, MissionPhaseEnum.Accept);
+        rollbackData.TrackingMainMissionId = rollbackPair.Anchor;
+        rollbackPlayer.Connection = new ProbeConnection(serverPeer) { Player = rollbackPlayer };
+        rollbackResponses = await TrackResponses(async () => await rollbackPlayer.MissionManager.RollbackStory());
+        rollbackPlayer.Connection = null;
+    }
+    Check("story rollback pushes one tracker response and persists the predecessor as the tracked mission",
+        rollbackPair.Predecessor > 0 && rollbackPair.Predecessor != rollbackPair.Anchor &&
+        rollbackResponses.Length == 1 && rollbackResponses[0].PrevTrackMissionId == (uint)rollbackPair.Anchor &&
+        rollbackResponses[0].TrackMissionId == (uint)rollbackPair.Predecessor &&
+        rollbackData.TrackingMainMissionId == rollbackPair.Predecessor);
+
+    // The skipped-tutorial repair runs at login with sendPacket: false, so it persists the restored track
+    // without emitting an unsolicited response while the client is still loading mission data.
+    var tutorialTrackPlayer = new PlayerInstance(71003);
+    await tutorialTrackPlayer.InitializeAsync();
+    tutorialTrackPlayer.MissionManager!.Data.EnableMissionOverride = true;
+    tutorialTrackPlayer.MissionManager.Data.SetSubMissionStatus(100040129, MissionPhaseEnum.Accept);
+    foreach (var id in new[] { 4030001, 4030002 })
+    {
+        tutorialTrackPlayer.MissionManager.Data.SetMainMissionStatus(id, MissionPhaseEnum.Finish);
+        foreach (var subId in GameData.MainMissionData[id].SubMissionIds)
+            tutorialTrackPlayer.MissionManager.Data.SetSubMissionStatus(subId, MissionPhaseEnum.Finish);
+    }
+    var tutorialRepairResult = false;
+    tutorialTrackPlayer.Connection = new ProbeConnection(serverPeer) { Player = tutorialTrackPlayer };
+    var tutorialRepairResponses = await TrackResponses(async () =>
+    {
+        tutorialRepairResult = await tutorialTrackPlayer.MissionManager.RepairSkippedRogueTutorials();
+    });
+    tutorialTrackPlayer.Connection = null;
+    Check("login-time tutorial repair persists the restored track without an unsolicited response",
+        tutorialRepairResult && tutorialTrackPlayer.MissionManager.Data.TrackingMainMissionId == 4030001 &&
+        tutorialRepairResponses.Length == 0);
+
+    // /mission start used to write TrackingMainMissionId directly after ReAcceptMainMission; with the
+    // helper now doing that inside the re-accept, the command must yield exactly one response, not two.
+    var commandTrackPlayer = new PlayerInstance(71004);
+    await commandTrackPlayer.InitializeAsync();
+    commandTrackPlayer.MissionManager!.Data.EnableMissionOverride = true;
+    var startId = trackMains.Length > 0 ? trackMains[0] : 0;
+    var startTarget = new ProbeConnection(serverPeer) { Player = commandTrackPlayer };
+    var startSender = new ProbeSender(commandTrackPlayer.Uid);
+    commandTrackPlayer.Connection = startTarget;
+    var startResponses = await TrackResponses(async () =>
+    {
+        await new CommandMission().StartMission(new CommandArg($"start {startId}", startSender, startTarget));
+    });
+    commandTrackPlayer.Connection = null;
+    Check("/mission start pushes exactly one tracker response and persists the requested main as the track",
+        startId > 0 && startResponses.Length == 1 && startResponses[0].TrackMissionId == (uint)startId &&
+        commandTrackPlayer.MissionManager.Data.TrackingMainMissionId == startId);
+
+    // Classic Simulated Universe command pairs (the CmdID comments in Proto/StarRail.proto): enhance 1819/1875, pick 1804/1888.
     int OpcodeOf(Type handler) => handler.GetCustomAttribute<Opcode>()!.CmdId;
     Check("classic Simulated Universe enhance and pick handlers listen on the 18xx command ids",
         OpcodeOf(typeof(HandlerEnhanceRogueBuffCsReq)) == 1819 && CmdIds.RogueEnhanceRogueBuffScRsp == 1875 &&
@@ -3064,22 +3431,30 @@ File.Copy(Path.Combine(repository, "Config/Custom/ActivityConfig.json"), Path.Co
 var schedule = ResourceManager.LoadCustomFile<ActivityConfig>("Activity", "ActivityConfig");
 // The Role Trial modules of the captured 4.6 official schedule (ActivityModuleDemo -> AvatarDemoConfig TrialActivity).
 // Modules the 4.7 client moved to another activity (2000603 -> 20016, 2002303 -> 20024, 2002502 -> 20027) keep
-// being scheduled under that activity.
+// being scheduled under that activity. 2008901 to 2009900 are the trials the 4.8.0 client adds.
 int[] trialModules = [2000603, 2001101, 2001102, 2001103, 2001104, 2001105, 2001106, 2001107, 2001108, 2001109,
-    2002303, 2002502, 2006301, 2006302, 2008201, 2008401, 2008601, 2008701, 2009301];
+    2002303, 2002502, 2006301, 2006302, 2008201, 2008401, 2008601, 2008701, 2009301, 2008901, 2009001, 2009701, 2009800, 2009900];
 Check("activity schedule lists every Role Trial module", schedule != null &&
-    trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027 or 20064 or 20087 or 20091 or 20092 or 20093)));
+    trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027 or 20064 or 20087 or 20091 or 20092 or 20093 or 20097 or 20098 or 20099)));
 
 // Banners.json is parsed row by row and a bad row is only skipped with a warning, so check that every pool survives
-// loading and only references avatars and light cones present in the resource cache. The OSBETAWin4.7.51 client only
-// knows the pools in its GachaBasicInfo (1001, 4001, 2001/2002, 3001/3002): GachaModule._CmdGetGachaInfoScRsp looks
-// every gacha_id up there and throws on the first unknown one, which dropped the whole list, so only the standard
-// pool is configured.
+// loading and only references avatars and light cones present in the resource cache.
+// GachaModule._CmdGetGachaInfoScRsp looks every gacha_id up in the client's GachaBasicInfo and throws on the first
+// unknown one, which drops the whole list, so the ids have to come from that table. These are from OSPRODWin4.8.0,
+// one pool per limited 5-star; the 4.7.5x test clients know only 1001, 4001, 2001/2002 and 3001/3002 and show none.
 File.Copy(Path.Combine(repository, "Config/Custom/Banners.json"), Path.Combine(scratch, "Custom/Banners.json"));
 var banners = ResourceManager.LoadBanners();
-int[] bannerIds = [1001];
-Check("banner config loads only pools the 4.7.51 client knows, with known rate-up items",
-    banners.Banners.Select(b => b.GachaId).Order().SequenceEqual(bannerIds) &&
+int[] standardAvatars = [1003, 1004, 1101, 1104, 1107, 1209, 1211];
+var limitedAvatars = GameData.AvatarConfigData.Values
+    .Where(a => a.Rarity == RarityEnum.CombatPowerAvatarRarityType5 && a.AvatarID < 8000 &&
+                !standardAvatars.Contains(a.AvatarID))
+    .Select(a => a.AvatarID).Order().ToList();
+var avatarPools = banners.Banners
+    .Where(b => b.GachaType is GachaTypeEnum.AvatarUp or GachaTypeEnum.CollaborationAvatarUp).ToList();
+Check("banner config has the standard pool and one pool per limited 5-star avatar, with known rate-up items",
+    banners.Banners.Any(b => b.GachaId == 1001) &&
+    banners.Banners.Select(b => b.GachaId).Distinct().Count() == banners.Banners.Count &&
+    avatarPools.SelectMany(b => b.RateUpItems5).Order().SequenceEqual(limitedAvatars) &&
     banners.Banners.All(b => b.RateUpItems5.Concat(b.RateUpItems4).Concat(b.PrizeItems)
         .All(id => GameData.AvatarConfigData.ContainsKey(id) || GameData.EquipmentConfigData.ContainsKey(id))));
 
@@ -3387,7 +3762,7 @@ Check("PetMarbleGetDataScRsp ships its data present",
     Present(CmdIds.PetMarbleGetDataScRsp, new PetMarbleGetDataScRsp()).BJBJLBIOPKA != null);
 Check("PetMarbleGetCycleTrialPetsScRsp ships its trial pet data present",
     Present(CmdIds.PetMarbleGetCycleTrialPetsScRsp, new PetMarbleGetCycleTrialPetsScRsp()).ACCGIILHFKL != null);
-if (HandlerManager.handlers.Count == 0) HandlerManager.Init();
+if (HandlerManager.Handlers.Count == 0) HandlerManager.Init();
 Check("presence handlers are registered for the three requests", new[]
     {
         CmdIds.SocialPlayGetDataCsReq, CmdIds.PetMarbleGetDataCsReq, CmdIds.PetMarbleGetCycleTrialPetsCsReq
@@ -3696,6 +4071,24 @@ var coinProduct = GameData.RechargeConfigData.GetValueOrDefault("rpgglbcoin60tie
 Check("cache has the month card and 60-shard recharge products",
     cardProduct is { GiftType: (int)ProductGiftType.ProductGiftMonthCard }
     && coinProduct is { GiftType: (int)ProductGiftType.ProductGiftCoin, FirstCharge: 60 });
+// 2026-09-24 04:00 at UTC+8, a daily reset.
+var passReset = new DateTimeOffset(2026, 9, 23, 20, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+Check("a daily window runs from one reset to the next",
+    DailyResetClock.WindowStart(passReset - 1, 8, 4) == passReset - 86400
+    && DailyResetClock.WindowStart(passReset, 8, 4) == passReset
+    && DailyResetClock.WindowStart(passReset + 86399, 8, 4) == passReset);
+Check("supply pass days left round down to whole days",
+    MonthCardService.CountRemainingDays(passReset + 30 * 86400, passReset + 3600) == 29
+    && MonthCardService.CountRemainingDays(passReset + 30 * 86400, passReset) == 30
+    && MonthCardService.CountRemainingDays(passReset + 86400, passReset + 3600) == 0
+    && MonthCardService.CountRemainingDays(passReset - 10, passReset) == 0);
+// An OSBETAWin4.7.51 client's shop showed 179, 178 and 177 days for this expiry at these server times
+// (UTC-6, /faketime).
+const long observedOutDate = 1810864167;
+Check("days left match what the shop showed for a pass that does not end on a reset",
+    MonthCardService.CountRemainingDays(observedOutDate, 1795314600) == 179
+    && MonthCardService.CountRemainingDays(observedOutDate, 1795413600) == 178
+    && MonthCardService.CountRemainingDays(observedOutDate, 1795500000) == 177);
 var cardPlayer = new PlayerInstance(60030);
 await cardPlayer.InitializeAsync();
 var savedMonthCard = config.ServerOption.EnableMonthCard;
@@ -3734,6 +4127,7 @@ using (var cardClientPeer = new KcpConversation(endpoint, cardInbound, options))
 
     var cardData = cardPlayer.Data;
     var now = ServerTimeProvider.GetServerUnixSec(cardData);
+    var cardWindow = DailyResetClock.WindowStart(now, DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour);
     var products = QueryProductInfoScRsp.Parser.ParseFrom(
         new March7thHoney.GameServer.Server.Packet.Send.Player.PacketQueryProductInfoScRsp(cardData).Data);
     Check("a fresh account has no supply pass and querying the shop does not switch one on",
@@ -3749,12 +4143,14 @@ using (var cardClientPeer = new KcpConversation(endpoint, cardInbound, options))
     var succ = RechargeSuccNotify.Parser.ParseFrom(firstBuy.Last(p => p.Id == CmdIds.RechargeSuccNotify).Body);
     var daily = MonthCardRewardNotify.Parser.ParseFrom(firstBuy.Single(p => p.Id == CmdIds.MonthCardRewardNotify).Body);
     var firstOutDate = cardData.MonthCardExpireTime;
-    Check("buying the supply pass opens 30 days and announces the expiry with 300 Oneiric Shards",
-        firstResult == RechargeResult.Granted && firstOutDate >= now + 30 * 86400 && firstOutDate <= now + 30 * 86400 + 60
+    Check("buying the supply pass covers 30 days from today's reset, shows 29 left and grants 300 Oneiric Shards",
+        firstResult == RechargeResult.Granted && firstOutDate == cardWindow + 30 * 86400
+        && MonthCardService.GetRemainingDays(cardData) == 29
         && (long)succ.MonthCardOutDateTime == firstOutDate && succ.ProductId == "rpgglbmonthcardtier5"
         && succ.ItemList.ItemList_.Single() is { ItemId: 3, Num: 300 } && cardData.Mcoin == shardsBefore + 300);
-    Check("the day of purchase pays its 90 Stellar Jade once",
+    Check("the day of purchase pays its 90 Stellar Jade once, keyed to the daily reset",
         daily.Reward.ItemList_.Single() is { ItemId: 1, Num: 90 } && cardData.Hcoin == jadeBefore + 90
+        && cardData.LastMonthCardRewardDate == DailyResetClock.Today(cardData)
         && !MonthCardService.TryClaimDailyReward(cardData, out _));
 
     RechargeResult secondResult = default;
@@ -3764,11 +4160,20 @@ using (var cardClientPeer = new KcpConversation(endpoint, cardInbound, options))
         && secondBuy.All(p => p.Id != CmdIds.MonthCardRewardNotify) && cardData.Hcoin == jadeBefore + 90);
 
     for (var i = 0; i < 4; i++) await RechargeService.Purchase(cardPlayer, cardProduct!);
+    var refusedAt179 = await RechargeService.Purchase(cardPlayer, cardProduct!);
+    Check("six passes bought on one day leave 179 days and a seventh is refused without changes",
+        MonthCardService.GetRemainingDays(cardData) == 179 && refusedAt179 == RechargeResult.MonthCardLimit
+        && cardData.MonthCardExpireTime == cardWindow + 180 * 86400 && cardData.Mcoin == shardsBefore + 6 * 300);
+
+    // A day later the same pass shows 178 days left, which still allows a purchase.
+    cardData.MonthCardExpireTime -= 86400;
+    var at178 = await RechargeService.Purchase(cardPlayer, cardProduct!);
     var fullOutDate = cardData.MonthCardExpireTime;
-    var refused = await RechargeService.Purchase(cardPlayer, cardProduct!);
-    Check("the pass stops at 180 days and a further purchase is refused without changes",
-        MonthCardService.GetRemainingDays(cardData) == 180 && refused == RechargeResult.MonthCardLimit
-        && cardData.MonthCardExpireTime == fullOutDate && cardData.Mcoin == shardsBefore + 6 * 300);
+    var refusedAt208 = await RechargeService.Purchase(cardPlayer, cardProduct!);
+    Check("a pass with 178 days left extends to 208 and no further",
+        at178 == RechargeResult.Granted && fullOutDate == cardWindow + 209 * 86400
+        && MonthCardService.GetRemainingDays(cardData) == 208 && refusedAt208 == RechargeResult.MonthCardLimit
+        && cardData.MonthCardExpireTime == fullOutDate);
 
     var shardsBeforeCoin = cardData.Mcoin;
     var coinResult = await RechargeService.Purchase(cardPlayer, coinProduct!);
@@ -4072,15 +4477,9 @@ using (var diceClientPeer = new KcpConversation(endpoint, diceInbound, options))
     var processFrame = typeof(Connection).GetMethod("ProcessMessageAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
     byte[] RawFrame(ushort cmd, byte[] head, byte[] body)
     {
-        var frame = new byte[12 + head.Length + body.Length + 4];
-        BinaryPrimitives.WriteUInt32BigEndian(frame, 0x9D74C714);
-        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(4), cmd);
-        BinaryPrimitives.WriteUInt16BigEndian(frame.AsSpan(6), (ushort)head.Length);
-        BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(8), (uint)body.Length);
-        head.CopyTo(frame.AsSpan(12));
-        body.CopyTo(frame.AsSpan(12 + head.Length));
-        BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(12 + head.Length + body.Length), 0xD7A152C8);
-        return frame;
+        var packet = new BasePacket(cmd);
+        packet.SetData(body);
+        return packet.BuildPacket(head);
     }
     async Task<List<(ushort Id, byte[] Head, byte[] Body)>> RawExchange(byte[] frame)
     {
@@ -4092,13 +4491,12 @@ using (var diceClientPeer = new KcpConversation(endpoint, diceInbound, options))
         while (true)
         {
             var received = await diceClientPeer.ReceiveAsync(buffer, timeout.Token);
-            if (received.TransportClosed || received.BytesReceived < 16)
+            var offset = 0;
+            if (received.TransportClosed ||
+                !PacketFrameReader.TryRead(buffer.AsSpan(0, received.BytesReceived), ref offset, out var sent, out _))
                 throw new InvalidDataException("KCP packet head test did not receive a complete game packet.");
-            var id = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(4));
-            if (id == ushort.MaxValue) return packets;
-            var headLength = BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(6));
-            var bodyLength = (int)BinaryPrimitives.ReadUInt32BigEndian(buffer.AsSpan(8));
-            packets.Add((id, buffer.AsSpan(12, headLength).ToArray(), buffer.AsSpan(12 + headLength, bodyLength).ToArray()));
+            if (sent.CmdId == ushort.MaxValue) return packets;
+            packets.Add((sent.CmdId, sent.Head, sent.Body));
         }
     }
     var echoed = await RawExchange(RawFrame((ushort)CmdIds.DLDDOMMLPBK, PacketHead.Encode(300), []));
@@ -4109,6 +4507,44 @@ using (var diceClientPeer = new KcpConversation(endpoint, diceInbound, options))
         && unheaded.Single(p => p.Id == CmdIds.OBJJEHIKFJC).Head.Length == 0
         && PacketHead.ReadPacketId([0x10, 0x05, 0x08, 0xAC, 0x02]) == 300 && PacketHead.ReadPacketId([0x08]) == 0
         && PacketHead.RequestPacketId.Value == 0);
+
+    // The frame reader stops quietly at the end of a message and reports a bad magic or a length past the end.
+    var frameBytes = RawFrame(7, [1, 2], [3, 4, 5]);
+    var frameOffset = 0;
+    var readFrame = PacketFrameReader.TryRead(frameBytes, ref frameOffset, out var parsedFrame, out var frameError);
+    var endOffset = frameOffset;
+    var atEnd = !PacketFrameReader.TryRead(frameBytes, ref endOffset, out _, out var endError) && endError == null;
+    var badMagic = (byte[])frameBytes.Clone();
+    badMagic[0] ^= 0xFF;
+    var magicOffset = 0;
+    var magicRejected = !PacketFrameReader.TryRead(badMagic, ref magicOffset, out _, out var magicError) &&
+                        magicError?.Contains("expect 0x9D74C714") == true;
+    var overlong = (byte[])frameBytes.Clone();
+    BinaryPrimitives.WriteUInt32BigEndian(overlong.AsSpan(8), uint.MaxValue);
+    var overlongOffset = 0;
+    var overlongRejected = !PacketFrameReader.TryRead(overlong, ref overlongOffset, out _, out var overlongError) &&
+                           overlongError?.Contains("exceeds remaining buffer") == true;
+    Check("the packet frame reader parses a frame, stops at its tail and rejects a bad magic or length",
+        readFrame && frameError == null && parsedFrame.CmdId == 7 && parsedFrame.Head.SequenceEqual(new byte[] { 1, 2 })
+        && parsedFrame.Body.SequenceEqual(new byte[] { 3, 4, 5 }) && frameOffset == frameBytes.Length - 4
+        && atEnd && magicRejected && overlongRejected);
+
+    // A /debug packet script answers each awaited packet with the steps up to the next wait, in order.
+    PacketActionData ScriptStep(PacketActionTypeEnum action, string name, bool interrupt = false) =>
+        new() { Action = action, Param = new PacketActionParamData { PacketName = name, InterruptFormalHandler = interrupt } };
+    var script = new CustomPacketQueue();
+    script.Replace([
+        ScriptStep(PacketActionTypeEnum.WaitForPacket, "A", true), ScriptStep(PacketActionTypeEnum.SendPacket, "B"),
+        ScriptStep(PacketActionTypeEnum.SendPacket, "C"), ScriptStep(PacketActionTypeEnum.WaitForPacket, "D"),
+        ScriptStep(PacketActionTypeEnum.SendPacket, "E")
+    ]);
+    var ignoredOther = !script.TryAdvance("D", out _, out _) && !script.TryAdvance(null, out _, out _);
+    var firstStep = script.TryAdvance("A", out var firstSends, out var firstInterrupt);
+    var secondStep = script.TryAdvance("D", out var secondSends, out var secondInterrupt);
+    Check("a custom packet script answers its awaited packets in order and reports the interrupt flag",
+        ignoredOther && firstStep && firstInterrupt && firstSends.Select(s => s.Param.PacketName).SequenceEqual(["B", "C"])
+        && secondStep && !secondInterrupt && secondSends.Single().Param.PacketName == "E"
+        && !script.TryAdvance("D", out _, out _));
 
     var ack = DiceLast(await DiceRequest(new HandlerDiceyDungeonUnknownCsReq(), new MDOHKDNNDPI()), CmdIds.LHDOHPHPABA,
         LHDOHPHPABA.Parser);
@@ -4142,6 +4578,24 @@ using (var diceClientPeer = new KcpConversation(endpoint, diceInbound, options))
         Check("DiceyDungeon node / level quests count only their listed node and level",
             untouched && diceQuestPlayer.QuestManager.GetQuestProgress(6051241) == 1 && diceQuestPlayer.QuestManager.GetQuestProgress(6051242) == 1);
     }
+}
+
+await CustomConfigFilesRegression.Run(repository, Check);
+
+// Repairing an invalid tracked id must persist the cleared value even when no other manager dirties
+// the uid in the same cycle.
+{
+    var dirtyUids = (HashSet<int>)typeof(DatabaseHelper)
+        .GetField("DirtyUids", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+    var repairPlayer = new PlayerInstance(60090);
+    await repairPlayer.InitializeAsync();
+    repairPlayer.MissionManager!.Data.EnableMissionOverride = true;
+    repairPlayer.MissionManager.Data.TrackingMainMissionId = 899999;
+    dirtyUids.Clear();
+    var report = await repairPlayer.MissionManager.RepairStalledMainMissions(sendPacket: false);
+    Check("repairing an invalid tracker marks the player dirty when no mission changed",
+        repairPlayer.MissionManager.Data.TrackingMainMissionId == 0 &&
+        report.Changed && dirtyUids.Contains(repairPlayer.Uid));
 }
 
 Console.WriteLine($"Login/scene regression: {checks} checks, {failures.Count} failures. Temporary artifacts: {scratch}");

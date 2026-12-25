@@ -3,6 +3,7 @@ using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Database.Quests;
+using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Quest;
 using March7thHoney.GameServer.Game.Battle;
@@ -16,9 +17,9 @@ namespace March7thHoney.GameServer.Game.Quest;
 public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(player)
 {
     /// <summary>QuestData.QuestType of the daily training (每日实训) quests.</summary>
-    public const int DailyQuestType = 5;
+    public const int DailyQuestType = QuestDefaults.DailyQuestType;
 
-    public UnlockHandler UnlockHandler { get; } = new(player);
+    public FuncUnlockChecker FuncUnlockChecker { get; } = new(player);
     public List<QuestInfo> WaitToSync { get; } = [];
 
     private QuestInfo? GetActivityQuest(int questId) => Player.B51RacingManager?.GetQuestInfo(questId) ?? Player.MechCraftManager?.GetQuestInfo(questId);
@@ -28,9 +29,9 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
 
     public void OnBattleStart(BattleInstance instance)
     {
-        foreach (var questInfo in GetRunningQuest())
+        foreach (var questId in GetRunningQuestIds())
         {
-            var questExcel = GameData.QuestDataData.GetValueOrDefault(questInfo.QuestId);
+            var questExcel = GameData.QuestDataData.GetValueOrDefault(questId);
             if (questExcel == null) continue;
             var finishWayExcel = GameData.FinishWayData.GetValueOrDefault(questExcel.FinishWayID);
             if (finishWayExcel == null) continue;
@@ -52,14 +53,13 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         foreach (var quest in GameData.QuestDataData.Values)
         {
             if (IsActivityQuest(quest.QuestID)) continue;
-            if (Data.Quests.ContainsKey(quest.QuestID)) continue; // Already accepted
+            if (HasQuest(quest.QuestID)) continue; // Already accepted, or held implicitly
             // Daily training quests are handed out only by the daily roll (DailyActiveManager), 8 per day.
             if (quest.QuestType == DailyQuestType) continue;
             QuestInfo? acceptQuest = null;
             switch (quest.UnlockType)
             {
-                case QuestUnlockTypeEnum.AutoUnlock:
-                    acceptQuest = await AcceptQuest(quest.QuestID, false);
+                case QuestUnlockTypeEnum.AutoUnlock: // held implicitly, see QuestDefaults
                     break;
                 case QuestUnlockTypeEnum.FinishMission:
                     var accept = true;
@@ -86,7 +86,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
 
                     if (accept2) acceptQuest = await AcceptQuest(quest.QuestID, false);
                     break;
-                case QuestUnlockTypeEnum.ManualUnlock: // idk what this is
+                case QuestUnlockTypeEnum.ManualUnlock: // what triggers this is not known
                     break;
                 case QuestUnlockTypeEnum.BattlePassWeekly:
                 case QuestUnlockTypeEnum.CakeCatchNotFinish:
@@ -110,10 +110,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
     public QuestInfo ResetQuestState(int questId, QuestStatus status)
     {
         if (!Data.Quests.TryGetValue(questId, out var questInfo))
-        {
-            questInfo = new QuestInfo { QuestId = questId };
-            Data.Quests.Add(questId, questInfo);
-        }
+            questInfo = Data.Quests.GetOrAdd(questId, id => new QuestInfo { QuestId = id });
 
         questInfo.QuestStatus = status;
         if (status == QuestStatus.QuestDoing)
@@ -139,7 +136,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         GameData.QuestDataData.TryGetValue(questId, out var questExcel);
         if (questExcel == null) return null;
 
-        if (Data.Quests.ContainsKey(questId)) return null;
+        if (HasQuest(questId)) return null;
 
         var questInfo = new QuestInfo
         {
@@ -148,7 +145,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
             Progress = 0
         };
 
-        Data.Quests.Add(questId, questInfo);
+        if (!Data.Quests.TryAdd(questId, questInfo)) return null; // accepted concurrently
         MarkQuestDataDirty();
 
         if (sync) await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
@@ -166,9 +163,10 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         GameData.FinishWayData.TryGetValue(questExcel.FinishWayID, out var finishWayExcel);
         if (finishWayExcel == null) return;
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo)) return;
+        if (!TryGetQuest(questId, out var questInfo)) return;
         if (questInfo.QuestStatus != QuestStatus.QuestDoing) return;
 
+        questInfo = Materialize(questInfo);
         questInfo.QuestStatus = QuestStatus.QuestFinish;
         questInfo.Progress = finishWayExcel.Progress;
         questInfo.FinishTime = DateTime.Now.ToUnixSec();
@@ -195,9 +193,10 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
             finishWayExcel.FinishType != MissionFinishTypeEnum.TimeLineSetStateCnt &&
             finishWayExcel.FinishType != MissionFinishTypeEnum.FinishQuestByClient) return Retcode.RetQuestStatusError;
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo)) return Retcode.RetQuestNotAccept;
+        if (!TryGetQuest(questId, out var questInfo)) return Retcode.RetQuestNotAccept;
         if (questInfo.QuestStatus != QuestStatus.QuestDoing) return Retcode.RetQuestStatusError;
 
+        questInfo = Materialize(questInfo);
         questInfo.QuestStatus = QuestStatus.QuestFinish;
         questInfo.Progress = finishWayExcel.Progress;
         questInfo.FinishTime = DateTime.Now.ToUnixSec();
@@ -219,7 +218,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         GameData.QuestDataData.TryGetValue(questId, out var questExcel);
         if (questExcel == null) return (Retcode.RetFail, null);
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo))
+        if (!TryGetQuest(questId, out var questInfo))
         {
             if (ConfigManager.Config.ServerOption.EnableQuest) return (Retcode.RetQuestNotAccept, null);
             questInfo = AutoFinishDisabledQuest(questExcel);
@@ -258,7 +257,11 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         GameData.QuestDataData.TryGetValue(questId, out var questExcel);
         if (questExcel == null) return (Retcode.RetFail, rewards);
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo))
+        // QuestData defines no per-quest optional reward choices, so the only grant a quest allows is its
+        // configured RewardID; a client-chosen id would otherwise let any reward package or item be claimed.
+        if (optionalRewardId != 0) return (Retcode.RetReqParaInvalid, rewards);
+
+        if (!TryGetQuest(questId, out var questInfo))
         {
             if (ConfigManager.Config.ServerOption.EnableQuest) return (Retcode.RetQuestNotAccept, rewards);
             questInfo = AutoFinishDisabledQuest(questExcel);
@@ -273,20 +276,6 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         if (questExcel.RewardID != 0)
         {
             await AppendGrantedRewardForRsp(questExcel.RewardID, rewards);
-        }
-
-        if (optionalRewardId != 0)
-        {
-            // In most quest packets this id is a RewardID, not a direct ItemID.
-            if (GameData.RewardDataData.ContainsKey(optionalRewardId))
-            {
-                await AppendGrantedRewardForRsp(optionalRewardId, rewards);
-            }
-            else
-            {
-                var optionalReward = await Player.InventoryManager!.AddItem(optionalRewardId, 1, false);
-                if (optionalReward != null) rewards.Add(optionalReward);
-            }
         }
 
         await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
@@ -311,7 +300,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
                 rewards.Add(new ItemData { ItemId = itemId, Count = count });
 
         if (rewardData.Hcoin > 0)
-            rewards.Add(new ItemData { ItemId = 1, Count = rewardData.Hcoin });
+            rewards.Add(new ItemData { ItemId = (int)VirtualItemEnum.Hcoin, Count = rewardData.Hcoin });
     }
 
     public async ValueTask AddQuestProgress(int questId, int progress, bool push = false)
@@ -322,9 +311,10 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         GameData.FinishWayData.TryGetValue(questExcel.FinishWayID, out var finishWayExcel);
         if (finishWayExcel == null) return;
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo)) return;
+        if (!TryGetQuest(questId, out var questInfo)) return;
         if (questInfo.QuestStatus != QuestStatus.QuestDoing) return;
 
+        questInfo = Materialize(questInfo);
         questInfo.Progress += progress;
         MarkQuestDataDirty();
         if (questInfo.Progress >= finishWayExcel.Progress) await FinishQuest(questId, push);
@@ -342,11 +332,12 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         GameData.FinishWayData.TryGetValue(questExcel.FinishWayID, out var finishWayExcel);
         if (finishWayExcel == null) return;
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo)) return;
+        if (!TryGetQuest(questId, out var questInfo)) return;
         if (questInfo.QuestStatus != QuestStatus.QuestDoing) return;
 
         if (progress < questInfo.Progress) return; // prevent rollback
         if (progress == questInfo.Progress) return;
+        questInfo = Materialize(questInfo);
         questInfo.Progress = progress;
         MarkQuestDataDirty();
         if (questInfo.Progress >= finishWayExcel.Progress) await FinishQuest(questId, push);
@@ -378,16 +369,23 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
                 : QuestStatus.QuestFinish;
         }
 
-        if (!Data.Quests.TryGetValue(questId, out var questInfo)) return QuestStatus.QuestNone;
+        if (!TryGetQuest(questId, out var questInfo)) return QuestStatus.QuestNone;
         return questInfo.QuestStatus;
     }
 
-    public List<QuestInfo> GetRunningQuest()
+    /// <summary>IDs of the quests in progress, stored or implicit, as a snapshot the caller may change quests under.</summary>
+    public List<int> GetRunningQuestIds()
     {
         if (!ConfigManager.Config.ServerOption.EnableQuest) return [];
 
-        return Data.Quests.Values.Where(x => x.QuestStatus == QuestStatus.QuestDoing &&
-            !IsActivityQuest(x.QuestId)).ToList();
+        var running = new List<int>();
+        foreach (var info in Data.Quests.Values)
+            if (info.QuestStatus == QuestStatus.QuestDoing && !IsActivityQuest(info.QuestId))
+                running.Add(info.QuestId);
+        foreach (var questId in QuestDefaults.AutoAcceptedIds)
+            if (!Data.Quests.ContainsKey(questId) && !IsActivityQuest(questId))
+                running.Add(questId);
+        return running;
     }
 
     public int GetQuestProgress(int questId)
@@ -397,9 +395,33 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         return questInfo.Progress;
     }
 
-    public QuestInfo? GetQuestInfo(int questId) => GetActivityQuest(questId) ?? Data.Quests.GetValueOrDefault(questId);
+    public QuestInfo? GetQuestInfo(int questId) =>
+        GetActivityQuest(questId) ?? (TryGetQuest(questId, out var questInfo) ? questInfo : null);
 
     #endregion
+
+    private static bool IsImplicitQuest(int questId) =>
+        ConfigManager.Config.ServerOption.EnableQuest && QuestDefaults.IsAutoAccepted(questId);
+
+    private bool HasQuest(int questId) => Data.Quests.ContainsKey(questId) || IsImplicitQuest(questId);
+
+    /// <summary>
+    ///     Finds the stored record, or a detached "doing, progress 0" record for an implicit quest. Change a quest only
+    ///     after <see cref="Materialize" />, which stores the detached record.
+    /// </summary>
+    private bool TryGetQuest(int questId, out QuestInfo questInfo)
+    {
+        if (Data.Quests.TryGetValue(questId, out var stored))
+        {
+            questInfo = stored;
+            return true;
+        }
+
+        questInfo = new QuestInfo { QuestId = questId, QuestStatus = QuestStatus.QuestDoing };
+        return IsImplicitQuest(questId);
+    }
+
+    private QuestInfo Materialize(QuestInfo questInfo) => Data.Quests.GetOrAdd(questInfo.QuestId, questInfo);
 
     private QuestInfo AutoFinishDisabledQuest(QuestDataExcel questExcel)
     {

@@ -5,6 +5,9 @@ namespace March7thHoney.Command.Command.Cmd;
 [CommandInfo("relic", "Game.Command.Relic.Desc", "Game.Command.Relic.Usage", permission: CommandPermissions.Relic)]
 public class CommandRelic : ICommand
 {
+    // Each unit allocates and persists a separate relic, so the count is bounded per command.
+    public const int MaxAmount = 100;
+
     [CommandDefault]
     public async ValueTask GiveRelic(CommandArg arg)
     {
@@ -15,7 +18,9 @@ public class CommandRelic : ICommand
             return;
         }
 
-        if (arg.BasicArgs.Count < 2)
+        var basicArgs = arg.BasicArgs.Where(a => !a.Equals("-max", StringComparison.OrdinalIgnoreCase)).ToList();
+        var maxSubAffixes = basicArgs.Count != arg.BasicArgs.Count;
+        if (basicArgs.Count < 2)
         {
             await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.InvalidArguments"));
             return;
@@ -26,7 +31,8 @@ public class CommandRelic : ICommand
         arg.CharacterArgs.TryGetValue("l", out var levelStr);
         str ??= "1";
         levelStr ??= "0";
-        if (!int.TryParse(str, out var amount) || !int.TryParse(levelStr, out var level))
+        if (!int.TryParse(basicArgs[0], out var relicId) || !int.TryParse(str, out var amount) ||
+            !int.TryParse(levelStr, out var level) || amount is < 1 or > MaxAmount)
         {
             await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.InvalidArguments"));
             return;
@@ -35,17 +41,22 @@ public class CommandRelic : ICommand
         // Parse main affix
         var startIndex = 1;
         var mainAffixId = 0;
-        if (!arg.BasicArgs[1].Contains(':'))
+        if (!basicArgs[1].Contains(':'))
         {
-            mainAffixId = int.Parse(arg.BasicArgs[1]);
+            if (!int.TryParse(basicArgs[1], out mainAffixId))
+            {
+                await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.InvalidArguments"));
+                return;
+            }
+
             startIndex++;
         }
 
         // Parse sub affixes
         var subAffixes = new List<(int, int)>();
-        for (var ii = startIndex; ii < arg.BasicArgs.Count; ii++)
+        for (var ii = startIndex; ii < basicArgs.Count; ii++)
         {
-            var subAffix = arg.BasicArgs[ii].Split(':');
+            var subAffix = basicArgs[ii].Split(':');
             if (subAffix.Length != 2 || !int.TryParse(subAffix[0], out var subId) ||
                 !int.TryParse(subAffix[1], out var subLevel))
             {
@@ -59,8 +70,8 @@ public class CommandRelic : ICommand
         for (var i = 0; i < amount; i++)
         {
             var (ret, _) = await player.InventoryManager!.HandleRelic(
-                int.Parse(arg.BasicArgs[0]), ++player.InventoryManager!.Data.NextUniqueId,
-                level, mainAffixId, subAffixes);
+                relicId, ++player.InventoryManager!.Data.NextUniqueId,
+                level, mainAffixId, subAffixes, maxSubAffixes: maxSubAffixes);
 
             switch (ret)
             {
@@ -77,6 +88,6 @@ public class CommandRelic : ICommand
         }
 
         await arg.SendMsg(I18NManager.Translate("Game.Command.Relic.RelicGiven", player.Uid.ToString(),
-            amount.ToString(), arg.BasicArgs[0], mainAffixId.ToString()));
+            amount.ToString(), basicArgs[0], mainAffixId.ToString()));
     }
 }

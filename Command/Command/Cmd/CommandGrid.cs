@@ -7,6 +7,40 @@ namespace March7thHoney.Command.Command.Cmd;
 [CommandInfo("grid", "Game.Command.Grid.Desc", "Game.Command.Grid.Usage", permission: CommandPermissions.Grid)]
 public sealed class CommandGrid : ICommand
 {
+    [CommandMethod("0 difficulty")]
+    public ValueTask DifficultyLevel(CommandArg arg) => SetInitialDifficulty(arg, longForm: true);
+
+    [CommandMethod("0 dl")]
+    public ValueTask DifficultyLevelShort(CommandArg arg) => SetInitialDifficulty(arg, longForm: false);
+
+    private static async ValueTask SetInitialDifficulty(CommandArg arg, bool longForm)
+    {
+        var tokens = arg.Args.Where(token => !token.StartsWith('@')).ToArray();
+        if (tokens.Length != (longForm ? 3 : 2) ||
+            (longForm && !tokens[1].Equals("level", StringComparison.OrdinalIgnoreCase)) ||
+            !int.TryParse(tokens[^1], out var level))
+        {
+            await arg.SendMsg(I18NManager.Translate("Game.Command.Grid.DifficultyUsage"));
+            return;
+        }
+        if (arg.Target is not { IsOnline: true, Player.GridFightManager: { } manager })
+        {
+            await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.PlayerNotFound"));
+            return;
+        }
+        var result = manager.ArmNextInitialDifficulty(level);
+        await arg.SendMsg(result switch
+        {
+            GridFightDifficultyOverrideResult.Armed => I18NManager.Translate(
+                "Game.Command.Grid.DifficultyArmed", level.ToString()),
+            GridFightDifficultyOverrideResult.UnfinishedRun => I18NManager.Translate(
+                "Game.Command.Grid.DifficultyUnfinishedRun"),
+            GridFightDifficultyOverrideResult.MissingDifficultyData => I18NManager.Translate(
+                "Game.Command.Grid.DifficultyNotConfigured", level.ToString()),
+            _ => I18NManager.Translate("Game.Command.Grid.DifficultyUsage"),
+        });
+    }
+
     [CommandMethod("0 gold")]
     public async ValueTask UpdateGold(CommandArg arg)
     {

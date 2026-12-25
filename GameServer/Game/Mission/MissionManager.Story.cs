@@ -100,8 +100,11 @@ public partial class MissionManager
         if (GetMainMissionStatus(predecessor) == MissionPhaseEnum.Finish)
             await RemoveMainMission(predecessor);
         await AcceptMainMission(predecessor);
-        Data.TrackingMainMissionId = predecessor;
-        MarkDirty();
+        // A rollback rewinds the tracked objective server-side, like a forced re-accept: push the
+        // tracker update so the navigator leaves the abandoned chapter immediately.
+        await SetTrackingMainMissionId(predecessor);
+        // A rollback clears trial join/leave beats without running their tasks; put the team back in step.
+        await Player.LineupManager!.ReconcileBareStoryTrials();
         return (anchor, predecessor, null);
     }
 
