@@ -1,3 +1,4 @@
+using System.Net;
 using Google.Protobuf;
 using March7thHoney.Database;
 using March7thHoney.Database.Generated;
@@ -12,6 +13,8 @@ using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Send.Mission;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.Internationalization;
+using March7thHoney.Kcp;
+using March7thHoney.Kcp.KcpSharp;
 using March7thHoney.Proto;
 using March7thHoney.Util;
 using Microsoft.Data.Sqlite;
@@ -477,7 +480,60 @@ var reloaded = new MissionManager(player);
 Check("custom values survive a database reload",
     reloaded.GetMainMissionCustomValues(DeclaredMainId).Any(value => value.Key == "LoadGroup_1" && value.CustomValue == 22));
 
+// Progress of a counted step ("1/2"): the client takes the status from the same record, so it must be sent too.
+{
+    const int countedMain = 1000090, countedStep = 100009001;
+    GameData.SubMissionInfoData[countedStep] = new SubMissionData(countedStep)
+    {
+        MainMissionId = countedMain,
+        SubMissionInfo = new SubMissionInfo { ID = countedStep, MainMissionID = countedMain, Progress = 2 }
+    };
+    mission.Data.SetSubMissionStatus(countedStep, MissionPhaseEnum.Accept);
+    using var conversation = new KcpConversation(new IPEndPoint(IPAddress.Loopback, 1), new DiscardTransport(),
+        new KcpConversationOptions());
+    var connection = new CaptureConnection(conversation);
+    player.Connection = connection;
+
+    bool SentHalfDone()
+    {
+        var sent = connection.Sent.Where(packet => packet.CmdId == CmdIds.PlayerSyncScNotify)
+            .Select(packet => PlayerSyncScNotify.Parser.ParseFrom(packet.Data))
+            .Where(notify => notify.MissionSync != null)
+            .SelectMany(notify => notify.MissionSync.MissionList).Where(step => step.Id == countedStep).ToList();
+        connection.Sent.Clear();
+        return sent.Count == 1 && sent[0].Progress == 1 && sent[0].Status == MissionStatus.MissionDoing;
+    }
+
+    await mission.AddMissionProgress(countedStep, 1);
+    Check("adding progress to a counted step sends it as running", SentHalfDone());
+    await mission.SetMissionProgress(countedStep, 1);
+    Check("setting the progress of a counted step sends it as running", SentHalfDone());
+    player.Connection = null;
+}
+
 Console.WriteLine($"CustomValue regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }
 return failures.Count == 0 ? 0 : 1;
+
+sealed class DiscardTransport : IKcpTransport
+{
+    public ValueTask SendPacketAsync(Memory<byte> packet, IPEndPoint remoteEndpoint,
+        CancellationToken cancellationToken) => ValueTask.CompletedTask;
+}
+
+sealed class CaptureConnection(KcpConversation conversation) : Connection(conversation,
+    new IPEndPoint(IPAddress.Loopback, 1))
+{
+    public List<BasePacket> Sent { get; } = [];
+
+    public override void Start()
+    {
+    }
+
+    protected override Task OnPacketSentAsync(BasePacket packet)
+    {
+        Sent.Add(packet);
+        return Task.CompletedTask;
+    }
+}
