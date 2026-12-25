@@ -101,6 +101,9 @@ CI publishes self-contained builds of `main` as workflow artifacts:
 | `linux-x64` | `March7thHoney-linux-x64` |
 | `linux-arm64` | `March7thHoney-linux-arm64` |
 
+A separate workflow builds an APK that runs the server on an Android phone; see the
+[Android app](docs/getting-started/android.md).
+
 A publish carries the configuration defaults tracked in `Config/`, including the login RSA key pair in
 `Config/Security/`. The server reads `Config/` from its working directory and rejects every encrypted login when
 `Config/Security/LoginRsaPrivateKey.pem` is missing. The pair is public test material shared with CyreneLauncher,
@@ -116,7 +119,7 @@ CyreneLauncher downloads: the self-contained `win-x64` build that CI publishes f
 
 The [documentation index](docs/README.md) lists everything. Starting points:
 
-- Running a server: [native Linux guide](docs/getting-started/native-linux.md), [account security](docs/operations/account-security.md)
+- Running a server: [native Linux guide](docs/getting-started/native-linux.md), [Android app](docs/getting-started/android.md), [account security](docs/operations/account-security.md)
 - APIs: [MUIP API](docs/api/muip-api.md), [web account API](docs/api/web-account-api.md)
 - Working on the code: [contributing guide](CONTRIBUTING.md), [protocol](docs/development/protobuf.md), [source generators](docs/development/source-generators.md)
 - Regression suites: [security gate](docs/testing/security-regression.md) and the other documents under `docs/testing/`

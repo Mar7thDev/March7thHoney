@@ -34,11 +34,13 @@ The project is mostly C# on .NET 10 and its solution is `March7thHoney.sln`; onl
 | `Config/` | Custom JSON, language packs, the resource cache and local runtime data; part of it is under version control |
 | `Resources/`, `TurnBasedGameData/`, `Config/Resource.bin` | Local game resources and the generated cache; ignored by Git, so a clean checkout may not have them |
 | `scripts/` | Standalone regression programs, cache upgrade tools and Linux deployment scripts |
+| `android/` | The Android app that runs the server on a phone: its Java sources, the native launcher, `build-payload.py`, which bundles the server with a .NET runtime, and `smoke-test.py`, which runs the APK on a device; see `docs/getting-started/android.md` |
 | `docs/` | Development, testing, API, getting-started and operations documentation; the indexes are `docs/README.md` (English) and `docs/README.zh-CN.md` |
 | `CONTRIBUTING.md`, `SECURITY.md` | The contribution process and how to report a vulnerability; each has a `.zh-CN.md` translation |
 | `global.json`, `Directory.Build.props`, `Directory.Packages.props` | Repository-level build configuration: the minimum SDK version, default properties shared by every project and centrally managed NuGet package versions |
 | `.editorconfig`, `.gitattributes` | Editor formatting conventions, and how Git handles line endings and binary files |
 | `.github/workflows/ci.yml` | CI: a Release build with warnings as errors and the regressions that need no private resources; a push to `main` or a version tag also publishes self-contained builds for three platforms |
+| `.github/workflows/android.yml` | Builds the Android APKs and starts the `x86_64` one on an emulator; runs for `main`, version tags, `android/…` branches and pull requests that touch `android/` |
 | `.github/workflows/credits.yml` | Redraws the credits image of the README every week with `scripts/generate-credits.py` and stores it in the wiki repository; the names in the README's Credits section stay manual |
 
 ## Environment, build and run

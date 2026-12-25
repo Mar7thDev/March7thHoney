@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_name">服务端</string>
+    <string name="state_stopped">已停止</string>
+    <string name="state_unpacking">正在解压文件</string>
+    <string name="state_starting">正在启动</string>
+    <string name="state_running">运行中</string>
+    <string name="state_stopping">正在保存并停止</string>
+    <string name="start">启动</string>
+    <string name="stop">停止</string>
+    <string name="force_stop">强制停止</string>
+    <string name="admin">管理后台</string>
+    <string name="files">服务端文件</string>
+    <string name="send">发送</string>
+    <string name="command_hint">服务端命令</string>
+    <string name="log_empty">启动服务端后，这里会显示控制台输出。长按一行可以复制。</string>
+    <string name="log_unpacking">正在解压服务端，每次安装或更新后只需一次。</string>
+    <string name="log_exited">服务端已退出，退出码 %1$d。</string>
+    <string name="log_failed">服务端无法运行：%1$s</string>
+    <string name="copied">已复制这一行</string>
+    <string name="no_app">设备上没有能打开它的应用。</string>
+</resources>

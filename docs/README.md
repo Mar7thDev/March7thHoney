@@ -10,6 +10,7 @@ The project overview is the [README](../README.md), also available in
 ## Getting started
 
 - [Native Linux server](getting-started/native-linux.md)
+- [Android app](getting-started/android.md)
 
 ## API
 

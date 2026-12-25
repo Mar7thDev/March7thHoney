@@ -34,11 +34,13 @@
 | `Config/` | 自定义 JSON、语言包、资源缓存及本地运行数据；部分内容受版本控制 |
 | `Resources/`、`TurnBasedGameData/`、`Config/Resource.bin` | 本地游戏资源和生成缓存，已被 Git 忽略，干净检出不保证存在 |
 | `scripts/` | 独立回归程序、缓存升级工具及 Linux 部署脚本 |
+| `android/` | 在手机上运行服务端的安卓 App：Java 源码、原生启动器、把服务端与 .NET 运行时打包在一起的 `build-payload.py`，以及在设备上运行 APK 的 `smoke-test.py`；说明见 `docs/getting-started/android.md` |
 | `docs/` | 开发、测试、API、入门和运维文档，入口为 `docs/README.md`（英文）和 `docs/README.zh-CN.md` |
 | `CONTRIBUTING.md`、`SECURITY.md` | 面向贡献者的流程说明和漏洞报告方式，各有 `.zh-CN.md` 译本 |
 | `global.json`、`Directory.Build.props`、`Directory.Packages.props` | 仓库级构建配置：SDK 版本下限、所有项目共用的默认属性和集中管理的 NuGet 包版本 |
 | `.editorconfig`、`.gitattributes` | 编辑器格式约定，以及换行符和二进制文件的 Git 处理规则 |
 | `.github/workflows/ci.yml` | CI：告警视为错误的 Release 构建和无私有资源回归；推送到 `main` 或版本 tag 时另外发布三个平台的自包含产物 |
+| `.github/workflows/android.yml` | 构建安卓 APK，并在模拟器上启动其中的 `x86_64` 版；在 `main`、版本 tag、`android/…` 分支以及改动 `android/` 的 PR 上运行 |
 | `.github/workflows/credits.yml` | 每周用 `scripts/generate-credits.py` 重新生成 README 的致谢图，存入 Wiki 仓库；README 致谢一节的文字名单仍需手工维护 |
 
 ## 环境、构建与启动

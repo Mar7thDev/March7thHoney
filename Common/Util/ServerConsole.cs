@@ -350,6 +350,8 @@ namespace March7thHoney.Util
 
         public static string ListenConsole()
         {
+            if (Console.IsInputRedirected) ListenRedirectedInput();
+
             while (true)
             {
                 ConsoleKeyInfo keyInfo;
@@ -388,6 +390,31 @@ namespace March7thHoney.Util
                     }
                 }
             }
+        }
+
+        /// <summary>
+        ///     Redirected input has no keys to read, so a parent process such as the Android app writes one command per
+        ///     line. The end of the input is not a request to stop: a service usually starts with an empty one.
+        /// </summary>
+        private static void ListenRedirectedInput()
+        {
+            try
+            {
+                while (Console.ReadLine() is { } line)
+                {
+                    lock (ConsoleSync)
+                    {
+                        Input = [.. line];
+                        HandleEnter();
+                    }
+                }
+            }
+            catch (System.IO.IOException)
+            {
+                // The other end is gone; the server keeps running without a console.
+            }
+
+            Thread.Sleep(Timeout.Infinite);
         }
 
         private static bool CheckCommandValid(string input)

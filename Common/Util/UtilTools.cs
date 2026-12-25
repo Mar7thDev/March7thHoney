@@ -7,7 +7,10 @@ public static class UtilTools
 {
     public static string GetCurrentLanguage()
     {
-        var uiCulture = CultureInfo.CurrentUICulture;
-        return LanguageCodes.FromCulture(uiCulture.Name);
+        var culture = CultureInfo.CurrentUICulture.Name;
+        // Without ICU, as on Android, the runtime knows only the invariant culture; LANG still names the language.
+        if (culture.Length == 0)
+            culture = (Environment.GetEnvironmentVariable("LANG") ?? "").Split('.')[0].Replace('_', '-');
+        return LanguageCodes.FromCulture(culture);
     }
 }

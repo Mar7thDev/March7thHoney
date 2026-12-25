@@ -1,0 +1,6 @@
+.gradle/
+build/
+local.properties
+# Assembled by build-payload.py
+/payload/
+/.cache/

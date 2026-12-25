@@ -8,6 +8,7 @@
 ## 入门
 
 - [原生 Linux 部署](getting-started/native-linux.zh-CN.md)
+- [安卓 App](getting-started/android.zh-CN.md)
 
 ## API
 

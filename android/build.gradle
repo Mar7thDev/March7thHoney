@@ -1,0 +1,83 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+}
+
+// One APK carries one ABI: the .NET runtime and the server take about 60 MB per ABI.
+def abi = providers.gradleProperty('abi').getOrElse('arm64-v8a')
+def payload = layout.projectDirectory.dir("payload/$abi").asFile
+
+android {
+    namespace = 'com.mar7thdev.march7thhoney'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'com.mar7thdev.march7thhoney'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = providers.gradleProperty('versionCode').getOrElse('1').toInteger()
+        versionName = providers.gradleProperty('versionName').getOrElse('dev')
+        ndk {
+            abiFilters abi
+        }
+    }
+
+    // The key is public on purpose. Android installs an update over an existing app, and keeps its accounts, only
+    // when both carry the same signature; a key generated per CI run would force an uninstall every time.
+    signingConfigs {
+        shared {
+            storeFile = file('signing.keystore')
+            storePassword = 'android'
+            keyAlias = 'march7thhoney'
+            keyPassword = 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = signingConfigs.shared
+        }
+        debug {
+            signingConfig = signingConfigs.shared
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = [new File(payload, 'assets')]
+            jniLibs.srcDirs = [new File(payload, 'jniLibs')]
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // The launcher is a program: it has to exist as a file in the native library directory, the only place
+            // an app may execute from.
+            useLegacyPackaging = true
+            keepDebugSymbols.add('**/*.so')
+        }
+    }
+
+    // payload.zip is already compressed.
+    androidResources {
+        noCompress.add('zip')
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+tasks.register('checkPayload') {
+    def archive = new File(payload, 'assets/payload.zip')
+    doLast {
+        if (!archive.isFile()) {
+            throw new GradleException("$archive is missing. Run: python3 android/build-payload.py --abi $abi")
+        }
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn 'checkPayload'
+}

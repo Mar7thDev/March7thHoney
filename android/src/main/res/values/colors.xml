@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#FFF8F6FA</color>
+    <color name="panel">#FFECE8F0</color>
+    <color name="text">#FF1F1B24</color>
+    <color name="muted">#FF6A6472</color>
+    <color name="primary">#FFA8457F</color>
+    <color name="on_primary">#FFFFFFFF</color>
+    <color name="secondary">#FFDDE9F5</color>
+    <color name="on_secondary">#FF1C4A6E</color>
+    <color name="running">#FF1E8E4E</color>
+    <color name="busy">#FFB26A00</color>
+    <color name="log_text">#FF3A3541</color>
+    <color name="log_command">#FF1C5F92</color>
+    <color name="log_warning">#FF8A5200</color>
+    <color name="log_error">#FFB3261E</color>
+    <color name="icon_background">#FFF6EEF5</color>
+</resources>

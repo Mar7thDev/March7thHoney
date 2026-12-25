@@ -173,7 +173,17 @@ public static class HostMetrics
 
     private static float GetCpuUsageLinux()
     {
-        var lines = File.ReadAllLines("/proc/stat");
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines("/proc/stat");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Android does not let an app read the system-wide counters.
+            return 0;
+        }
+
         var cpuInfo = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var idleTime = float.Parse(cpuInfo[4]);
         float totalTime = 0;
@@ -267,7 +277,15 @@ public static class HostMetrics
         }
         else if (File.Exists("/proc/version"))
         {
-            version = File.ReadAllText("/proc/version");
+            try
+            {
+                version = File.ReadAllText("/proc/version");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Not readable by an Android app either.
+                version = RuntimeInformation.OSDescription;
+            }
         }
 
         return version;

@@ -12,3 +12,4 @@
 *.ico   binary
 *.bin   binary
 *.ec2b  binary
+*.keystore binary

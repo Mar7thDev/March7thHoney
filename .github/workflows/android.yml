@@ -1,0 +1,105 @@
+name: Android
+
+on:
+  push:
+    branches: [main, 'android/**']
+    tags: ['v*']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  apk:
+    name: APK ${{ matrix.abi }}
+    # Pinned: the image supplies the Android SDK and NDK.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Phones are arm64-v8a; x86_64 is for emulators and for the test below.
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 8.14.3
+      - name: Cache the .NET runtime and the OpenSSL build
+        uses: actions/cache@v6
+        with:
+          path: android/.cache
+          key: android-${{ matrix.abi }}-${{ hashFiles('android/build-payload.py') }}
+      # The repository does not contain the resource cache; the Windows package of the latest release does.
+      - name: Fetch the resource cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R Mar7thDev/March7thHoney -p win-x64.zip -D "$RUNNER_TEMP"
+          unzip -j "$RUNNER_TEMP/win-x64.zip" Config/Resource.bin -d "$RUNNER_TEMP"
+      - name: Assemble the server and its runtime
+        run: python3 android/build-payload.py --abi ${{ matrix.abi }} --resource "$RUNNER_TEMP/Resource.bin"
+      - name: Build the APK
+        working-directory: android
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+        run: |
+          gradle assembleRelease --no-daemon -Pabi=${{ matrix.abi }} \
+            -PversionCode=${{ github.run_number }} -PversionName="${VERSION:0:12}"
+          mv build/outputs/apk/release/March7thHoney-release.apk "$RUNNER_TEMP/March7thHoney-${{ matrix.abi }}.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: March7thHoney-android-${{ matrix.abi }}
+          path: ${{ runner.temp }}/March7thHoney-${{ matrix.abi }}.apk
+          if-no-files-found: error
+
+  emulator:
+    name: Start on an emulator
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: March7thHoney-android-x86_64
+          path: apk
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6G
+          disable-animations: true
+          script: python3 android/smoke-test.py apk/March7thHoney-x86_64.apk --report report
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-emulator-report
+          path: report
+          if-no-files-found: warn
