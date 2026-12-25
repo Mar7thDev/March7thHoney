@@ -22,6 +22,8 @@ internal static class ChallengeRegression
     {
         await PureFiction(check);
         await Memory(check);
+        await MemoryStars(check);
+        await MemorySingleStage(check);
         await Boss(check);
         Peak(check);
         await PeakHeadFrame(check);
@@ -150,6 +152,81 @@ internal static class ChallengeRegression
             await failed.OnBattleEnd(null!, Result(BattleEndStatus.BattleEndNone, 0));
         check("MoC failed settle persists the failed state",
             Saved(player)?.Memory is { CurStatus: (uint)ChallengeStatus.ChallengeFailed });
+    }
+
+    // A star asks to win "with at least N Cycle(s) left" (ChallengeTargetConfig), so the last fight's own cycles count.
+    private static async Task MemoryStars(Action<string, bool> check)
+    {
+        var config = GameData.ChallengeConfigData.Values
+            .Where(c => !c.IsStory() && !c.IsBoss() && c.StageNum >= 2)
+            .MaxBy(c => c.ID);
+        if (config == null) return;
+
+        var player = await NewPlayer(60498);
+        var manager = player.ChallengeManager!;
+
+        async Task<ChallengeMemoryInstance> Clear(uint first, uint second)
+        {
+            await manager.StartChallenge(config.ID, null, null);
+            var run = (ChallengeMemoryInstance)manager.ChallengeInstance!;
+            foreach (var cycles in new[] { first, second })
+            {
+                await ClearStageMonsters(player);
+                await run.OnBattleEnd(null!, new PVEBattleResultCsReq
+                {
+                    EndStatus = BattleEndStatus.BattleEndWin, Stt = new BattleStatistics { RoundCnt = cycles }
+                });
+                if (cycles == first && run.Data.Memory!.CurrentStage == 2 && run.Data.Memory.CurStatus == 1)
+                    check($"MoC {config.ID} saves the cycles left when the second half opens",
+                        Saved(player)?.Memory?.RoundsLeft == config.ChallengeCountDown - first);
+            }
+
+            return run;
+        }
+
+        // 30 cycles; the stars ask for 10 left, 20 left and nobody downed.
+        var slow = await Clear(5, 20);
+        check($"MoC {config.ID} cleared with 5 cycles left earns only the no-downed star", slow.GetStars() == 0b100);
+        var record = player.FriendRecordData!.ChallengeGroupStatistics[(uint)config.GroupID]
+            .MemoryGroupStatistics![(uint)config.ID];
+        check($"MoC {config.ID} record holds the cycles of both halves", record is { RoundCount: 25, Stars: 1 });
+        var middle = await Clear(5, 15);
+        check($"MoC {config.ID} cleared with 10 cycles left earns the first cycle star", middle.GetStars() == 0b101);
+        var fast = await Clear(5, 5);
+        check($"MoC {config.ID} cleared with 20 cycles left earns all three stars", fast.GetStars() == 0b111);
+    }
+
+    // The first Forgotten Hall floors have one half: a player who never set a second team must still get an answer.
+    private static async Task MemorySingleStage(Action<string, bool> check)
+    {
+        var config = GameData.ChallengeConfigData.Values
+            .Where(c => !c.IsStory() && !c.IsBoss() && c.StageNum == 1)
+            .MinBy(c => c.ID);
+        if (config == null) return;
+
+        var player = new PlayerInstance(60499);
+        await player.InitializeAsync();
+        player.LineupManager!.SetExtraLineup(ExtraLineupType.LineupChallenge,
+            player.AvatarManager!.Data.FormalAvatars.Select(avatar => avatar.BaseAvatarId).Take(1).ToList());
+        await player.LineupManager.SetExtraLineup(ExtraLineupType.LineupNone, false);
+        var answered = true;
+        try
+        {
+            await player.ChallengeManager!.StartChallenge(config.ID, null, null);
+        }
+        catch (NullReferenceException)
+        {
+            answered = false;
+        }
+
+        var hall = player.ChallengeManager!.ChallengeInstance as ChallengeMemoryInstance;
+        check($"Forgotten Hall {config.ID} starts without a second team", answered && hall != null);
+        if (hall == null) return;
+
+        hall.Data.Memory!.DeadAvatarNum = 1;
+        check($"Forgotten Hall {config.ID} allows one downed character", (hall.CalculateStars() & 0b100) != 0);
+        hall.Data.Memory.DeadAvatarNum = 2;
+        check($"Forgotten Hall {config.ID} refuses two downed characters", (hall.CalculateStars() & 0b100) == 0);
     }
 
     private static async Task Boss(Action<string, bool> check)
