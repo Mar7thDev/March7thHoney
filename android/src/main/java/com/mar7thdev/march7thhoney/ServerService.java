@@ -226,6 +226,9 @@ public final class ServerService extends Service {
         env.put("TZDIR", paths.zoneInfo.getPath());
         // OpenSSL; the runtime finds its other libraries by itself.
         env.put("LD_LIBRARY_PATH", new File(paths.dotnet, "lib").getPath());
+        // Selects libssl.so.3 from there. The runtime would otherwise open the system's libssl.so, which is BoringSSL and
+        // lacks functions that .NET needs.
+        env.put("DOTNET_OPENSSL_VERSION_OVERRIDE", "3");
         // Android 14 moved the certificates that updates maintain.
         File certificates = new File("/apex/com.android.conscrypt/cacerts");
         env.put("SSL_CERT_DIR", certificates.isDirectory() ? certificates.getPath() : "/system/etc/security/cacerts");
