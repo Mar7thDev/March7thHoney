@@ -40,7 +40,7 @@
 
 - `Enabled` 为 false 或 `Secret` 为空时，所有接口返回 404。
 - `AllowedAddresses` 按**经过受信代理还原后的**客户端地址判断。同机反向代理（Caddy/nginx）转发来的公网请求带 `X-Forwarded-For`，还原后不是 127.0.0.1，因此即使拿到密钥也会被拒绝。列表为空表示不限地址，此时密钥是唯一防线。
-- `EnableRegistration: false` 关闭游戏内置注册（含 AutoCreateUser），网站开通的账号不受影响。配置了 `ExternalRegistrationUrl` 时，`/login-platform/register.html` 直接 302 到该地址。
+- `EnableRegistration: false` 关闭游戏内置注册（含 AutoCreateUser，但不含本地端的自动建号），网站开通的账号不受影响。配置了 `ExternalRegistrationUrl` 时，`/login-platform/register.html` 直接 302 到该地址。
 - 建议反向代理层额外拒绝公网访问 `/external/*`。
 
 ## 鉴权

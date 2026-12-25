@@ -385,6 +385,13 @@ public static class DispatchRoutes
 
     private static bool TryRejectLogin(HttpContext ctx, IReadOnlyCollection<string> keys, string account, out IResult result)
     {
+        // The only player of a local server is its owner; the first login also creates the account.
+        if (Config.IsLocalServer())
+        {
+            result = Results.Empty;
+            return false;
+        }
+
         if (AuthRateLimiter.TryReject(ctx, AuthRateLimitAction.Login, keys, account, out result)) return true;
         return Config.ServerOption.AutoCreateUser && AccountData.GetAccountByLoginIdentifier(account) == null &&
                AuthRateLimiter.TryReject(ctx, AuthRateLimitAction.Registration, keys, account, out result);

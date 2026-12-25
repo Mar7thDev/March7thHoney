@@ -1,5 +1,6 @@
 using March7thHoney.Command;
 using March7thHoney.Util;
+using System.Net;
 using System.Text.Json.Serialization;
 
 namespace March7thHoney.Configuration;
@@ -16,6 +17,23 @@ public class ConfigContainer
     public ServerOption ServerOption { get; set; } = new();
     public MuipServerConfig MuipServer { get; set; } = new();
     public WebSecurityConfig WebSecurity { get; set; } = new();
+
+    /// <summary>
+    ///     Whether only this machine can play here: clients are sent to a loopback address and no other region or
+    ///     dispatch server is involved. The bind address does not count, because it is 0.0.0.0 by default.
+    /// </summary>
+    public bool IsLocalServer()
+    {
+        return IsLoopback(GameServer.PublicAddress) && IsLoopback(HttpServer.PublicAddress) &&
+               ServerOption.ServerConfig.Regions.Count == 0 &&
+               string.IsNullOrWhiteSpace(ServerOption.ServerConfig.FromDispatchBaseUrl);
+    }
+
+    private static bool IsLoopback(string address)
+    {
+        return string.Equals(address, "localhost", StringComparison.OrdinalIgnoreCase) ||
+               (IPAddress.TryParse(address, out var ip) && IPAddress.IsLoopback(ip));
+    }
 }
 
 public class LifecycleNotificationConfig
@@ -126,6 +144,8 @@ public class ServerOption
     public ChallengePeakOption ChallengePeak { get; set; } = new();
     public RogueTournOption RogueTourn { get; set; } = new();
     public AuthOption Auth { get; set; } = new();
+    // Public servers only, and subject to their registration rules. A local server (ConfigContainer.IsLocalServer)
+    // always creates the account at the first login.
     public bool AutoCreateUser { get; set; } = false;
     public LogOption LogOption { get; set; } = new();
     public ServerConfig ServerConfig { get; set; } = new();
@@ -229,7 +249,7 @@ public class AuthOption
     public bool EnableRegistration { get; set; } = true;
     public string RegistrationPageIcon { get; set; } = "M7";
     public bool SendVerificationEmailOnRegister { get; set; } = true;
-    public bool RequireEmailCodeForRegistration { get; set; } = true;
+    public bool RequireEmailCodeForRegistration { get; set; } = false;
     public bool RequireVerifiedEmailForLogin { get; set; } = false;
     // Fixed UTC Unix seconds set when the binding entry opens, never reset on boot.
     public long LegacyEmailBindingStartsAt { get; set; }

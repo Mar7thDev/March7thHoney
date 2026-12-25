@@ -40,6 +40,18 @@ public static class AccountHelper
     }
 
     /// <summary>
+    ///     Account created by the first game login on a local server (<see cref="ConfigContainer.IsLocalServer" />).
+    ///     Only the owner of the machine can play there, so the public registration rules (switch, email code, device
+    ///     limits, password length) do not apply.
+    /// </summary>
+    public static AccountData CreateLocalAccount(string username, string email, string password,
+        IReadOnlyCollection<string> identityKeys)
+    {
+        lock (CreationLock)
+            return CreateAccountCore(username, email, password, 0, null, false, identityKeys, minPasswordLength: 1);
+    }
+
+    /// <summary>
     ///     Account created on behalf of the trusted website (WebAccountApi). The website owns sign-up policy
     ///     and email ownership, so the public registration switch and identity limits do not apply, but a
     ///     username may not differ from an existing one only by case: players type it into the game login.
@@ -86,7 +98,7 @@ public static class AccountHelper
     }
 
     private static AccountData CreateAccountCore(string username, string? email, string? password, int uid, string? role,
-        bool emailVerified, IReadOnlyCollection<string>? identityKeys)
+        bool emailVerified, IReadOnlyCollection<string>? identityKeys, int? minPasswordLength = null)
     {
         username = username.Trim();
         if (string.IsNullOrWhiteSpace(username)) throw new Exception("Username cannot be empty");
@@ -126,7 +138,7 @@ public static class AccountHelper
 
         if (!string.IsNullOrWhiteSpace(password))
         {
-            ValidatePassword(password);
+            ValidatePassword(password, minPasswordLength ?? ConfiguredMinPasswordLength);
             var (salt, hash, iterations) = March7thHoney.Util.Security.AuthSecurity.HashPassword(password);
             account.PasswordSalt = salt;
             account.PasswordHash = hash;
@@ -216,13 +228,20 @@ public static class AccountHelper
         return email;
     }
 
+    private static int ConfiguredMinPasswordLength =>
+        Math.Max(ConfigManager.Config.ServerOption.Auth.MinimumPasswordLength, 1);
+
     public static void ValidatePassword(string password)
+    {
+        ValidatePassword(password, ConfiguredMinPasswordLength);
+    }
+
+    private static void ValidatePassword(string password, int minLength)
     {
         if (string.IsNullOrWhiteSpace(password))
             throw new Exception("Password cannot be empty");
         if (password.Length > 1024) throw new Exception("Password is too long");
 
-        var minLength = Math.Max(ConfigManager.Config.ServerOption.Auth.MinimumPasswordLength, 1);
         if (password.Length < minLength)
             throw new Exception($"Password must be at least {minLength} characters long");
     }

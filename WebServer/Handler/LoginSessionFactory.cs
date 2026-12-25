@@ -1,6 +1,8 @@
 using March7thHoney.Database.Account;
 using March7thHoney.Util;
 using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using March7thHoney.WebServer.Http;
 
@@ -22,7 +24,8 @@ internal static class LoginSessionFactory
     {
         session = default;
         failure = LoginFailure.InvalidCredentials();
-        var autoCreateUser = ConfigManager.Config.ServerOption.AutoCreateUser;
+        var isLocalServer = ConfigManager.Config.IsLocalServer();
+        var autoCreateUser = isLocalServer || ConfigManager.Config.ServerOption.AutoCreateUser;
 
         var normalizedAccount = (account ?? string.Empty).Trim();
         var normalizedPassword = password ?? string.Empty;
@@ -35,7 +38,9 @@ internal static class LoginSessionFactory
             try
             {
                 var autoEmail = BuildAutoCreateEmail(normalizedAccount);
-                accountData = AccountHelper.CreatePublicAccount(normalizedAccount, autoEmail, normalizedPassword, identityKeys);
+                accountData = isLocalServer
+                    ? AccountHelper.CreateLocalAccount(normalizedAccount, autoEmail, normalizedPassword, identityKeys)
+                    : AccountHelper.CreatePublicAccount(normalizedAccount, autoEmail, normalizedPassword, identityKeys);
                 AccountRiskHelper.RecordRegistration(accountData, identityKeys: identityKeys);
             }
             catch (Exception ex)
@@ -148,9 +153,12 @@ internal static class LoginSessionFactory
         if (LooksLikeValidEmail(account))
             return account.Trim();
 
-        var seed = Regex.Replace(account.Trim().ToLowerInvariant(), "[^a-z0-9._-]", "-");
-        if (string.IsNullOrWhiteSpace(seed))
-            seed = "user";
+        var name = account.Trim();
+        var seed = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9_-]", "-");
+        // Emails are unique. Names that lose characters here (every Chinese name of the same length becomes the same
+        // dashes) are told apart by a hash of the original name.
+        if (seed != name)
+            seed += "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..12];
 
         return $"{seed}@autocreate.local";
     }

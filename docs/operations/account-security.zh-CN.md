@@ -38,13 +38,14 @@ IP 封锁会影响同一公网出口的其他玩家。设备 ID 由客户端提�
 
 ## 升级后的认证行为
 
-- 自动建号执行与注册接口相同的注册开关、设备要求、身份数量限制和注册限流检查。并发注册检查与建号处于同一个临界区。
+- 本地端在首次游戏登录时，用任意账号密码都会直接建号，与 `ServerOption.AutoCreateUser` 的值无关；注册规则、登录限流和密码最短长度对它不生效。`GameServer.PublicAddress` 和 `HttpServer.PublicAddress` 都是本机地址（默认的 `127.0.0.1` 或 `localhost`），且没有配置 `Regions` 和 `FromDispatchBaseUrl` 时，就是本地端，其他电脑无法在上面游玩。已存在的账号仍需输入正确的密码。
+- 其他服务端的自动建号（`ServerOption.AutoCreateUser`）执行与注册接口相同的注册开关、设备要求、身份数量限制和注册限流检查。并发注册检查与建号处于同一个临界区。
 - Combo 登录只接受本服签发的有效令牌，已移除仅凭客户端外部 UID 自动建立 `os_*` 账号并免验证登录的路径。以前依赖该路径的客户端需要先完成本服账号认证。
 - 无密码账号不能再由首次登录者自行设置密码，需要管理员设置。自动建号也不能跳过已启用的邮箱验证要求；要求验证邮箱时，应通过正式注册页面提交真实邮箱。
 - 普通机型、设备名称、应用 ID 不再被当作唯一设备标识。
 - 数据库启动时自动补充新增字段和表，无需手工迁移。更新程序后重启生效。
 - 玩家控制台（`/player/*`、`/console/*`）、`/sr-tools` 与 `/sr-tools-export` 通过同一个共享校验器检查 UID 和密码。没有密码的账号被拒绝；处于登录限流封锁或 IP / 设备封锁中的客户端在检查密码之前即被拒绝；每次错误密码都计入登录限流；被封禁的账号被拒绝。
-- `ServerOption.Auth.RequireEmailCodeForRegistration`（默认 `true`）要求所有公开注册接口**先验证邮箱，再分配 UID**。上线前配置 `Auth.Email.Enabled` 和 SMTP。在 `/login-platform/register.html` 发送验证码，10 分钟内回到原表单填写邮件里的 8 位数字。API 先 `POST /account/register/email-code`（`email`），再向 `/account/register` 提交返回的 `email_challenge` 和邮件里的 `email_code`。验证码绑定邮箱，只能成功使用一次，最多试错 5 次，服务重启后需重发。重发间隔 1 分钟，发码始终受邮件限流配置约束。投递失败不建号；游戏自动建号不能跳过此步骤。回退旧注册策略可将此开关设为 `false`；不要因此打开全局 `RequireVerifiedEmailForLogin`，避免影响老账号。
+- `ServerOption.Auth.RequireEmailCodeForRegistration`（默认 `false`）设为 `true` 时，要求所有公开注册接口**先验证邮箱，再分配 UID**。上线前配置 `Auth.Email.Enabled` 和 SMTP。在 `/login-platform/register.html` 发送验证码，10 分钟内回到原表单填写邮件里的 8 位数字。API 先 `POST /account/register/email-code`（`email`），再向 `/account/register` 提交返回的 `email_challenge` 和邮件里的 `email_code`。验证码绑定邮箱，只能成功使用一次，最多试错 5 次，服务重启后需重发。重发间隔 1 分钟，发码始终受邮件限流配置约束。投递失败不建号；游戏自动建号不能跳过此步骤。不要因此打开全局 `RequireVerifiedEmailForLogin`，避免影响老账号。
 - 原服注册并验证成功后自动进入玩家控制台。浏览器控制台支持游戏用户名（区分大小写）、邮箱（不区分大小写）和 UID。成功登录才将本设备标识、最近 IP 与时间记入原账号记录；这些信息不能代替密码或会话。启动器网站账号和管理员会话仍然独立。
 - 控制台使用仅限 `/player` 的 HttpOnly Cookie，仅接受同源浏览器请求，非回环环境须使用 HTTPS。「在此设备保持登录」允许关闭浏览器后继续使用，但不延长原有的两小时有效期；取消勾选时使用浏览器会话 Cookie。退出、改密或服务重启后需要重新登录。打开新版控制台会清除旧版保存的密码。除在线指令外，`/player` 还提供支持离线读取的角色与存档总览（`/player/profile`）、可视化遗器定制与养成工坊（`/player/gamedata`、`/player/craft-relic`、`/player/upgrade-avatar`）、离线紧急脱卡回黑塔空间站（`/player/unstuck`）、未锁定闲置装备清理（`/player/clean-inventory`）、昵称签名修改（`/player/update-profile`）、自助改密（`/player/password`）以及注销其他会话（`/player/revoke-sessions`）。无需手工迁移数据库；部署前备份匹配的 Web、Common 程序集和配置，回滚不覆盖账号库。
 - 玩家后台的「货币战争」读取本人的对局和赛季目录（`POST /player/gridfight/status`、`POST /player/gridfight/catalog`），修改对局沿用本人有权限的 `/grid` 指令。管理员可通过命令页对选定玩家执行 `/grid`。旧管理端货币战争查询路径已移除。
