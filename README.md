@@ -145,6 +145,11 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 
 ## Credits
 
+<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="Contributors" width="100%" /></a>
+
+<details>
+<summary>Full list</summary>
+
 ### Collaborators
 
 - [Oriha](https://github.com/OrihaWeave)
@@ -173,7 +178,7 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 - [DanhengServer](https://github.com/OrihaWeave/DanhengServer-OpenSource)
 - [KcpSharp](https://github.com/yigolden-oss/KcpSharp)
 
-<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="Contributors" width="100%" /></a>
+</details>
 
 ## Star history
 

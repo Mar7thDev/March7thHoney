@@ -133,6 +133,11 @@ publish 輸出會帶上 `Config/` 中納入版本控制的預設設定，其中�
 
 ## 致謝
 
+<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="貢獻者" width="100%" /></a>
+
+<details>
+<summary>完整名單</summary>
+
 ### 協作者
 
 - [Oriha](https://github.com/OrihaWeave)
@@ -161,7 +166,7 @@ publish 輸出會帶上 `Config/` 中納入版本控制的預設設定，其中�
 - [DanhengServer](https://github.com/OrihaWeave/DanhengServer-OpenSource)
 - [KcpSharp](https://github.com/yigolden-oss/KcpSharp)
 
-<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="貢獻者" width="100%" /></a>
+</details>
 
 ## Star 趨勢
 

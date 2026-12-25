@@ -133,6 +133,11 @@ publish の出力には、`Config/` でバージョン管理されている既�
 
 ## クレジット
 
+<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="コントリビューター" width="100%" /></a>
+
+<details>
+<summary>一覧を表示</summary>
+
 ### コラボレーター
 
 - [Oriha](https://github.com/OrihaWeave)
@@ -161,7 +166,7 @@ publish の出力には、`Config/` でバージョン管理されている既�
 - [DanhengServer](https://github.com/OrihaWeave/DanhengServer-OpenSource)
 - [KcpSharp](https://github.com/yigolden-oss/KcpSharp)
 
-<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="コントリビューター" width="100%" /></a>
+</details>
 
 ## Star の推移
 
