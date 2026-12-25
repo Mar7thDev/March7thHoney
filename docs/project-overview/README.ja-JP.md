@@ -39,9 +39,9 @@ SQLite または MySQL、Web 管理画面、MUIP API、systemd に対応した L
 </td>
 <td width="50%" valign="top">
 
-### ✅ 変更のたびに検証
+### 📖 Wiki で始める
 
-警告をエラーとして扱うビルドと、アカウント、Web サーバー、KCP、ソースジェネレーターの回帰スイートが CI で実行されます。ログイン、シーン、各ゲームモードには実リソースを使う回帰スイートが別にあります。
+[Wiki](https://github.com/Mar7thDev/March7thHoney/wiki) では、CyreneLauncher での遊び方、ゲーム内コマンド、他のプレイヤー向けのサーバー構築、よくある問題の解決方法を英語と簡体字中国語で説明しています。
 
 </td>
 </tr>

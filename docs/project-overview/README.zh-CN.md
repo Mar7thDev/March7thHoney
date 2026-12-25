@@ -39,9 +39,9 @@
 </td>
 <td width="50%" valign="top">
 
-### ✅ 每次改动都有检查
+### 📖 上手有 Wiki
 
-告警视为错误的构建，以及账号、Web 服务、KCP 和源生成器的回归套件在 CI 中运行；登录、场景和各玩法另有需要真实资源的回归套件。
+[Wiki](https://github.com/Mar7thDev/March7thHoney/wiki/Home-zh-CN) 介绍怎么用 CyreneLauncher 游玩、游戏内指令、给其他玩家架设服务端，以及常见问题的解决办法，提供简体中文和英文。
 
 </td>
 </tr>

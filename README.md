@@ -39,9 +39,9 @@ Packet handlers, commands and database stores are registered by Roslyn source ge
 </td>
 <td width="50%" valign="top">
 
-### ✅ Checked on every change
+### 📖 Guided by the Wiki
 
-A warnings-as-errors build and the regression suites for accounts, the web server, KCP and the source generators run in CI; more suites cover login, scenes and game modes against real resources.
+The [Wiki](https://github.com/Mar7thDev/March7thHoney/wiki) explains how to play with CyreneLauncher, use in-game commands, host a server for other players and fix common problems, in English and Simplified Chinese.
 
 </td>
 </tr>
