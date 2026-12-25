@@ -150,14 +150,19 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 - [Oriha](https://github.com/OrihaWeave)
 - Cyrup
 - [Melioli](https://github.com/Melioli)
+- [HuaiAn815](https://github.com/HuaiAn815)
 
 ### Contributors
 
-- [Yuki](https://github.com/Yuki8859)
-- [Cyt](https://github.com/qinfyy)
+- [Waisama](https://github.com/Waisama)
 - [Glzd001](https://github.com/Glzd001)
+- [jiashenggu](https://github.com/jiashenggu)
+- [Cyt](https://github.com/qinfyy)
+- [elt-onl](https://github.com/elt-onl)
+- [Sukishdev](https://github.com/Sukishdev)
 - [blamefire159-debug](https://github.com/blamefire159-debug)
 - [AzureXuanVerse](https://github.com/AzureXuanVerse)
+- [Yuki](https://github.com/Yuki8859)
 - [AcheronWife](https://github.com/AcheronWife)
 - [Yuuki](https://github.com/akbaryahya)
 - [ShuaiyuMiao](https://github.com/ShuaiyuMiao)
@@ -168,7 +173,7 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 - [DanhengServer](https://github.com/OrihaWeave/DanhengServer-OpenSource)
 - [KcpSharp](https://github.com/yigolden-oss/KcpSharp)
 
-<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://contrib.rocks/image?repo=Mar7thDev/March7thHoney" alt="Contributors" /></a>
+<a href="https://github.com/Mar7thDev/March7thHoney/graphs/contributors"><img src="https://raw.githubusercontent.com/wiki/Mar7thDev/March7thHoney/credits.svg" alt="Contributors" width="100%" /></a>
 
 ## Star history
 

@@ -1,0 +1,41 @@
+name: Credits image
+
+# Redraws the credits image of the README and stores it in the wiki repository: main is protected, and the image needs
+# no history there. New contributors and changed avatars appear without a commit to this repository.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  push:
+    branches: [main]
+    paths: [README.md, scripts/generate-credits.py, .github/workflows/credits.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: credits
+
+jobs:
+  draw:
+    name: Draw and publish
+    if: github.repository == 'Mar7thDev/March7thHoney'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Draw the image
+        run: python3 scripts/generate-credits.py "$RUNNER_TEMP/credits.svg"
+      - name: Publish it to the wiki when it changed
+        run: |
+          git clone --depth 1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"
+          cd "$RUNNER_TEMP/wiki"
+          cp "$RUNNER_TEMP/credits.svg" credits.svg
+          git add credits.svg
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update the credits image"
+          git push
