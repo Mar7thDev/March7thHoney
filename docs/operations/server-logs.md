@@ -15,6 +15,8 @@ Every run writes two files into `Path.LogPath` (`Config/Logs` by default). Earli
 
 Info, warning and error lines are meant for the server owner: they are translated through the language pack selected by `ServerOption.Language` and say what happened or what to fix. Debug lines are diagnostics for developers and bug reports, such as per-player traces, rejected requests, connection events and individual resource files that are missing. They stay in English and only reach the debug log unless you ask for them on the console.
 
+A warning that requests "have no handler here" lists what the game asked for and this server does not implement. Requests that arrive together share one line, and each name appears once per server run. The first login usually prints a long list of old activities, which is not a fault by itself. A name that shows up right after you did something in the game is the one to report. Errors inside the game client never reach the server; they are only in the client's own `Player.log`.
+
 When `Config.json` is created on the first start, the generated MUIP admin key is printed on the console and written to the main log. It is also saved in `Config.json` under `MuipServer.AdminKey`.
 
 ## LogOption switches
