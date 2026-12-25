@@ -12,6 +12,4 @@
     <color name="busy">#FFF0B45C</color>
     <color name="log_text">#FFD5CEDD</color>
     <color name="log_command">#FF8CCBF5</color>
-    <color name="log_warning">#FFF6C177</color>
-    <color name="log_error">#FFFF9A93</color>
 </resources>

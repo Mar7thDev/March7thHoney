@@ -163,16 +163,9 @@ public final class MainActivity extends Activity implements ServerMonitor.Listen
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
             TextView view = (TextView) super.getView(position, convertView, parent);
-            view.setTextColor(getColor(color(getItem(position))));
+            boolean isCommand = getItem(position).startsWith("> ");
+            view.setTextColor(getColor(isCommand ? R.color.log_command : R.color.log_text));
             return view;
-        }
-
-        /** The server writes "[time] [module] LEVEL message". */
-        private int color(String line) {
-            if (line.startsWith("> ")) return R.color.log_command;
-            if (line.contains("] ERROR ") || line.contains("] FATAL ")) return R.color.log_error;
-            if (line.contains("] WARN ")) return R.color.log_warning;
-            return R.color.log_text;
         }
     }
 }

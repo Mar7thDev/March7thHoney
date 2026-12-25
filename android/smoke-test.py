@@ -53,7 +53,16 @@ class Screen:
 
 
 def tap(name):
-    left, top, right, bottom = map(int, re.findall(r'\d+', Screen().find(name).get('bounds')))
+    # A slow emulator can report the activity as started before it is on the screen.
+    for attempt in range(20):
+        try:
+            node = Screen().find(name)
+            break
+        except RuntimeError:
+            if attempt == 19:
+                raise
+            time.sleep(1)
+    left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
     shell(f'input tap {(left + right) // 2} {(top + bottom) // 2}')
 
 
@@ -71,8 +80,12 @@ def get(path):
         return response.read().decode('utf-8', 'replace')
 
 
+def status():
+    return Screen().find('status').get('text')
+
+
 def web_server_answers():
-    if 'libmarch7th' not in shell('ps -A -o NAME,ARGS', check=False) and Screen().contains('exited with code'):
+    if status() == 'Stopped':
         raise RuntimeError('the server exited during its start')
     try:
         return '<html' in get('/admin/index.html')
@@ -82,13 +95,14 @@ def web_server_answers():
 
 def start_server():
     tap('toggle')
+    wait_for('the app starts the server', lambda: status() != 'Stopped', 30)
     wait_for('the web server answers', web_server_answers, 300)
-    wait_for('the app shows Running', lambda: Screen().find('status').get('text') == 'Running', 30)
+    wait_for('the app shows Running', lambda: status() == 'Running', 30)
 
 
 def stop_server():
     tap('toggle')
-    wait_for('the app shows Stopped', lambda: Screen().find('status').get('text') == 'Stopped', 60)
+    wait_for('the app shows Stopped', lambda: status() == 'Stopped', 60)
     if not Screen().contains('exited with code 0'):
         raise RuntimeError('the server did not shut down cleanly')
 
@@ -108,6 +122,8 @@ def exercise(report, apk):
     def screenshot(name):
         (report / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
+    # A fresh emulator is busy enough for "isn't responding" dialogs of other apps, which would cover this one.
+    shell('settings put global hide_error_dialogs 1')
     adb('install', '-r', '-g', str(apk))
     adb('forward', f'tcp:{PORT}', f'tcp:{PORT}')
     open_app()
@@ -148,8 +164,8 @@ def collect(report):
         (report / 'logcat.txt').write_bytes(adb('logcat', '-d', check=False))
         adb('root', check=False)
         adb('wait-for-device')
-        logs = f'/data/data/{PACKAGE}/files/server/Config/Logs'
-        (report / 'server-logs.tar').write_bytes(adb('exec-out', 'tar', '-cf', '-', logs, check=False))
+        logs = f'/data/data/{PACKAGE}/files/server/Config'
+        (report / 'server-logs.tar').write_bytes(adb('exec-out', 'tar', '-C', logs, '-cf', '-', 'Logs', check=False))
     except (subprocess.SubprocessError, OSError) as error:
         print(f'could not collect the report: {error}', file=sys.stderr)
 
