@@ -28,6 +28,11 @@ def shell(command, check=True):
     return adb('shell', command, check=check).decode('utf-8', 'replace')
 
 
+def tap_node(node):
+    left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+    shell(f'input tap {(left + right) // 2} {(top + bottom) // 2}')
+
+
 class Screen:
     """The visible controls, found by resource ID or text."""
 
@@ -38,7 +43,11 @@ class Screen:
             if 'dumped' in shell('uiautomator dump /sdcard/screen.xml 2>&1', check=False):
                 tree = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/screen.xml').decode('utf-8'))
                 self.nodes = list(tree.iter('node'))
-                return
+                dialog = [node for node in self.nodes if node.get('resource-id') == 'android:id/aerr_close']
+                if not dialog:
+                    return
+                # Another app, usually the emulator's own launcher, hangs and its dialog covers this one.
+                tap_node(dialog[0])
             time.sleep(1)
         raise RuntimeError('uiautomator could not read the screen')
 
@@ -62,8 +71,7 @@ def tap(name):
             if attempt == 19:
                 raise
             time.sleep(1)
-    left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
-    shell(f'input tap {(left + right) // 2} {(top + bottom) // 2}')
+    tap_node(node)
 
 
 def wait_for(description, condition, timeout):
@@ -122,8 +130,6 @@ def exercise(report, apk):
     def screenshot(name):
         (report / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
 
-    # A fresh emulator is busy enough for "isn't responding" dialogs of other apps, which would cover this one.
-    shell('settings put global hide_error_dialogs 1')
     adb('install', '-r', '-g', str(apk))
     adb('forward', f'tcp:{PORT}', f'tcp:{PORT}')
     open_app()
