@@ -2,12 +2,15 @@ using System.Buffers.Binary;
 using System.Net;
 using March7thHoney.Data;
 using March7thHoney.Data.Config;
+using March7thHoney.Data.Config.AdventureAbility;
+using March7thHoney.Data.Config.SummonUnit;
 using March7thHoney.Data.Config.Task;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
 using March7thHoney.Database.Lineup;
 using March7thHoney.Database.Player;
+using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.LevelTasks.AvatarTask;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
@@ -208,6 +211,42 @@ async Task<List<(ushort CmdId, byte[] Payload)>> Drain(CaptureTransport transpor
     Check("a team at full HP stays unchanged",
         Hp(player, Wounded) == 10000 && Hp(player, NearlyFull) == 10000 && Hp(player, Downed) == 0);
     Check("a team at full HP gets no lineup sync", sent.All(packet => packet.CmdId != CmdIds.SyncLineupNotify));
+}
+
+// 3. Buffs that freeze enemies are never backfilled onto the caster, even when the modifier definition is missing.
+{
+    const int FreezeBuff = 990102;
+    MazeBuffExcel Buff(int id, string modifier, string useType) =>
+        new() { ID = id, Lv = 1, ModifierName = modifier, UseType = useType };
+    GameData.AdventureModifierData["Regression_TimeLock"] = new AdventureModifierConfig
+        { BehaviorFlagList = ["TimeLock"] };
+    GameData.AdventureModifierData["Regression_Debuff"] = new AdventureModifierConfig
+        { BehaviorFlagList = ["Debuff"] };
+    GameData.SummonUnitDataData[99012] = new SummonUnitDataExcel
+    {
+        ID = 99012,
+        ConfigInfo = new SummonUnitConfigInfo
+        {
+            TriggerConfig = new SummonUnitTriggerConfigInfo
+            {
+                CustomTriggers =
+                [
+                    new UnitCustomTriggerConfigInfo { OnTriggerEnter = [new AddMazeBuff { ID = FreezeBuff }] }
+                ]
+            }
+        }
+    };
+
+    Check("a TimeLock buff is kept off the caster",
+        SceneSkillManager.IsEnemyTimeStopBuff(Buff(FreezeBuff, "Regression_TimeLock", "SummonUnit")));
+    Check("a field-trigger buff without a modifier definition is kept off the caster",
+        SceneSkillManager.IsEnemyTimeStopBuff(Buff(FreezeBuff, "Regression_Missing", "SummonUnit")));
+    Check("a field-trigger buff whose modifier does not stop time is still backfilled",
+        !SceneSkillManager.IsEnemyTimeStopBuff(Buff(FreezeBuff, "Regression_Debuff", "SummonUnit")));
+    Check("a battle buff without a modifier definition is still backfilled",
+        !SceneSkillManager.IsEnemyTimeStopBuff(Buff(FreezeBuff, "Regression_Missing", "AddBattleBuff")));
+    Check("a summon buff that no trigger delivers is still backfilled",
+        !SceneSkillManager.IsEnemyTimeStopBuff(Buff(990103, "Regression_Missing", "SummonUnit")));
 }
 
 Console.WriteLine($"Technique regression checks: {checks}, failures: {failures.Count}");

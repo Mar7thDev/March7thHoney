@@ -18,8 +18,8 @@ public static class TrailblazerAvatar
     /// <summary>The female Destruction path, the starting path of a female Trailblazer.</summary>
     public const int FemaleDestructionId = 8002;
 
-    /// <summary>The highest Trailblazer path ID: the female variant of Elation (8009).</summary>
-    public const int LastPathId = 8010;
+    /// <summary>The highest Trailblazer path ID: the female variant of Finality (8011).</summary>
+    public const int LastPathId = 8012;
 
     /// <summary>Whether the ID is one of the Trailblazer's paths in MultiplePathAvatarConfig.</summary>
     public static bool IsPath(int avatarId)

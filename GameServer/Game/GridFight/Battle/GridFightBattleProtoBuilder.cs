@@ -131,7 +131,7 @@ public static class GridFightBattleProtoBuilder
                     {
                         DropType = GridFightDropType.Orb,
                         ItemId = drop.ItemId,
-                        Num = drop.Count,
+                        Num = (int)drop.Count,
                     }));
                 return new SceneMonster
                 {

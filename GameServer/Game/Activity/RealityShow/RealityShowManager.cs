@@ -36,7 +36,7 @@ public readonly record struct RealityShowStageSettled(int ChallengeId, bool IsFi
 ///     three final-stage buffs (BuffUpNumList thresholds). The final stage (StageID2) is scored by the boss HP bars
 ///     broken before the turn limit, ties going to less action value consumed. Both battles run on the client, which
 ///     reports its counters in BattleStatistics.MHPDKEDHELL.MFOHGCNOMLB (RealityShow sub-mode statistics); the server
-///     keeps the records and answers command group 10785-10799. Field meanings are recovered from the client code
+///     keeps the records and answers command group 10784-10800 (5.0). Field meanings are recovered from the client code
 ///     and listed in docs/development/reality-show.md.
 /// </summary>
 public class RealityShowManager(PlayerInstance player) : BasePlayerComponent(player)
@@ -112,7 +112,7 @@ public class RealityShowManager(PlayerInstance player) : BasePlayerComponent(pla
         return record;
     }
 
-    /// <summary>ResetFirstStage (10794): drop the warm-up result so the warm-up can be fought again.</summary>
+    /// <summary>ResetFirstStage (10800): drop the warm-up result so the warm-up can be fought again.</summary>
     public Retcode ResetFirstStage(int challengeId)
     {
         if (Config.GetChallenge(challengeId) == null) return Retcode.RetChallengeNotExist;
@@ -127,7 +127,7 @@ public class RealityShowManager(PlayerInstance player) : BasePlayerComponent(pla
     }
 
     /// <summary>
-    ///     StartChallenge (10798): fight the warm-up (<paramref name="isFirstStage" />) or the final stage with up to
+    ///     StartChallenge (10789): fight the warm-up (<paramref name="isFirstStage" />) or the final stage with up to
     ///     four avatars. Trial avatars carry their SpecialAvatar id and must be offered by the challenge; own avatars
     ///     (formal, or "upgrade available" when they replace a trial avatar) carry their base id.
     /// </summary>

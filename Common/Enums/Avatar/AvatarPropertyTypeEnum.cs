@@ -136,5 +136,14 @@ public enum AvatarPropertyTypeEnum
     ElationDamageAddedRatio = 71,
     ElationDamageAddedRatioBase = 72,
     ExtraAllDamageTypeAddedRatio5 = 1061,
-    ExtraElationDamageAddedRatio1 = 1062
+    ExtraElationDamageAddedRatio1 = 1062,
+    FinalityDamageAddedRatio = 73,
+    FinalityDamageAddedRatioBase = 74,
+    FinalityPointAddedRatio = 75,
+    RuptureBasicFinalityDamageRatio = 76,
+    ExtraHeight = 1063,
+    ExtraComboRate = 1064,
+    ExtraAllDamageTypeTakenRatio = 1065,
+    ExtraFinalityDamageAddedRatio1 = 1066,
+    ExtraAllDamageTypeAddedRatioConvert = 1067
 }

@@ -56,5 +56,7 @@ public enum ItemSubTypeEnum
     DiceCombatDice = 614,
     FateRinHougu = 615,
     IdleLiveItem = 616,
-    PixAirMaterial = 617
+    PixAirMaterial = 617,
+    MazePuzzleCoin = 619,
+    FlyingSaucerSkin = 620
 }

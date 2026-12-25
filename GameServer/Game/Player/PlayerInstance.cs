@@ -33,6 +33,7 @@ using March7thHoney.GameServer.Game.Message;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Activity.DiceyDungeon;
 using March7thHoney.GameServer.Game.Activity.RealityShow;
+using March7thHoney.GameServer.Game.Activity.StarRoads;
 using March7thHoney.GameServer.Game.Pet;
 using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Player.Components;
@@ -264,6 +265,7 @@ public partial class PlayerInstance(PlayerData data)
         Components.Add(new PetManager(this));
         Components.Add(new DiceyDungeonManager(this));
         Components.Add(new RealityShowManager(this));
+        Components.Add(new StarRoadsManager(this));
     }
 
     // Deterministic post-load fixups + condition-gated mission/quest acceptance. Runs after WireManagers.

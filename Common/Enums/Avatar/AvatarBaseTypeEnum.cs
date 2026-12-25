@@ -11,5 +11,6 @@ public enum AvatarBaseTypeEnum
     Knight = 6,
     Priest = 7,
     Memory = 8,
-    Elation = 9
+    Elation = 9,
+    Finality = 10
 }

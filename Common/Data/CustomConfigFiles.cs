@@ -83,6 +83,7 @@ public static class CustomConfigFiles
             value => GameData.QueryProductInfoConfig = value, true),
         Json<DiceyDungeonConfig>("DiceyDungeon", "DiceyDungeon", value => GameData.DiceyDungeonConfig = value, true),
         Json<RealityShowConfig>("RealityShow", "RealityShow", value => GameData.RealityShowConfig = value, true),
+        Json<StarRoadsConfig>("StarRoads", "StarRoads", value => GameData.StarRoadsConfig = value, true),
         Json<SceneRainbowGroupPropertyConfig>("SceneRainbowGroupProperty", "Scene Rainbow Group Property",
             value => GameData.SceneRainbowGroupPropertyData = value, true),
         Json<AvatarEnergyConfig>("AvatarEnergy", "Avatar Energy", value => GameData.AvatarEnergy = value),

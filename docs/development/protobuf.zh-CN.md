@@ -87,9 +87,22 @@ dotnet run --project Proto/Tool/ProtoOrganizer -c Release -- cmdids
 
 不能把旧版本的 cmdId 数值写进新版本，也不能仅凭同型字段认定映射。
 
+## 5.0 协议备注
+
+当前定义来自 OSBETAWin4.8.51 客户端的 Demiurge 静态 dump（构建号 `20261218-0701-BetaLive`，GameAssembly 链接于 2026-12-17）。4.8.5x 测试客户端对应正式版 5.0：客户端的 `DevConfig.bytes` 标注 `EngineReleaseV5.0`。`GameConstants.GAME_VERSION` 为该客户端自报的 `4.8.51`，`GameVersionInt` 仍为 `4800`。4.8 正式服客户端的命令号不同，不能登录这个版本，请使用 `4.8` 版本线。
+
+4.8 -> 5.0 的变化：5469 个类型按混淆身份沿用名称；2717 个 cmdId 中 2678 个换号，4083 条消息的字段重新编号；新增 266 条消息（其中 143 条带 cmdId）和 18 个枚举，几乎全是混淆名；45 条消息和 22 个枚举形状变化。协议头 `GOCBELPFLHO` 没有变化。服务端的改动：
+
+- 客户端删除了 `GridFightOpenOrbResultScNotify`。开球奖励本来就在随后的 `GridFightSyncUpdateResultScNotify` 中下发，服务端不再发送这条通知。
+- `GridFightDropEntry.num` 由 `uint32` 变为 `int32`。
+- 三个列表字段改名。货币战争成员连结的 `PGGJPHKJJON.EMEAAJBPOFE` 和 `JNKMLCAKGND.HLFIOPJFHDJ` 取代了各自消息里唯一的字段；后者在其他消息里装的是角色 ID，旧字段装的是唯一 ID，因此 `SetMemberLink` 两种都接受。服务端没有使用 `IPGOPLALEJG`。
+- 开拓者新增命途 Finality（`8011` / `8012`）。
+
+新活动的命令（10680–10780、10802–10899、10985–11040）还没有处理器。对应模块已写进 `Config/Custom/ActivityConfig.json`，因此可能出现入口能看到、玩法却不能用的情况。4.8 活动文档（[二相乐园游梦记](activity-bangboo.zh-CN.md)、[骰子收容](dicey-dungeon.zh-CN.md)、[成名之路](reality-show.zh-CN.md)）中的命令号和字段号属于 4.8 dump，消息名和字段名没有变化。以上均未经客户端实机验证。
+
 ## 4.8 协议备注
 
-当前定义来自 OSBETAWin4.7.51 客户端的 Demiurge 静态 dump（`BinaryVersion.bytes` 标注 `EngineReleaseV4.8`，GameAssembly 链接于 2026-11-05）。协议版本按测试客户端对应的正式版本命名：4.6.5x 客户端对应 4.7，4.7.5x 客户端对应 4.8；`GameConstants.GAME_VERSION` 写正式服客户端自报的 `4.8.0`，`GameVersionInt` 为 `4800`。2026-12-23 用这里的 `GateServer` 定义解析了官方对 `OSPRODWin4.8.0` 和 `CNPRODWin4.8.0` 的网关响应：没有字段的线类型冲突，前者 45 个字段全部已知，后者有 3 个字段（288、1238、1597）不在 dump 中。其余消息尚未和正式服客户端对照。
+4.8 定义来自 OSBETAWin4.7.51 客户端的 Demiurge 静态 dump（`BinaryVersion.bytes` 标注 `EngineReleaseV4.8`，GameAssembly 链接于 2026-11-05）。协议版本按测试客户端对应的正式版本命名：4.6.5x 客户端对应 4.7，4.7.5x 客户端对应 4.8；`GameConstants.GAME_VERSION` 当时为正式服客户端自报的 `4.8.0`，`GameVersionInt` 为 `4800`。2026-12-23 用 4.8 的 `GateServer` 定义解析了官方对 `OSPRODWin4.8.0` 和 `CNPRODWin4.8.0` 的网关响应：没有字段的线类型冲突，前者 45 个字段全部已知，后者有 3 个字段（288、1238、1597）不在 dump 中。其余消息尚未和正式服客户端对照。
 
 4.7 -> 4.8 的变化（完整记录见 `4.8` 分支的 `Proto/4.8/migration-report.txt`）：2717 个 cmdId 中 2685 个换号，4040 条消息字段重新编号，新增 63 条消息与 4 个枚举（均为混淆名，含两组新命令目录：`MFNJLCNMBON` 对应邦布联动 `RPG.Client.ActivityBangboo`，`LDJDDDDPLLH` 对应骰子收容 `RPG.Client.DiceyDungeon`，后者的消息与字段对照见[骰子收容](dicey-dungeon.zh-CN.md)），26 条消息形状变化，集中在 GridFight。需要服务端跟进的有三处：
 
@@ -97,6 +110,6 @@ dotnet run --project Proto/Tool/ProtoOrganizer -c Release -- cmdids
 - `GridFightSyncData` 承载 `GridFightGameItemInfo` 的 oneof 成员由属性 `GOOCHGKBIPN` 换成 `JDGIAMABEME`，按 `overrides-manual.txt` 的证据沿用 `game_data_item_info`，尚未经客户端实机确认。
 - `GridFightPermanentGameInfo` 去掉了「最后完成的教学关」`ENECKKGPKHI`，`GridFightLastTutorialFinishScNotify` 一并删除；新增的 bool `PMFHAPIFFPO` 含义未确认，服务端不填。
 
-快速升级是命令枚举名与消息类型名不一致的例子：4.6 的 `KELLLHMHFHL`（376）对应消息 `EKLIDIDKFHC`，捕获的响应为 `PMEMIDKDAFG`（357，枚举 `MILFFHPMLMN`）；同一身份在 4.7 为 355/341，4.8 为 332/395。4.6 官服抓包 seq `36813-36829` 可验证请求/响应配对与升级费用，不能将其旧命令号直接用于后续版本。
+快速升级是命令枚举名与消息类型名不一致的例子：4.6 的 `KELLLHMHFHL`（376）对应消息 `EKLIDIDKFHC`，捕获的响应为 `PMEMIDKDAFG`（357，枚举 `MILFFHPMLMN`）；同一身份在 4.7 为 355/341，4.8 为 332/395，5.0 为 399/373。4.6 官服抓包 seq `36813-36829` 可验证请求/响应配对与升级费用，不能将其旧命令号直接用于后续版本。
 
-光锥快速升级的身份为 `EOBJKAMNNPI → AMNBMKEMMFL`。4.6 原始定义重复误标为 `PromoteEquipmentCsReq/ScRsp`；官服 seq `36852/36859/36927` 的原始消息分别可解出目标等级、唯一 ID、经验消耗、突破消耗及突破等级。4.7 起映射为 `EquipmentQuickUpCsReq/ScRsp`（4.7 为 513/517，4.8 为 548/529）：`IGOOJKMPMDC` 为目标等级，`KLMIBJIKIBB` 为目标突破，`BOBOKJBAMNB` 为经验材料或光锥狗粮，`IDGEEENIMMK` 为突破材料。按属性身份使用现有定义，不改成仅执行突破的 `PromoteEquipmentCsReq`。
+光锥快速升级的身份为 `EOBJKAMNNPI → AMNBMKEMMFL`。4.6 原始定义重复误标为 `PromoteEquipmentCsReq/ScRsp`；官服 seq `36852/36859/36927` 的原始消息分别可解出目标等级、唯一 ID、经验消耗、突破消耗及突破等级。4.7 起映射为 `EquipmentQuickUpCsReq/ScRsp`（4.7 为 513/517，4.8 为 548/529，5.0 为 578/544）：`IGOOJKMPMDC` 为目标等级，`KLMIBJIKIBB` 为目标突破，`BOBOKJBAMNB` 为经验材料或光锥狗粮，`IDGEEENIMMK` 为突破材料。按属性身份使用现有定义，不改成仅执行突破的 `PromoteEquipmentCsReq`。

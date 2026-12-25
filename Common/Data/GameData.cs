@@ -53,6 +53,9 @@ public static partial class GameData
     /// </summary>
     public static RealityShowConfig RealityShowConfig { get; set; } = new();
 
+    /// <summary>Cosmos in a Box (StarRoads) star maps from Config/Custom/StarRoads.json, kept out of Resource.bin.</summary>
+    public static StarRoadsConfig StarRoadsConfig { get; set; } = new();
+
     #endregion
 
     #region Pam

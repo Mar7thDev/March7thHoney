@@ -105,6 +105,23 @@ if (File.Exists(planes))
 }
 Console.WriteLine($"Plane floors: {floors}.");
 
+// 5. The overworld ability file of every player avatar and monster. Nothing quotes these paths either; the server
+// derives them from the character config and entity paths (ResourceManager's adventure ability loader).
+var abilities = new HashSet<string>(StringComparer.Ordinal);
+foreach (var path in candidates.Concat(known))
+{
+    if (path.StartsWith("Config/ConfigCharacter/LocalPlayer/", StringComparison.Ordinal) &&
+        path.EndsWith("_Config.json", StringComparison.Ordinal))
+        abilities.Add(path.Replace("_Config.json", "_Ability.json").Replace("ConfigCharacter", "ConfigAdventureAbility"));
+    else if (path.StartsWith("Config/ConfigEntity/NpcMonster/", StringComparison.OrdinalIgnoreCase) &&
+             path.EndsWith("_Entity.json", StringComparison.Ordinal))
+        // The index hashes the exact spelling: entities sit in NPCMonster, their abilities in NpcMonster.
+        abilities.Add("Config/ConfigAdventureAbility/NpcMonster/" +
+                      path["Config/ConfigEntity/NpcMonster/".Length..].Replace("_Entity.json", "_Ability.json"));
+}
+candidates.UnionWith(abilities);
+Console.WriteLine($"Overworld ability files: {abilities.Count}.");
+
 var fresh = candidates.Where(candidate => !known.Contains(candidate)).Order(StringComparer.Ordinal).ToList();
 static string Resource(string relative) => "BakedConfig/" + relative[..^".json".Length] + ".bytes";
 var output = new StringBuilder();

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using March7thHoney.Data;
 using March7thHoney.Data.Config;
 using March7thHoney.Data.Config.Task;
+using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Scene;
@@ -123,9 +124,7 @@ public class SceneSkillManager(PlayerInstance player) : BasePlayerManager(player
             candidates = candidates.Where(c => !detectBuffs.Contains(c.BuffId)).ToList();
 
             // Enemy time-stop effects may only be delivered by a field trigger; never backfill them onto the caster.
-            candidates = candidates.Where(c =>
-                !GameData.AdventureModifierData.TryGetValue(c.Excel.ModifierName, out var modifier)
-                || !modifier.BehaviorFlagList.Contains("TimeLock", StringComparer.OrdinalIgnoreCase)).ToList();
+            candidates = candidates.Where(c => !IsEnemyTimeStopBuff(c.Excel)).ToList();
 
             // Attack techniques can apply their opening buff to the hit monster in the OnBattle task.
             var casterId = casterAvatar.AvatarInfo.BaseAvatarId;
@@ -418,6 +417,20 @@ public class SceneSkillManager(PlayerInstance player) : BasePlayerManager(player
 
             return result;
         });
+    }
+
+    // Whether a technique buff freezes the enemies in the technique's field. On the caster it would lock their movement.
+    // The modifier's TimeLock flag decides. A new avatar's ability file, which defines the modifier, can be missing from
+    // the client export (e.g. Firefly 1601 -> 160102); a SummonUnit buff that a summon unit's trigger adds to whatever
+    // enters it is then treated as enemy-only.
+    public static bool IsEnemyTimeStopBuff(MazeBuffExcel buff)
+    {
+        if (GameData.AdventureModifierData.TryGetValue(buff.ModifierName, out var modifier))
+            return modifier.BehaviorFlagList.Contains("TimeLock", StringComparer.OrdinalIgnoreCase);
+
+        return buff.UseType == "SummonUnit" && GameData.SummonUnitDataData.Values.Any(unit =>
+            unit.ConfigInfo?.TriggerConfig.CustomTriggers.Any(trigger =>
+                TaskListAddsMazeBuff(trigger.OnTriggerEnter, buff.ID)) == true);
     }
 
     // Recursively checks whether the task list, including the success/failure branches of a PredicateTaskList, contains

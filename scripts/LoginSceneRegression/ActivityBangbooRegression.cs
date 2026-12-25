@@ -230,7 +230,7 @@ internal static class ActivityBangbooRegression
                 wave1 is { JKCOAIGJMMM: 0, IFDOJGKJEBN: { IKJPIFBFEAG: 4, OHIDKMKBIGJ: 1, BBEMIGELGJC: null } });
             var board = new JDCCDGMJMII { GJHFNCIEFGJ = 402, JCAEANLAGMB = 35, OEDLOIPDGKG = { 1, 2, 3 } };
             board.GAIENNLBCMM = new DJBKKNNBHKF
-                { IJKIBLJEGGE = { new NGBNJKJIDLJ { ICEPLFPKAHC = "cell", LOJCINOAHIP = 4, EFJHBDICDCH = 900 } } };
+                { IJKIBLJEGGE = { new NGBNJKJIDLJ { LOJCINOAHIP = 4 } } };
             var saved = await Settle(401, wave1.OJHNAJCAKNB, 1, Stats(simultaneous: 5), board);
             var afterSave = await GetData();
             check("clearing wave 1 records one wave and keeps the board for wave 2",
