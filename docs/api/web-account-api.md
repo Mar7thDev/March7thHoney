@@ -26,7 +26,7 @@ The website handles sign-up, email verification and invitation codes; this API o
 
 - When `Enabled` is false or `Secret` is empty, every endpoint returns 404.
 - `AllowedAddresses` is checked against the client address **as restored through trusted proxies**. A public request forwarded by a reverse proxy on the same machine (Caddy/nginx) carries `X-Forwarded-For`; after restoration its address is not 127.0.0.1, so it is refused even if the caller has the secret. An empty list means no address restriction; the secret is then the only line of defence.
-- `EnableRegistration: false` disables the game's built-in registration (including AutoCreateUser); accounts provisioned by the website are not affected. When `ExternalRegistrationUrl` is configured, `/login-platform/register.html` redirects to that address with a 302.
+- `EnableRegistration: false` disables the game's built-in registration (including AutoCreateUser, but not the automatic accounts of a local server); accounts provisioned by the website are not affected. When `ExternalRegistrationUrl` is configured, `/login-platform/register.html` redirects to that address with a 302.
 - It is recommended that the reverse proxy additionally refuse public access to `/external/*`.
 
 ## Authentication

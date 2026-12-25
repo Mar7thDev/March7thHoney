@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
+using March7thHoney.Configuration;
 using March7thHoney.Database;
 using March7thHoney.Database.Account;
 using March7thHoney.Database.Mail;
@@ -39,6 +40,8 @@ config.GameServer.UsePacketEncryption = false;
 config.ServerOption.Language = "CHS";
 config.ServerOption.WelcomeMail.Enabled = false;
 config.WebSecurity.EnableRsaLoginDecrypt = false;
+// The policies below are those of a public server; the local server cases switch this back to loopback.
+config.GameServer.PublicAddress = "203.0.113.10";
 var auth = config.ServerOption.Auth;
 auth.PasswordHashIterations = 10000;
 // These fixtures exercise legacy registrations and game login; EmailLinkRegression covers the email-code policy.
@@ -144,6 +147,30 @@ var forgedCombo = await Send(client, "/hkrpg_global/combo/granter/login/v2/login
 });
 Check("external combo UID cannot create or enter an account without a server token", !Ok(forgedCombo) && AccountData.GetAccountByUserName("os_87654321") == null);
 config.ServerOption.AutoCreateUser = false;
+
+config.GameServer.PublicAddress = "127.0.0.1";
+auth.EnableRegistration = false;
+auth.RequireEmailCodeForRegistration = true;
+auth.AntiAbuse.LoginRateLimitEnabled = true;
+string[] localNames = ["kiro", "Kiro", "张三", "李四", "a b", "x.y.", "someone@example.test"];
+var localLogins = new List<JsonElement>();
+foreach (var name in localNames)
+    localLogins.Add(await Send(client, "/hkrpg_global/mdk/shield/api/login", new { account = name, password = "1" }));
+Check("local server creates an account for any name and password despite the public registration rules",
+    localLogins.All(Ok) && localNames.All(name => AccountData.GetAccountByUserName(name) != null) &&
+    localLogins.Select(x => x.GetProperty("data").GetProperty("account").GetProperty("uid").GetString()).Distinct().Count() == localNames.Length);
+Check("local server signs into the created account and still checks its password",
+    Ok(await Send(client, "/hkrpg_global/mdk/shield/api/login", new { account = "kiro", password = "1" })) &&
+    !Ok(await Send(client, "/hkrpg_global/mdk/shield/api/login", new { account = "kiro", password = "2" })));
+config.ServerOption.ServerConfig.Regions.Add(new ServerRegion());
+Check("a dispatch with regions is not a local server", !config.IsLocalServer());
+config.ServerOption.ServerConfig.Regions.Clear();
+config.GameServer.PublicAddress = "203.0.113.10";
+Check("public server without AutoCreateUser creates nothing at login",
+    !Ok(await Login("public-auto", "public-auto-device")) && AccountData.GetAccountByUserName("public-auto") == null);
+auth.AntiAbuse.LoginRateLimitEnabled = false;
+auth.RequireEmailCodeForRegistration = false;
+auth.EnableRegistration = true;
 var token = alice.GenerateDispatchToken();
 var legitimateCombo = await Send(client, "/hkrpg_global/combo/granter/login/v2/login", new
 {
