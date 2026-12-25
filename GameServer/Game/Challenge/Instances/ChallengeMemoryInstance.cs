@@ -105,14 +105,14 @@ public class ChallengeMemoryInstance(PlayerInstance player, ChallengeStateData d
                 // (they land in the extra-lineup pool) and counted unrelated overworld ones.
                 Memory.DeadAvatarNum += (uint)req.Stt.BattleAvatarList.Count(avatar => avatar.AvatarStatus.LeftHp <= 0);
 
+                // Take this fight's cycles off before the stage settles: the stars ask for cycles left at the win, and
+                // both the record and the save made when the second half opens read the same number.
+                Memory.RoundsLeft = (uint)Math.Max((long)Memory.RoundsLeft - req.Stt.RoundCnt, 1);
+
                 // Get monster count in stage
                 long monsters = Player.SceneInstance!.Entities.Values.OfType<EntityMonster>().Count();
 
                 if (monsters == 0) await AdvanceStage();
-
-                // Calculate rounds left
-                Memory.RoundsLeft = Math.Min(Math.Max(Memory.RoundsLeft - req.Stt.RoundCnt, 1),
-                    Memory.RoundsLeft);
 
                 // Set saved technique points (This will be restored if the player resets the challenge)
                 Memory.SavedMp = (uint)Player.LineupManager!.GetCurLineup()!.Mp;
@@ -158,7 +158,8 @@ public class ChallengeMemoryInstance(PlayerInstance player, ChallengeStateData d
                     if (Memory.RoundsLeft >= target.ChallengeTargetParam1) stars += 1u << i;
                     break;
                 case ChallengeTargetExcel.ChallengeType.DEAD_AVATAR:
-                    if (Memory.DeadAvatarNum == 0) stars += 1u << i;
+                    // "No more than N downed character(s)": 1 in the first Forgotten Hall, 0 everywhere else.
+                    if (Memory.DeadAvatarNum <= target.ChallengeTargetParam1) stars += 1u << i;
                     break;
             }
         }

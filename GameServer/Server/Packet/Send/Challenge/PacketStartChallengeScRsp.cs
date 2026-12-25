@@ -29,8 +29,10 @@ public class PacketStartChallengeScRsp : BasePacket
                 proto.StageInfo = inst.ToStageInfo();
             }
 
-            proto.LineupList.Add(player.LineupManager!.GetExtraLineup(ExtraLineupType.LineupChallenge)!.ToProto());
-            proto.LineupList.Add(player.LineupManager!.GetExtraLineup(ExtraLineupType.LineupChallenge2)!.ToProto());
+            // A one-half floor needs no second team, and a player who never set one has none.
+            foreach (var type in new[] { ExtraLineupType.LineupChallenge, ExtraLineupType.LineupChallenge2 })
+                if (player.LineupManager!.GetExtraLineup(type) is { } lineup)
+                    proto.LineupList.Add(lineup.ToProto());
             if (sendScene) proto.Scene = player.SceneInstance!.ToProto();
         }
         else
