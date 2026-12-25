@@ -517,6 +517,7 @@
   "Server.Log.RemoteHotfixFailed": "Could not fetch the hotfix for client version {0} from the official dispatch: {1}",
   "Server.Log.RemoteHotfixSaveFailed": "Failed to save the hotfix for client version {0}: {1}",
   "Server.Log.RemoteHotfixSaved": "Saved the official hotfix for client versions: {0}",
+  "Server.Log.RequestsWithoutHandler": "{0} request(s) from the client have no handler here; each got an empty answer or none: {1}",
   "Server.Log.RsaPrivateKeyInvalid": "The RSA login private key could not be loaded; encrypted logins are rejected.",
   "Server.Log.RsaPrivateKeyMissing": "RSA login needs a private key. Expected file: {0}",
   "Server.Log.StopConnectionsFailed": "Failed to close the player connections during shutdown.",

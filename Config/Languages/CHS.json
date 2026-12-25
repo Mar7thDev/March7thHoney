@@ -517,6 +517,7 @@
   "Server.Log.RemoteHotfixFailed": "无法从官方 Dispatch 获取客户端版本 {0} 的热更新：{1}",
   "Server.Log.RemoteHotfixSaveFailed": "保存客户端版本 {0} 的热更新失败：{1}",
   "Server.Log.RemoteHotfixSaved": "已保存官方热更新，客户端版本：{0}",
+  "Server.Log.RequestsWithoutHandler": "客户端的 {0} 个请求在本服务器没有处理器，只收到空回复或没有回复：{1}",
   "Server.Log.RsaPrivateKeyInvalid": "无法加载 RSA 登录私钥，加密登录会被拒绝。",
   "Server.Log.RsaPrivateKeyMissing": "RSA 登录需要私钥，应放在：{0}",
   "Server.Log.StopConnectionsFailed": "关闭服务器时断开玩家连接失败。",

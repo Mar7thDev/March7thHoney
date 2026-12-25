@@ -106,6 +106,8 @@ internal static class UnhandledRequestResponder
     public static async Task SendEmptyResponseAsync(Connection connection, ushort opcode)
     {
         if (SilentRequests.Contains(opcode)) return;
+        // Only a logged-in player's client is worth reporting; before that anyone can send any opcode.
+        if (connection.State == SessionStateEnum.ACTIVE) UnhandledRequestLog.Report(opcode);
         if (ResponseAliases.TryGetValue(opcode, out var aliasOpcode))
         {
             await connection.SendPacket(aliasOpcode);
