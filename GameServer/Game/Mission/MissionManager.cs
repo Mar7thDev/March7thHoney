@@ -1420,6 +1420,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         sync.MissionList.Add(new Proto.Mission
         {
             Id = (uint)missionId,
+            // The client overwrites its own status with this one, and hides the step when it is missing.
+            Status = GetSubMissionStatus(missionId).ToProto(),
             Progress = (uint)(currentProgress + progress)
         });
 
@@ -1440,6 +1442,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         sync.MissionList.Add(new Proto.Mission
         {
             Id = (uint)missionId,
+            Status = GetSubMissionStatus(missionId).ToProto(), // See AddMissionProgress.
             Progress = (uint)progress
         });
 
