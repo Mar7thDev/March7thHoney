@@ -20,7 +20,7 @@ demiurge res all --game <客户端根目录> --out artifacts/<名称>/Resources 
 
 ## 2. 补充路径名单
 
-客户端的资源索引只保存路径哈希。dumper 要拿到路径才能给资源命名，内置名单不含新版本的路径，这些资源会被当成无名资源跳过。[`scripts/ResourceNameHarvest/`](../../scripts/ResourceNameHarvest/) 从已有导出里收集候选路径：导出文件里引用到的所有资源路径、服务端加载的全部表名、任务表里每个主线任务的 `MissionInfo` 路径、`MazePlane` 里每个位面列出的楼层文件路径（没有任何文件引用楼层路径，只能按 `P<位面>_F<楼层>` 推出；楼层文件再引用它的各个组）、每个玩家角色和怪物的大世界技能文件（同样没有任何文件引用，按服务端的做法由角色配置和实体路径推出）。dumper 对候选逐个求哈希，只采用索引里真实存在的，所以猜错没有代价。
+客户端的资源索引只保存路径哈希。dumper 要拿到路径才能给资源命名，内置名单不含新版本的路径，这些资源会被当成无名资源跳过。[`scripts/ResourceNameHarvest/`](../../scripts/ResourceNameHarvest/) 从已有导出里收集候选路径：导出文件里引用到的所有资源路径、服务端加载的全部表名、任务表里每个主线任务的 `MissionInfo` 和 `MissionInfo_<id>.partial` 路径（子任务列表在 partial 文件里，没有任何文件引用它；缺了它任务无法推进）、每个子任务的 `Mission_<id>` 路径、`MazePlane` 里每个位面列出的楼层文件路径（没有任何文件引用楼层路径，只能按 `P<位面>_F<楼层>` 推出；楼层文件再引用它的各个组）、每个玩家角色和怪物的大世界技能文件（同样没有任何文件引用，按服务端的做法由角色配置和实体路径推出）。dumper 对候选逐个求哈希，只采用索引里真实存在的，所以猜错没有代价。
 
 ```powershell
 demiurge res keys --game <客户端根目录> > artifacts/<名称>/names/keys-0.tsv
@@ -65,9 +65,9 @@ dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj 
 - 大世界技能文件：五轮补名漏了 11 个没有任何文件引用的技能文件，属于角色 1601、1602、8011、8012 和 7 个怪物。缺少该文件时，1601 的秘技会把用来冻结敌人的增益 `160102` 加到施放者自己身上。收集工具现在会推出这些路径；这批文件是单独导出的（`names/ability.txt`），因为整体重导会覆盖换成 4.8.0 版本的那些文件。
 - 行类型：dumper 不知道 `GridFightTraitMazebuffS2` 和 `GridFightSpotLightMazebuff` 的行类型是 `MazeBuffRow`，两张表都导成了空表。用 `--rowtypes` 文件加上这两项后可以完整解出（74 行和 34 行）。GridFight 表不会从旧缓存补行，每次导出后都要检查。
 - 解不出的表：仍是 `MechCraft*` 21 张和 `PetConfig`；`DecideAvatarOrder` 仍为空表。
-- dumper 没能完整解码的配置文件（其中 69 个场景组），凡 4.8.0 原始资源里有同名文件的，都换成了那一份。这样补齐了 51 个场景组；新地图 `P10601`、`P20601`、`P20602` 的 18 个场景组仍不完整，可能缺少部分物件。
+- dumper 没能完整解码的配置文件（其中 69 个场景组），凡 4.8.0 原始资源里有同名文件的，都换成了那一份。这样补齐了 51 个场景组；新地图 `P10601`、`P20601`、`P20602` 的 18 个场景组解码失败，因为 dumper 不认识三个 `$type` 编号。已用从客户端读出的编号单独解码（产物目录的 `story/groups-fixed/`）并覆盖到导出目录；重新导出后要再覆盖一次。
 - 加载器改动：按客户端数值新增枚举成员，包括命途 `Finality`、四个 GridFight 羁绊效果、新世界的宝箱类型和两个物品子类型。
-- 补缺：从 4.8.0 缓存补入 54 个成员共 2 401 行，加载器没有告警。37 条主线的起止子任务未登记，全部是本版本的新任务，原因是客户端里它们的 `MissionInfo` 子任务列表为空。
+- 补缺：从 4.8.0 缓存补入 54 个成员共 2 401 行，加载器没有告警。第一版缓存里有 37 条主线的子任务未登记，全部是本版本的新任务：当时没有收集到它们的 `MissionInfo_<id>.partial` 文件。导出这些文件和它们引用的剧情图之后，未登记数降为 0，多登记 571 个子任务（51 个成员共补 2 328 行）。
 - 内存：设置 `DOTNET_GCHeapHardLimit=0x180000000` 和 `DOTNET_PROCESSOR_COUNT=8` 后，生成过程峰值约 1.6 GB，用时 94 秒。
 - 已检查：服务端在隔离环境中只用新缓存启动，用时 10 秒，没有告警，并正常响应 `OSBETAWin4.8.51` 和 `CNBETAWin4.8.51` 的 `query_dispatch` 与 `query_gateway`。这份缓存还没有跑过 GridFightRegression、LoginSceneRegression 和 DailyActiveRegression，也没有真实客户端登录过。
 

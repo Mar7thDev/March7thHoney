@@ -79,6 +79,9 @@ public class PlayerData : BaseDatabaseDataHelper
     // Language-file code pinned with /language; null follows the client-reported language.
     public string? LanguagePin { get; set; }
 
+    // Unix seconds of the last in-game gender change (5.0 ChangeGender), 0 = never.
+    public long LastChangeGenderTime { get; set; }
+
     public static PlayerData? GetPlayerByUid(long uid)
     {
         var result = DatabaseHelper.Instance?.GetInstance<PlayerData>((int)uid);

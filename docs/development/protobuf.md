@@ -20,7 +20,7 @@ Proto/
   obj/.../protobuf/     C# generated at build time, ignored by Git
 ```
 
-The raw Demiurge dumps and carry reports are intermediate products and are not kept in the repository. Version branches for 4.8 and earlier still use the old layout, with one directory per version and grouping by `Cmd*Type`; the matching tools and documentation are on those branches.
+The raw Demiurge dumps and carry reports are intermediate products and are not kept in the repository. Version branches up to 4.6, and the history of `main` up to commit `63e194fb6`, use the old layout, with one directory per version and grouping by `Cmd*Type`; the matching tools and documentation are there too.
 
 ## Format of StarRail.proto
 
@@ -60,7 +60,7 @@ A command enum name is not necessarily the protobuf message type name: handlers 
 
 Names can be carried across versions because obfuscated identities are stable between versions: a type's obfuscated name, property names and enum member names are the same in every version; only field numbers and cmdIds change. For a new client with the same obfuscation seed, update as follows, running every command from the repository root.
 
-1. Use DemiurgeCSharp, a separate tool that dumps the client statically, to make a static dump (`demiurge proto`) of the new client's `GameAssembly.dll` and `global-metadata.dat`, which gives the raw definitions of the new version. Also have the raw dump of the current version ready: export it again, or take it from the version branch (for 4.8 it is `Proto/4.8/dumper/Raw/StarRail.proto` on the `4.8` branch).
+1. Use DemiurgeCSharp, a separate tool that dumps the client statically, to make a static dump (`demiurge proto`) of the new client's `GameAssembly.dll` and `global-metadata.dat`, which gives the raw definitions of the new version. Also have the raw dump of the current version ready: export it again, or take it from the version branch (the 4.8 one is in commit `63e194fb6`, at `Proto/4.8/dumper/Raw/StarRail.proto`).
 2. Carry the reviewed names from the current file onto the new dump and write the result back to `Proto/StarRail.proto`:
 
    ```sh
@@ -98,13 +98,13 @@ Changes from 4.8 to 5.0: 5469 types were carried by identity. Of 2717 cmdIds, 26
 - Three list fields were renamed. `PGGJPHKJJON.EMEAAJBPOFE` and `JNKMLCAKGND.HLFIOPJFHDJ` (Member Link in GridFight) replace the only field of their message; the second name holds role IDs elsewhere, where the old one held unique IDs, so `SetMemberLink` accepts either. The server does not use `IPGOPLALEJG`.
 - The Trailblazer has a new path, Finality (`8011` / `8012`).
 
-The commands of the new activities (10680–10780, 10802–10899, 10985–11040) have no handlers yet. Their modules are scheduled in `Config/Custom/ActivityConfig.json`, so an entry can show up although the gameplay behind it does not work. The command IDs and field numbers in the documents of the 4.8 activities ([Planarcadia Reverie](activity-bangboo.md), [DiceyDungeon](dicey-dungeon.md), [RealityShow](reality-show.md)) are those of the 4.8 dump; the message and field names are unchanged. None of this has been checked with a real client yet.
+The commands of the new activities (10680–10780, 10802–10899, 10985–11040) have handlers, written from the client code: Cosmos in a Box ([StarRoads](star-roads.md)), Our Wondrous Journey (ChallengeHoriz), the flying saucer and its shooter Raiden, Ember Hunt (ChallengeChief), the version reward and the scratch cards. Tables that the resource export lacks are in the JSON file of the same name in `Config/Custom/`; the scratch card tables have no rows in this client, so that activity stays closed. The command IDs and field numbers in the documents of the 4.8 activities ([Planarcadia Reverie](activity-bangboo.md), [DiceyDungeon](dicey-dungeon.md), [RealityShow](reality-show.md)) are those of the 4.8 dump; the message and field names are unchanged. None of this has been checked with a real client yet.
 
 ## 4.8 protocol notes
 
 The 4.8 definitions came from a Demiurge static dump of the OSBETAWin4.7.51 client (`BinaryVersion.bytes` says `EngineReleaseV4.8`; GameAssembly linked on 2026-11-05). Protocol versions are named after the release version the test client corresponds to: 4.6.5x clients correspond to 4.7 and 4.7.5x clients to 4.8; `GameConstants.GAME_VERSION` was `4.8.0`, the version the production client reports, and `GameVersionInt` `4800`. On 2026-12-23 the official gateway responses for `OSPRODWin4.8.0` and `CNPRODWin4.8.0` decoded with the 4.8 `GateServer` definitions: no field had a conflicting wire type, all 45 fields of the first were known, and three fields of the second (288, 1238, 1597) are not in the dump. The other messages have not been compared with the production client.
 
-Changes from 4.7 to 4.8 (the full record is `Proto/4.8/migration-report.txt` on the `4.8` branch): of 2717 cmdIds, 2685 were renumbered; 4040 message fields were renumbered; 63 messages and 4 enums were added (all with obfuscated names, including two new command directories: `MFNJLCNMBON` for the Bangboo crossover `RPG.Client.ActivityBangboo` and `LDJDDDDPLLH` for DiceyDungeon `RPG.Client.DiceyDungeon`; see [DiceyDungeon](dicey-dungeon.md) for the latter's message and field mapping); 26 messages changed shape, mostly in GridFight. Three of these needed server changes:
+Changes from 4.7 to 4.8 (the full record is `Proto/4.8/migration-report.txt` in commit `63e194fb6`): of 2717 cmdIds, 2685 were renumbered; 4040 message fields were renumbered; 63 messages and 4 enums were added (all with obfuscated names, including two new command directories: `MFNJLCNMBON` for the Bangboo crossover `RPG.Client.ActivityBangboo` and `LDJDDDDPLLH` for DiceyDungeon `RPG.Client.DiceyDungeon`; see [DiceyDungeon](dicey-dungeon.md) for the latter's message and field mapping); 26 messages changed shape, mostly in GridFight. Three of these needed server changes:
 
 - The obfuscated name of the kick type enum changed from `JNFDGPDHENJ` to `GGHJCJPPEFE`; members and values are unchanged.
 - The oneof member of `GridFightSyncData` that carries `GridFightGameItemInfo` changed from property `GOOCHGKBIPN` to `JDGIAMABEME`; following the evidence in `overrides-manual.txt` it keeps the name `game_data_item_info`. This has not yet been confirmed on a real client.

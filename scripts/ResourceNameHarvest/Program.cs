@@ -60,8 +60,10 @@ foreach (var table in tables)
 }
 Console.WriteLine($"Server tables: {tables.Count}.");
 
-// 3. The MissionInfo file of every main mission the mission tables mention.
+// 3. The files of every main mission the mission tables mention. The sub-mission list is in the .partial file, which
+// nothing quotes: without it no step of the mission can be accepted. Mission_<sub> is the level graph of a sub-mission.
 var missions = new HashSet<long>();
+var subMissions = new HashSet<long>();
 foreach (var table in new[] { "MainMission.json", "SubMission.json", "MissionChapterConfig.json" })
 {
     var path = Path.Combine(resourceRoot, "ExcelOutput", table);
@@ -71,12 +73,25 @@ foreach (var table in new[] { "MainMission.json", "SubMission.json", "MissionCha
         ? document.RootElement.EnumerateArray()
         : document.RootElement.EnumerateObject().Select(property => property.Value);
     foreach (var row in rows)
-        if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("MainMissionID", out var id) &&
-            id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var value))
+    {
+        if (row.ValueKind != JsonValueKind.Object) continue;
+        if (row.TryGetProperty("MainMissionID", out var id) && id.ValueKind == JsonValueKind.Number &&
+            id.TryGetInt64(out var value))
             missions.Add(value);
+        if (row.TryGetProperty("SubMissionID", out var subId) && subId.ValueKind == JsonValueKind.Number &&
+            subId.TryGetInt64(out var subValue))
+            subMissions.Add(subValue);
+    }
 }
-foreach (var id in missions) candidates.Add($"Config/Level/Mission/{id}/MissionInfo_{id}.json");
-Console.WriteLine($"Main mission ids: {missions.Count}.");
+foreach (var id in missions)
+{
+    candidates.Add($"Config/Level/Mission/{id}/MissionInfo_{id}.json");
+    candidates.Add($"Config/Level/Mission/{id}/MissionInfo_{id}.partial.json");
+}
+foreach (var id in subMissions)
+    if (missions.Contains(id / 100))
+        candidates.Add($"Config/Level/Mission/{id / 100}/Mission_{id}.json");
+Console.WriteLine($"Main mission ids: {missions.Count}, sub-mission ids: {subMissions.Count}.");
 
 // 4. The floor file of every floor a plane lists. Nothing quotes these paths; a floor file in turn quotes its groups.
 var floors = 0;

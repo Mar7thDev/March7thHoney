@@ -63,6 +63,21 @@ public static class MissionSyncBuilder
         });
     }
 
+    /// <summary>
+    ///     Tells the client to forget a sub. It drops the ids of this field from its finished set before it applies
+    ///     mission_list, which a MissionNone entry does not do.
+    /// </summary>
+    public static void NoteResetSub(MissionSync sync, int subId)
+    {
+        if (subId > 0) sync.LEBFLAKCJCM.Add((uint)subId);
+    }
+
+    public static void AttachRewindInfo(MissionSync sync, int mainId, NFCOPPNAMEM? info)
+    {
+        if (mainId <= 0 || info == null) return;
+        ReplaceCustomValueRecord(sync, new MJBANFPPEFH { Id = (uint)mainId, PDIEMAGNJDH = info });
+    }
+
     public static void FillMainCustomValues(MainMission proto, IReadOnlyList<MissionCustomValueRecord>? records)
     {
         if (records == null) return;
@@ -133,7 +148,9 @@ public static class MissionSyncBuilder
     {
         for (var i = 0; i < sync.NLPKLNDCMOC.Count; i++)
         {
-            if (sync.NLPKLNDCMOC[i].Id != record.Id) continue;
+            // The entry is a oneof: the custom values and the rewind info of one main are two entries.
+            if (sync.NLPKLNDCMOC[i].Id != record.Id ||
+                sync.NLPKLNDCMOC[i].EPIIKEKKMPJCase != record.EPIIKEKKMPJCase) continue;
             sync.NLPKLNDCMOC[i] = record;
             return;
         }

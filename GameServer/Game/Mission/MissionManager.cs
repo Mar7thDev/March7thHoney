@@ -88,6 +88,15 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         foreach (var i in mission.MissionInfo?.StartSubMissionList ?? [])
             list.Add(await AcceptSubMission(i, sendPacket));
 
+        // The client opens a main's ending page only once it holds rewind info for it.
+        if (IsRewindMain(mission))
+        {
+            var rewindSync = new MissionSync();
+            MissionSyncBuilder.AttachRewindInfo(rewindSync, missionId, BuildRewindInfo(missionId));
+            if (sendPacket) await Player.SendPacket(new PacketPlayerSyncScNotify(rewindSync));
+            list.Add(rewindSync);
+        }
+
         // message
         foreach (var sectionConfigExcel in GameData.MessageSectionConfigData.Values.Where(x =>
                      x.MainMissionLink == missionId))
@@ -195,6 +204,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         // The custom values belong to the run that just ended. Keeping them would make an AddCustomValue
         // finish action of the new run count on top of the old total.
         if (Data.MainMissionCustomValues.TryRemove(missionId, out _)) MarkDirty();
+        ForgetRewind(missionId);
         MissionSyncBuilder.NoteRemovedMain(sync, missionId);
         MissionSyncBuilder.Finalize(sync);
         await Player.SendPacket(new PacketPlayerSyncScNotify(sync));
@@ -335,7 +345,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                     main.Type is MainMissionTypeEnum.Branch or MainMissionTypeEnum.Gap;
 
         var satisfied = main.IsDisplayOnlyGap || empty ||
-                        (gate.Count > 0 && gate.All(IsSubMissionSettled));
+                        (gate.Count > 0 && IsFinishGateSettled(main));
         if (!satisfied) return false;
 
         await FinishMainMission(mainId);
@@ -345,11 +355,64 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     /// <summary>
     ///     Whether a sub-mission no longer holds its main mission open. Cancel is terminal (a deleted sub can
     ///     be neither accepted nor finished again), so a finish gate that lists one would never be met if only
-    ///     Finish counted. SubMissionFinishCnt counts Cancel the same way.
+    ///     Finish counted. SubMissionFinishCnt counts Cancel too, once none of its listed subs is running. A gate can
+    ///     also list one closing sub per ending (main 2065004): only the settled ending's one can still run.
     /// </summary>
     private bool IsSubMissionSettled(int subMissionId)
     {
-        return GetSubMissionStatus(subMissionId) is MissionPhaseEnum.Finish or MissionPhaseEnum.Cancel;
+        return GetSubMissionStatus(subMissionId) is MissionPhaseEnum.Finish or MissionPhaseEnum.Cancel ||
+               IsUnchosenEndingSub(subMissionId);
+    }
+
+    /// <summary>
+    ///     Whether every entry of the main's finish gate is settled. A gate can list one closing sub per branch of a
+    ///     custom-value choice (main 2065003: 206500324 follows IsHelpFuYan 1, 206500344 follows 2). Once one of them
+    ///     is finished, the entries behind the value the player did not report no longer count.
+    /// </summary>
+    private bool IsFinishGateSettled(MainMissionExcel main)
+    {
+        var gate = main.MissionInfo?.FinishSubMissionList ?? [];
+        if (gate.All(IsSubMissionSettled)) return true;
+        return gate.Any(id => GetSubMissionStatus(id) == MissionPhaseEnum.Finish) &&
+               gate.All(id => IsSubMissionSettled(id) || IsOnUntakenBranch(main, id, 0));
+    }
+
+    /// <summary>
+    ///     Whether a sub that was never accepted can only be reached through a CustomValue gate that wants another
+    ///     value than the one reported.
+    /// </summary>
+    private bool IsOnUntakenBranch(MainMissionExcel main, int subMissionId, int depth)
+    {
+        var subs = main.MissionInfo?.SubMissionList ?? [];
+        var sub = subs.Find(x => x.ID == subMissionId);
+        // The depth only ends a cycle in the data; a chain cannot be longer than the list.
+        if (sub == null || depth > subs.Count ||
+            GetSubMissionStatus(subMissionId) != MissionPhaseEnum.None) return false;
+
+        switch (sub.TakeType)
+        {
+            case SubMissionTakeTypeEnum.CustomValue:
+                var gates = sub.TakeParamStrList; // [name, value, prerequisite] triples, any of which accepts
+                if (gates.Count < 3) return false;
+                var values = GetMainMissionCustomValues(main.MainMissionID);
+                for (var i = 0; i + 2 < gates.Count; i += 3)
+                {
+                    var name = gates[i];
+                    var reported = values.FirstOrDefault(value => value.Key == name);
+                    if (reported == null || !uint.TryParse(gates[i + 1], out var expected) ||
+                        reported.CustomValue == expected) return false;
+                }
+
+                return true;
+            case SubMissionTakeTypeEnum.AnySequence:
+                return sub.TakeParamIntList is { Count: > 0 } any &&
+                       any.All(id => IsOnUntakenBranch(main, id, depth + 1));
+            case SubMissionTakeTypeEnum.MultiSequence:
+                return sub.TakeParamIntList is { Count: > 0 } all &&
+                       all.Any(id => IsOnUntakenBranch(main, id, depth + 1));
+            default:
+                return false;
+        }
     }
 
     private bool HasRunningSubMission(int mainMissionId)
@@ -389,6 +452,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         }
 
         ForgetPaidSubRewards(mission.SubMissionIds);
+        ForgetRewind(missionId);
         MissionSyncBuilder.NoteRemovedMain(sync, missionId);
         MissionSyncBuilder.Finalize(sync);
         if (sendPacket) await Player.SendPacket(new PacketPlayerSyncScNotify(sync));
@@ -468,7 +532,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         sync.FinishedMainMissionIdList.Add((uint)missionId);
         // get next main mission
         foreach (var mission in mainMission.SubMissionIds)
-            if (GetSubMissionStatus(mission) != MissionPhaseEnum.Finish)
+            if (IsUnchosenEndingSub(mission)) CloseUnchosenEndingSub(mission, sync);
+            else if (GetSubMissionStatus(mission) != MissionPhaseEnum.Finish)
                 if (Data.GetSubMissionStatus(mission) != MissionPhaseEnum.Finish)
                 {
                     Data.SetSubMissionStatus(mission, MissionPhaseEnum.Finish);
@@ -580,6 +645,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             Progress = (uint)(subMission.SubMissionInfo?.Progress ?? 1)
         });
 
+        // Before the successors are accepted and the finish actions run: a checkpoint stores the state it leaves.
+        NoteRewindSubFinished(mainMission, subMission.SubMissionInfo, sync);
         await TriggerNextSubMissions(mainMission, sync);
 
         // Raid domain portals: a kill opens them before the sync, any other clearing sub right after the
@@ -611,11 +678,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
         // Get if it should finish main mission
         // get current main mission
-        var shouldFinish = true;
-        mainMission.MissionInfo?.FinishSubMissionList.ForEach(id =>
-        {
-            if (!IsSubMissionSettled(id)) shouldFinish = false;
-        });
+        var shouldFinish = IsFinishGateSettled(mainMission);
 
         foreach (var nextMission in GetRunningSubMissionList())
         {
@@ -718,12 +781,29 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         // SetFloorSavedValue actions run before the other finish actions, so a teleport in the same list
         // enters a floor whose saved values are already in place.
         var actions = subMission.FinishActionList ?? [];
+        var scene = Player.SceneInstance;
+        var currentFloorChanged = false;
         foreach (var action in actions)
             if (action.FinishActionType == FinishActionTypeEnum.SetFloorSavedValue)
+            {
                 await HandleFinishAction(action, mainMissionId);
+                currentFloorChanged |= scene != null && action.FinishActionParaString.Count > 1 &&
+                                       int.TryParse(action.FinishActionParaString[1], out var floorId) &&
+                                       floorId == scene.FloorId;
+            }
+
         foreach (var action in actions)
             if (action.FinishActionType != FinishActionTypeEnum.SetFloorSavedValue)
                 await HandleFinishAction(action, mainMissionId);
+
+        // The groups were synced before these actions ran, and nothing else re-evaluates the ones whose load condition
+        // is a saved value: 206500430 sets the value that loads the puzzle its successor 206500413 waits for. A scene
+        // built by a teleport in the same list already read the new values.
+        if (!currentFloorChanged || !ReferenceEquals(scene, Player.SceneInstance)) return;
+        await scene!.SyncGroupInfo();
+        await LoadRunningMissionGroupsForCurrentFloor();
+        await EnsureRunningKillMonsterTargetsVisible();
+        await EnsureRunningFiveDimEntryPropsOpen();
     }
 
     public async ValueTask HandleFinishAction(FinishActionInfo actionInfo, int mainMissionId = 0)

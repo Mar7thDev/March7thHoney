@@ -22,7 +22,13 @@ public class HandlerFinishCosumeItemMissionCsReq : Handler<FinishCosumeItemMissi
             return;
         }
 
-        foreach (var param in mission.ParamItemList ?? [])
+        // UseSelectedItem lists the accepted alternatives and the request names the ones the player handed over;
+        // ConsumeMissionItem lists the full cost and the client sends no items.
+        var submitted = req.ItemList?.ItemList_;
+        var cost = mission.FinishType == MissionFinishTypeEnum.UseSelectedItem
+            ? (mission.ParamItemList ?? []).Where(x => submitted?.Any(i => i.ItemId == x.ItemID) == true)
+            : mission.ParamItemList ?? [];
+        foreach (var param in cost)
             await player.InventoryManager!.RemoveItem(param.ItemID, param.ItemNum);
 
         await player.MissionManager!.FinishSubMission((int)req.SubMissionId);

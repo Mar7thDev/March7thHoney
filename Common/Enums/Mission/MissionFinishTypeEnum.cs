@@ -806,6 +806,8 @@ public enum MissionFinishTypeEnum
     BangbooMaxEnergyAtWin = 480506,
     BangbooMaxSimultaneousIdCount = 480507,
     ExpeditionBattlePassStageCnt = 430011,
+    GroupPropertyValueIgnoreVerse = 430030,
+    FloorSavedValueIgnoreVerse = 430031,
     DiceyDungeonNodeFinish = 480600,
     // Not confirmed against a client dump: 480700 follows the 4805xx (Bangboo) / 4806xx (DiceyDungeon) blocks of
     // the client's MissionFinishType. The server never sends this number; resources are matched by name and only
@@ -815,5 +817,10 @@ public enum MissionFinishTypeEnum
     RealityShowBuffNum = 470011,
     RealityShowResult = 470012,
     RealityShowAllResult = 470013,
+    MainMissionSettleRewindEnding = 500100,
+    StorySuccCntOrHorizGoldStarCnt = 500101,
+    HorizCurrentGroupStarCnt = 500102,
+    StarRoadJump = 500107,
+    PrepareEnterScene = 500108,
     LeaveRegion = 5
 }

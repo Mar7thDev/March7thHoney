@@ -57,6 +57,7 @@ public partial class SceneInstance
                 {
                     // TODO: Filter treasure chest
                     var items = DropService.CalculateDropsFromProp(prop.PropInfo.ChestID);
+                    items.AddRange(DropService.MissionItemsOfChest(prop.PropInfo.ChestID, Player.Data.WorldLevel));
                     await Player.InventoryManager!.AddItems(items);
                     await Player.SendPacket(new PacketOpenChestScNotify(prop.PropInfo.ChestID));
 
@@ -209,6 +210,7 @@ public partial class SceneInstance
         await RevealPuzzleChest(prop);
         await UnlockLinkedConsole(prop);
         await ApplyLiftCallConsoles(prop, interactId);
+        await ApplyConsoleLinks();
 
         await OpenSolvedMapMarkers(true);
 

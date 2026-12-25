@@ -31,9 +31,14 @@ using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Game.Mail;
 using March7thHoney.GameServer.Game.Message;
 using March7thHoney.GameServer.Game.Mission;
+using March7thHoney.GameServer.Game.Activity.BenefitV3;
+using March7thHoney.GameServer.Game.Activity.ChallengeChief;
+using March7thHoney.GameServer.Game.Activity.ChallengeHoriz;
 using March7thHoney.GameServer.Game.Activity.DiceyDungeon;
+using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Activity.RealityShow;
 using March7thHoney.GameServer.Game.Activity.StarRoads;
+using March7thHoney.GameServer.Game.Activity.VersionReward;
 using March7thHoney.GameServer.Game.Pet;
 using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Player.Components;
@@ -266,6 +271,11 @@ public partial class PlayerInstance(PlayerData data)
         Components.Add(new DiceyDungeonManager(this));
         Components.Add(new RealityShowManager(this));
         Components.Add(new StarRoadsManager(this));
+        Components.Add(new FlyingSaucerManager(this));
+        Components.Add(new ChallengeChiefManager(this));
+        Components.Add(new ChallengeHorizManager(this));
+        Components.Add(new VersionRewardManager(this));
+        Components.Add(new BenefitV3Manager(this));
     }
 
     // Deterministic post-load fixups + condition-gated mission/quest acceptance. Runs after WireManagers.
@@ -390,6 +400,7 @@ public partial class PlayerInstance(PlayerData data)
 
         ChallengeManager?.ResurrectInstance();
         ChallengeTierceManager?.ResurrectInstance();
+        GetComponent<ChallengeHorizManager>().ResurrectInstance();
 
         var tierceLobbyEntry = ChallengeTierceManager?.ConsumeReloginRedirect();
 

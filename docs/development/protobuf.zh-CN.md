@@ -20,7 +20,7 @@ Proto/
   obj/.../protobuf/     构建时生成的 C#，Git 忽略
 ```
 
-Demiurge 的原始 dump 和搬运报告是中间产物，不进仓库。4.8 及更早的版本分支仍是按版本分目录、按 `Cmd*Type` 分组的旧布局，对应的工具和说明也在那些分支里。
+Demiurge 的原始 dump 和搬运报告是中间产物，不进仓库。4.6 及更早的版本分支，以及 `main` 历史中提交 `63e194fb6` 及以前，是按版本分目录、按 `Cmd*Type` 分组的旧布局，对应的工具和说明也在那里。
 
 ## StarRail.proto 的格式
 
@@ -60,7 +60,7 @@ dotnet run --project Proto/Tool/ProtoOrganizer -c Release -- cmdids
 
 名称能跨版本沿用，依据是混淆身份在版本间稳定：类型的混淆名、属性名和枚举成员名每个版本都相同，变化的只有字段号和 cmdId。同一混淆种子的新客户端按下面的步骤更新，命令都从仓库根目录执行。
 
-1. 用 DemiurgeCSharp（一个独立的客户端静态导出工具）对新客户端的 `GameAssembly.dll` 和 `global-metadata.dat` 做静态 dump（`demiurge proto`），得到新版本的原始定义。同时准备好当前版本的原始 dump：重新导出，或从版本分支取（4.8 的在 `4.8` 分支的 `Proto/4.8/dumper/Raw/StarRail.proto`）。
+1. 用 DemiurgeCSharp（一个独立的客户端静态导出工具）对新客户端的 `GameAssembly.dll` 和 `global-metadata.dat` 做静态 dump（`demiurge proto`），得到新版本的原始定义。同时准备好当前版本的原始 dump：重新导出，或从版本分支取（4.8 的在提交 `63e194fb6` 的 `Proto/4.8/dumper/Raw/StarRail.proto`）。
 2. 把当前文件里审定过的名称搬到新 dump 上，结果写回 `Proto/StarRail.proto`：
 
    ```sh
@@ -98,13 +98,13 @@ dotnet run --project Proto/Tool/ProtoOrganizer -c Release -- cmdids
 - 三个列表字段改名。货币战争成员连结的 `PGGJPHKJJON.EMEAAJBPOFE` 和 `JNKMLCAKGND.HLFIOPJFHDJ` 取代了各自消息里唯一的字段；后者在其他消息里装的是角色 ID，旧字段装的是唯一 ID，因此 `SetMemberLink` 两种都接受。服务端没有使用 `IPGOPLALEJG`。
 - 开拓者新增命途 Finality（`8011` / `8012`）。
 
-新活动的命令（10680–10780、10802–10899、10985–11040）还没有处理器。对应模块已写进 `Config/Custom/ActivityConfig.json`，因此可能出现入口能看到、玩法却不能用的情况。4.8 活动文档（[二相乐园游梦记](activity-bangboo.zh-CN.md)、[骰子收容](dicey-dungeon.zh-CN.md)、[成名之路](reality-show.zh-CN.md)）中的命令号和字段号属于 4.8 dump，消息名和字段名没有变化。以上均未经客户端实机验证。
+新活动的命令（10680–10780、10802–10899、10985–11040）已有处理器，依据客户端代码编写：[StarRoads](star-roads.zh-CN.md)、我见奇旅（ChallengeHoriz）、飞碟及其射击小游戏 Raiden、余烬讨伐（ChallengeChief）、版本奖励和刮刮卡。资源导出缺少的表放在 `Config/Custom/` 下的同名 JSON 里；刮刮卡的表在这个客户端里没有数据行，因此该活动不会开启。4.8 活动文档（[二相乐园游梦记](activity-bangboo.zh-CN.md)、[骰子收容](dicey-dungeon.zh-CN.md)、[成名之路](reality-show.zh-CN.md)）中的命令号和字段号属于 4.8 dump，消息名和字段名没有变化。以上均未经客户端实机验证。
 
 ## 4.8 协议备注
 
 4.8 定义来自 OSBETAWin4.7.51 客户端的 Demiurge 静态 dump（`BinaryVersion.bytes` 标注 `EngineReleaseV4.8`，GameAssembly 链接于 2026-11-05）。协议版本按测试客户端对应的正式版本命名：4.6.5x 客户端对应 4.7，4.7.5x 客户端对应 4.8；`GameConstants.GAME_VERSION` 当时为正式服客户端自报的 `4.8.0`，`GameVersionInt` 为 `4800`。2026-12-23 用 4.8 的 `GateServer` 定义解析了官方对 `OSPRODWin4.8.0` 和 `CNPRODWin4.8.0` 的网关响应：没有字段的线类型冲突，前者 45 个字段全部已知，后者有 3 个字段（288、1238、1597）不在 dump 中。其余消息尚未和正式服客户端对照。
 
-4.7 -> 4.8 的变化（完整记录见 `4.8` 分支的 `Proto/4.8/migration-report.txt`）：2717 个 cmdId 中 2685 个换号，4040 条消息字段重新编号，新增 63 条消息与 4 个枚举（均为混淆名，含两组新命令目录：`MFNJLCNMBON` 对应邦布联动 `RPG.Client.ActivityBangboo`，`LDJDDDDPLLH` 对应骰子收容 `RPG.Client.DiceyDungeon`，后者的消息与字段对照见[骰子收容](dicey-dungeon.zh-CN.md)），26 条消息形状变化，集中在 GridFight。需要服务端跟进的有三处：
+4.7 -> 4.8 的变化（完整记录见提交 `63e194fb6` 的 `Proto/4.8/migration-report.txt`）：2717 个 cmdId 中 2685 个换号，4040 条消息字段重新编号，新增 63 条消息与 4 个枚举（均为混淆名，含两组新命令目录：`MFNJLCNMBON` 对应邦布联动 `RPG.Client.ActivityBangboo`，`LDJDDDDPLLH` 对应骰子收容 `RPG.Client.DiceyDungeon`，后者的消息与字段对照见[骰子收容](dicey-dungeon.zh-CN.md)），26 条消息形状变化，集中在 GridFight。需要服务端跟进的有三处：
 
 - 踢出类型枚举的混淆名由 `JNFDGPDHENJ` 变为 `GGHJCJPPEFE`，成员与数值不变。
 - `GridFightSyncData` 承载 `GridFightGameItemInfo` 的 oneof 成员由属性 `GOOCHGKBIPN` 换成 `JDGIAMABEME`，按 `overrides-manual.txt` 的证据沿用 `game_data_item_info`，尚未经客户端实机确认。

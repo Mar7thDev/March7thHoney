@@ -1,0 +1,5 @@
+{
+  "_missing": "The activity has no data yet: ExcelOutput/ActivityBenefitV3Config and ActivityBenefitV3Prize exist in the OSBETAWin4.8.51 DesignData with 0 rows. Terms take TermID, OpenModuleID, TicketItemID, SlotNum and Days from the client's term table, and DailyScratchNum, PrizePool, DrawTime, DivideHcoinSum and TotalTicketNum from the operator; Prizes take PrizeID and RewardID. The client does not ask for the activity until its own tables and schedule open it.",
+  "Terms": [],
+  "Prizes": []
+}

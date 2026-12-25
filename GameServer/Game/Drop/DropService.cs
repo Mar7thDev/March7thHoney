@@ -7,6 +7,22 @@ namespace March7thHoney.GameServer.Game.Drop;
 
 public static class DropService
 {
+    /// <summary>
+    ///     The mission items of a chest. They are the Reward of the PlaneEvent row that carries the chest ID: the
+    ///     thirteen gravity ball chests of world 701 give item 150105, which mains 4010149 and 4010150 ask for.
+    /// </summary>
+    public static List<ItemData> MissionItemsOfChest(int chestId, int worldLevel)
+    {
+        var planeEvent = GameData.PlaneEventData.GetValueOrDefault(chestId * 10 + worldLevel) ??
+                         GameData.PlaneEventData.GetValueOrDefault(chestId * 10);
+        if (planeEvent == null || !GameData.RewardDataData.TryGetValue(planeEvent.Reward, out var reward)) return [];
+
+        return reward.GetItems()
+            .Where(x => GameData.ItemConfigData.GetValueOrDefault(x.Item1)?.ItemMainType == ItemMainTypeEnum.Mission)
+            .Select(x => new ItemData { ItemId = x.Item1, Count = x.Item2 })
+            .ToList();
+    }
+
     public static List<ItemData> CalculateDropsFromProp(int chestId)
     {
         var items = new List<ItemData>();

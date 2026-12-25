@@ -23,6 +23,7 @@ public class PacketGetMainMissionCustomValueScRsp : BasePacket
             // on ByCompareMissionCustomValue takes neither branch.
             MissionSyncBuilder.FillMainCustomValues(main,
                 player.MissionManager.GetMainMissionCustomValues((int)mission));
+            main.PDIEMAGNJDH = player.MissionManager.BuildRewindInfo((int)mission);
             proto.MainMissionList.Add(main);
         }
 

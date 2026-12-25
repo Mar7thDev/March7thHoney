@@ -23,6 +23,7 @@ public class PacketUpdateMainMissionCustomValueScRsp : BasePacket
             };
             MissionSyncBuilder.FillMainCustomValues(main,
                 player.MissionManager.GetMainMissionCustomValues((int)mainMissionId));
+            main.PDIEMAGNJDH = player.MissionManager.BuildRewindInfo((int)mainMissionId);
             proto.HKDDMGGDCIP = main;
         }
 
