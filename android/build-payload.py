@@ -187,9 +187,11 @@ def main():
     shutil.rmtree(output, ignore_errors=True)
     content = output / 'content'
 
-    # The android RID selects SQLite's Android library; the stock host cannot run on Android anyway.
+    # The android RID selects SQLite's Android library; the stock host cannot run on Android anyway. Event tracing is
+    # off because the bionic runtime 11.0.1 crashes when it starts it: its core library calls a native function that
+    # libcoreclr.so does not have there.
     run('dotnet', 'publish', REPOSITORY / 'Program/Program.csproj', '-c', 'Release', '-r', f'android-{abi["arch"]}',
-        '--self-contained', 'false', '-p:UseAppHost=false', '-o', content / 'app')
+        '--self-contained', 'false', '-p:UseAppHost=false', '-p:EventSourceSupport=false', '-o', content / 'app')
     (content / 'server').mkdir()
     (content / 'app/Config').rename(content / 'server/Config')
     if options.resource:
