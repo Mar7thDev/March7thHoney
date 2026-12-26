@@ -71,7 +71,10 @@ public class PacketGetSceneMapInfoScRsp : BasePacket
             AppendFloorChestCounts(mazeMap, floorInfo, player, (int)floorId);
 
             var floorSavedData = currentScene?.BuildClientFloorSavedData()
-                ?? player.SceneData!.FloorSavedData.GetValueOrDefault((int)floorId, []);
+                ?? (GameData.MazePlaneData.TryGetValue(mapData.PlaneID, out var savedDataPlane)
+                    ? SceneInstance.BuildClientFloorSavedData(player, savedDataPlane, (int)floorId, floorInfo,
+                        (int)mazeMap.DimensionId)
+                    : player.SceneData!.FloorSavedData.GetValueOrDefault((int)floorId, []));
 
             // The scene already owns its loaded server groups; evaluate client groups from their resource
             // conditions because they have no server entities. Other floors have no runtime group list.
