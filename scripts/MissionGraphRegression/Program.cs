@@ -5,10 +5,13 @@ using March7thHoney.Data.Excel;
 using March7thHoney.Database.Player;
 using March7thHoney.Enums.Scene;
 using March7thHoney.Enums.Task;
+using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.LevelTasks;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
+using MissionStatus = March7thHoney.Proto.MissionStatus;
+using MissionSync = March7thHoney.Proto.MissionSync;
 
 // Resource-free regression for mission level graphs that change prop state.
 // The graph objects and the scene entity are built directly; no private resources, network or client are used.
@@ -21,6 +24,18 @@ void Check(string name, bool pass)
     Console.WriteLine($"{(pass ? "PASS" : "FAIL")} {name}");
     if (!pass) failures.Add(name);
 }
+
+// The official 4.8 server only lists a step for the client to reset when its main starts there.
+var openingSync = new MissionSync();
+MissionSyncBuilder.NoteAcceptedSub(openingSync, 200010601, opensMain: true);
+Check("a main that starts lists its opening step for the client to reset",
+    openingSync.LEBFLAKCJCM.SequenceEqual(new[] { 200010601u }) &&
+    openingSync.MissionList.Single().Status == MissionStatus.MissionDoing);
+var followingSync = new MissionSync();
+MissionSyncBuilder.NoteAcceptedSub(followingSync, 200010603);
+Check("a step that follows another opens without being reset in the client",
+    followingSync.LEBFLAKCJCM.Count == 0 &&
+    followingSync.MissionList.Single().Status == MissionStatus.MissionDoing);
 
 static DynamicFloat Constant(int value) => new()
 {

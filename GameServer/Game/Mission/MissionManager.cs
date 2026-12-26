@@ -88,7 +88,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
         var list = new List<MissionSync?>();
         foreach (var i in mission.MissionInfo?.StartSubMissionList ?? [])
-            list.Add(await AcceptSubMission(i, sendPacket));
+            list.Add(await AcceptSubMission(i, sendPacket, opensMain: true));
 
         // message
         foreach (var sectionConfigExcel in GameData.MessageSectionConfigData.Values.Where(x =>
@@ -403,7 +403,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     }
 
     public async ValueTask<MissionSync?> AcceptSubMission(int missionId, bool sendPacket,
-        bool doFinishTypeAction = true)
+        bool doFinishTypeAction = true, bool opensMain = false)
     {
         if (!Enabled || IsCompletedActivitySubMission(missionId)) return null;
         GameData.SubMissionInfoData.TryGetValue(missionId, out var mission);
@@ -414,7 +414,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (missionId == SceneCompatRules.RogueGalleryUnlockSubMission) await RefreshRogueGalleryProps();
 
         var sync = new MissionSync();
-        MissionSyncBuilder.NoteAcceptedSub(sync, missionId);
+        MissionSyncBuilder.NoteAcceptedSub(sync, missionId, opensMain);
 
         if (sendPacket)
         {
