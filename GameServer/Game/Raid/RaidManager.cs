@@ -131,7 +131,8 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
                 return null;
 
             var entranceId = ResolveRaidEntrance(subMission.SubMissionInfo.LevelFloorID);
-            if (entranceId == 0) return null;
+            if (entranceId == 0 || GameData.GetFloorInfo(GameData.MapEntranceData[entranceId].FloorID) == null)
+                return null;
 
             // Only mark the run open once there is somewhere to enter; a failed lookup used to leave
             // CurRaidId set and lock the player out of raids for the session.
