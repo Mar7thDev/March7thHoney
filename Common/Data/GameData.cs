@@ -53,6 +53,9 @@ public static partial class GameData
     /// </summary>
     public static RealityShowConfig RealityShowConfig { get; set; } = new();
 
+    /// <summary>The relics /build equips, from Config/Custom/RelicBuild.json, kept out of Resource.bin.</summary>
+    public static RelicBuildConfig RelicBuildConfig { get; set; } = new();
+
     #endregion
 
     #region Pam
