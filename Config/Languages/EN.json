@@ -310,6 +310,7 @@
   "Game.Command.Notice.InternalError": "An internal error occurred while processing the command!",
   "Game.Command.Notice.InvalidArguments": "Invalid arguments!",
   "Game.Command.Notice.NoPermission": "You do not have permission to do that!",
+  "Game.Command.Notice.TooFrequent": "Too many bulk commands: at most {1} every {0} minute(s). Try again in {2} seconds.",
   "Game.Command.Notice.PlayerNotFound": "Player not found!",
   "Game.Command.Notice.TargetFound": "Target {0}({1}) found. Next command will target them by default.",
   "Game.Command.Notice.TargetNotFound": "Target {0} not found!",
