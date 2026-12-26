@@ -529,7 +529,8 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
                     anchorProp.PropInfo.AnchorGroupID,
                     anchorProp.PropInfo.AnchorID
                 );
-                if (anchor != null) await Player.MoveTo(anchor.ToPositionProto());
+                if (anchor != null && Player.SceneInstance is { FloorInfo: { } floor } scene)
+                    await Player.MoveTo(SceneInstance.PlaceAnchor(Player, scene.PlaneId, floor, anchor).Position);
             }
         }
         else if (isActiveFarmBattle && Player.FarmElementReturnPos != null)

@@ -15,6 +15,8 @@ namespace March7thHoney.GameServer.Game.Activity.TreasureDungeon;
 
 public sealed partial class TreasureDungeonManager
 {
+    // The latest battle. QuitBattle drops it without a result, so only Player.BattleInstance tells whether a fight is
+    // still open.
     private Encounter? _encounter;
 
     private sealed record Encounter(TreasureRun Run, int Index, List<uint> Team);
@@ -59,7 +61,7 @@ public sealed partial class TreasureDungeonManager
     {
         static FightTreasureDungeonMonsterScRsp Error(Retcode code) => new() { Retcode = (uint)code };
 
-        if (Player.BattleInstance != null || _encounter != null) return Error(Busy.Code);
+        if (Player.BattleInstance != null) return Error(Busy.Code);
         if (!Current(request.EICEKDBENKM, request.GDNEHLEOMOM, out var index, out var rule))
             return Error(Invalid.Code);
         var run = Data.Progress.Runs[request.EICEKDBENKM];

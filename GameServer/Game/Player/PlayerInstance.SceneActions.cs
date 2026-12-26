@@ -208,8 +208,9 @@ public partial class PlayerInstance
 
         var beforeEntryId = Data.EntryId;
 
-        var loaded = await TryLoadScene(entrance.PlaneID, entrance.FloorID, entryId, anchor.ToPositionProto(),
-            anchor.ToRotationProto(), sendPacket, mapTp, notifyDeparture);
+        var (position, rotation) = SceneInstance.PlaceAnchor(this, entrance.PlaneID, floorInfo, anchor);
+        var loaded = await TryLoadScene(entrance.PlaneID, entrance.FloorID, entryId, position, rotation, sendPacket,
+            mapTp, notifyDeparture);
 
         return (loaded, loaded && (beforeEntryId != Data.EntryId || beforeStoryLineId != storyLineId));
     }
@@ -255,9 +256,8 @@ public partial class PlayerInstance
             var anchor = floor == null
                 ? null
                 : ResolveAnchor(floor, entrance.StartGroupID, entrance.StartAnchorID, false);
-            if (anchor == null) return false;
-            pos = anchor.ToPositionProto();
-            rot = anchor.ToRotationProto();
+            if (floor == null || anchor == null) return false;
+            (pos, rot) = SceneInstance.PlaceAnchor(this, entrance.PlaneID, floor, anchor);
         }
 
         Data.PlaneId = entrance.PlaneID;
@@ -301,8 +301,8 @@ public partial class PlayerInstance
 
         await MissionManager!.HandleFinishType(MissionFinishTypeEnum.EnterMapByEntrance, entrance);
         await MissionManager!.HandleFinishType(MissionFinishTypeEnum.PrepareEnterScene, entrance);
-        await LoadScene(entrance.PlaneID, entrance.FloorID, entranceId, anchor.ToPositionProto(),
-            anchor.ToRotationProto(), sendPacket);
+        var (position, rotation) = SceneInstance.PlaceAnchor(this, entrance.PlaneID, floorInfo, anchor);
+        await LoadScene(entrance.PlaneID, entrance.FloorID, entranceId, position, rotation, sendPacket);
     }
 
     /// <summary>

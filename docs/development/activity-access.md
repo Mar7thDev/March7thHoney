@@ -34,7 +34,7 @@ The 5.0 protocol in this checkout targets **OSBETAWin4.8.51**. In the in-game co
 
 ## How entry works
 
-The activity ID, module ID and panel ID are different keys. [ActivityConfig.json](../../Config/Custom/ActivityConfig.json) pairs modules with client panels. The 4.8.51 hot tables provide the corresponding panels and destinations. A module with no panel can belong to a world, a shop or the challenge guide. Giving it a made-up panel would not create a button.
+The activity ID, module ID and panel ID are different keys. [ActivityConfig.json](../../Config/Custom/ActivityConfig.json) pairs modules with client panels. Its `panelId` holds the `ActivityID` of the `ActivityConfig` row that lists the module, not the row's `ActivityPanelID`: Anomaly Arbitration sends 21010 to 21013 although every season shows panel 21001. The 4.8.51 hot tables provide the corresponding panels and destinations. A module with no panel can belong to a world, a shop or the challenge guide. Giving it a made-up panel would not create a button.
 
 [ContentAccess.json](../../Config/Custom/ContentAccess.json) stores numeric early access requirements and release dependencies. The normal story, a package already in progress and an eligible early start appear separately. Opening the list has no side effects. An explicit transfer carries `SceneIdentifier.ContentId`. The server validates the selected package and destination before entering, then accepts and tracks its opening mission. An ordinary transfer can leave that content. Login and later queries share the same status builder. When missions are disabled, the client gets the released route. Map checks must include client-loaded groups and saved floor switches, even when that floor is not the one the player currently occupies.
 

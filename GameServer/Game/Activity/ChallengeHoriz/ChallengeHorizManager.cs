@@ -83,7 +83,8 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
                     : null;
             case AvatarType.AvatarAssistType when identifier.AssistUid != 0:
                 var owner = (int)identifier.AssistUid;
-                return ChallengeSupport.Resolve(Player, owner, id) is { } support
+                // A support taken into the squad stays usable when its owner publishes other avatars during the run.
+                return (ChallengeSupport.Resolve(Player, owner, id) ?? SquadSupport(owner, id)) is { } support
                     ? new ChallengeHorizMember
                     {
                         AvatarType = (int)AvatarType.AvatarAssistType, Id = support.BaseAvatarId, AssistUid = owner
@@ -97,6 +98,13 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
             default:
                 return null;
         }
+    }
+
+    private FormalAvatarInfo? SquadSupport(int owner, int id)
+    {
+        var avatar = DatabaseHelper.Instance?.GetInstance<AvatarData>(owner)?.FindByAnyId(id);
+        return avatar != null && CurrentSeason?.Run?.Squad.Any(member =>
+            member.AssistUid == owner && member.Id == avatar.BaseAvatarId) == true ? avatar : null;
     }
 
     private List<ChallengeHorizMember>? ToMembers(IEnumerable<AvatarIdentifier> identifiers,

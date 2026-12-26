@@ -11,8 +11,10 @@ namespace March7thHoney.GameServer.Game.Scene.Entity;
 
 public class EntityProp(SceneInstance scene, MazePropExcel excel, GroupInfo group, PropInfo prop) : BaseGameEntity
 {
-    public Position Position { get; set; } = prop.ToPositionProto();
-    public Position Rotation { get; set; } = prop.ToRotationProto();
+    public Position Position { get; set; } =
+        scene.PlaceInGroup(group.Id, prop.ToPositionProto(), prop.ToRotationProto()).Position;
+    public Position Rotation { get; set; } =
+        scene.PlaceInGroup(group.Id, prop.ToPositionProto(), prop.ToRotationProto()).Rotation;
     public SceneInstance Scene { get; set; } = scene;
     public PropStateEnum State { get; set; } = PropStateEnum.Closed;
     public int InstId { get; set; } = prop.ID;

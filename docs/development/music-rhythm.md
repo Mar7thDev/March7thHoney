@@ -20,9 +20,9 @@ At Trailblaze Level 21, select **Sound Hunt Ninjutsu Inscription** in Convention
 
 ## Server rules
 
-The [component](../../GameServer/Game/Activity/MusicRhythm/MusicRhythmManager.cs) checks each group's story gate and the previous difficulty. The client reports points, stars and full combo. The server recomputes stars from [the level thresholds](../../Config/Custom/MusicRhythm.json), rejects inconsistent reports and pays the newly reached reward tiers once. A new valid selection replaces an abandoned attempt. The finish request has no transaction ID, level ID or per-input data, so the server cannot independently verify play or associate a delayed result with an earlier attempt.
+The [component](../../GameServer/Game/Activity/MusicRhythm/MusicRhythmManager.cs) opens every level, difficulty, track, editor entry and effect to every account. It checks neither the story nor the previous difficulty, and the data reply marks every level as cleared with three stars and a full combo. The player's own results are stored separately and only decide rewards and objectives. The client reports points, stars and full combo. The server recomputes stars from [the level thresholds](../../Config/Custom/MusicRhythm.json), rejects inconsistent reports and pays the newly reached reward tiers once. A new valid selection replaces an abandoned attempt. The finish request has no transaction ID, level ID or per-input data, so the server cannot independently verify play or associate a delayed result with an earlier attempt.
 
-Normal and hard challenges contribute to cumulative stars and the commemorative badges. Completing both difficulties with all stars opens advanced play. Completing all difficulties with at least one star opens the hidden editor slot. The [finish handlers](../../GameServer/Game/Mission/FinishType/Handler/MissionHandlerMusicRhythm.cs) cover the story level and editor steps, track and star totals and difficulty achievements. Settings store player selections only.
+Normal and hard challenges contribute to cumulative stars and the commemorative badges. The [finish handlers](../../GameServer/Game/Mission/FinishType/Handler/MissionHandlerMusicRhythm.cs) cover the story level and editor steps, track and star totals and difficulty achievements. Settings store player selections only.
 
 ## Client fields
 
@@ -39,6 +39,6 @@ The OSBETAWin4.8.51 data handler and editor send path establish the following us
 
 ## Verification and deployment
 
-[MusicRhythmRegression](../../scripts/LoginSceneRegression/MusicRhythmRegression.cs) runs through the [login and scene regression](../testing/login-scene-regression.md) with a 4.8.51 cache. It exercises cross-floor markers, NPC visibility, difficulty gates, scoring, repeated attempts, rewards, achievements, saved settings and SQLite reload. Input, UI and presentation require a real client.
+[MusicRhythmRegression](../../scripts/LoginSceneRegression/MusicRhythmRegression.cs) runs through the [login and scene regression](../testing/login-scene-regression.md) with a 4.8.51 cache. It exercises cross-floor markers, NPC visibility, open access, scoring, repeated attempts, rewards, achievements, saved settings and SQLite reload. Input, UI and presentation require a real client.
 
 Before deployment, stop the server and back up the executable, configuration, cache and database together. Deploy the new configuration and activity schedule with the program. Startup creates `PlayerMusicRhythm`. A legacy level selection cannot authorize a settlement. Old accounts begin with no earned stars. To roll back, restore the matching backup with the server stopped.

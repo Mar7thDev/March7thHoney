@@ -11,14 +11,6 @@ namespace March7thHoney.GameServer.Game.Activity.MusicRhythm;
 
 public sealed partial class MusicRhythmManager
 {
-    private bool SongUnlocked(RhythmSongConfig song) => song.UnlockType switch
-    {
-        1 => Player.MissionManager?.GetMainMissionStatus(song.UnlockTypeParam) == MissionPhaseEnum.Finish,
-        2 => AllLevelsAtLeast(3, song.UnlockTypeParam),
-        3 => Finished(song.UnlockTypeParam),
-        _ => false
-    };
-
     private static MusicRhythmGroup ToProto(uint songId, RhythmEditorSettings settings)
     {
         // The client's editor uses #13 for the entry and #12 for a preset. Settings are opaque user data.
@@ -39,7 +31,6 @@ public sealed partial class MusicRhythmManager
         lock (_stateLock)
         {
             if (_applying) return Reject(Retcode.RetFail);
-            if (!SongUnlocked(song)) return Reject(Retcode.RetMusicRhythmSongLocked);
             if (input.MusicGroupId != 0)
             {
                 if (!song.PresetIDList.Contains(input.MusicGroupId) || input.BBINFDHMGII.Count != 0)
@@ -54,14 +45,11 @@ public sealed partial class MusicRhythmManager
                 {
                     var mask = input.BBINFDHMGII[i];
                     if (mask >= 1u << song.GridCount) return Reject(Retcode.RetReqParaInvalid);
-                    if (mask != 0 && !Config.Tracks.Any(track =>
-                            track.ID == song.TrackIDList[i] && Finished(track.UnlockSubMissionID)))
+                    if (mask != 0 && !Config.Tracks.Any(track => track.ID == song.TrackIDList[i]))
                         return Reject(Retcode.RetMusicRhythmTrackLocked);
                 }
             }
 
-            if (input.EOHMNCBOALC.Count != 0 && !Finished(song.SoundEffectUnlockSubMission))
-                return Reject(Retcode.RetMusicRhythmSongSfxLocked);
             if (input.EOHMNCBOALC.Count > song.SoundEffectIDList.Count ||
                 input.EOHMNCBOALC.Distinct().Count() != input.EOHMNCBOALC.Count ||
                 input.EOHMNCBOALC.Any(id => !song.SoundEffectIDList.Contains(id)))
@@ -95,30 +83,11 @@ public sealed partial class MusicRhythmManager
 
     public async ValueTask OnSubMissionFinished(int subId)
     {
-        if (subId <= 0 || !Open) return;
-        var tracks = Config.Tracks.Where(track => track.UnlockSubMissionID == subId)
-            .Select(track => (uint)track.ID).ToArray();
-        if (tracks.Length > 0)
-        {
-            await Player.SendPacket(new PacketMusicRhythmUnlockTrackScNotify(tracks));
-            if (Player.MissionManager is { } missions)
-                await missions.HandleFinishType(MissionFinishTypeEnum.MusicRhythmUnlockTrackCnt,
-                    new RhythmTracksUnlocked(Config.Tracks.Count(track => Finished(track.UnlockSubMissionID))));
-        }
-
-        await NotifySongs(Config.Songs.Where(song => song.UnlockType == 3 && song.UnlockTypeParam == subId)
-            .Select(song => song.ID).ToArray());
-        var effects = Config.Songs.Where(song => song.SoundEffectUnlockSubMission == subId)
-            .Select(song => song.ID).ToArray();
-        if (effects.Length > 0) await Player.SendPacket(new PacketMusicRhythmUnlockSongSfxScNotify(effects));
-    }
-
-    private async ValueTask NotifySongs(uint[] ids)
-    {
-        if (ids.Length == 0) return;
-        var notify = new MusicRhythmUnlockSongNotify();
-        notify.PHCHFKMHDMA.AddRange(ids);
-        await Player.SendPacket(new PacketRhythmUpdate(CmdIds.MusicRhythmUnlockSongNotify, notify));
+        // Every track is open already. The story still counts the ones it has introduced.
+        if (subId <= 0 || !Open || Config.Tracks.All(track => track.UnlockSubMissionID != subId)) return;
+        if (Player.MissionManager is { } missions)
+            await missions.HandleFinishType(MissionFinishTypeEnum.MusicRhythmUnlockTrackCnt,
+                new RhythmTracksUnlocked(Config.Tracks.Count(track => Finished(track.UnlockSubMissionID))));
     }
 }
 

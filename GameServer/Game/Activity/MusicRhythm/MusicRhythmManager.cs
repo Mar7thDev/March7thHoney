@@ -37,7 +37,6 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
 
     // The client sums difficulties one and two for the badge track. The advanced levels have no star rewards.
     private int NormalStars => Config.Levels.Where(row => row.Difficulty <= 2).Sum(row => (int)Stars(row.ID));
-    private bool AdvancedUnlocked => AllLevelsAtLeast(2, 3);
 
     public bool AllLevelsAtLeast(int difficulty, int stars)
     {
@@ -54,33 +53,29 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
     {
         lock (_stateLock)
         {
-            // The 4.8.51 data handler uses #1 as the advanced difficulty gate, #2 as unlocked songs, and
-            // #4 as songs whose effects are available. The historical schema names do not convey those uses.
+            // The whole activity is open to every account. The 4.8.51 data handler uses #1 as the advanced difficulty
+            // gate, #2 as unlocked songs, and #4 as songs whose effects are available. The historical schema names do
+            // not convey those uses.
             var result = new MusicRhythmDataScRsp
             {
-                ShowHint = AdvancedUnlocked,
+                ShowHint = true,
                 CurLevelId = Player.Data.CurMusicLevel > 0 && Config.Level((uint)Player.Data.CurMusicLevel) != null
                     ? (uint)Player.Data.CurMusicLevel : 0
             };
-            foreach (var track in Config.Tracks.Where(row => Finished(row.UnlockSubMissionID)))
-                result.UnlockTrackList.Add((uint)track.ID);
+            foreach (var track in Config.Tracks) result.UnlockTrackList.Add((uint)track.ID);
             foreach (var song in Config.Songs)
             {
-                if (Finished(song.SoundEffectUnlockSubMission)) result.UnlockSongList.Add(song.ID);
-                if (!SongUnlocked(song)) continue;
+                result.UnlockSongList.Add(song.ID);
                 result.UnlockPhaseList.Add(song.ID);
                 if (Data.SelectedSongId == song.ID) result.CurSongId = song.ID;
                 if (Data.Settings.TryGetValue(song.ID, out var settings))
                     result.MusicGroup.Add(ToProto(song.ID, settings));
             }
 
-            // Updating stars also marks a level as attempted on the client, including zero-star attempts.
-            foreach (var (levelId, record) in Data.Levels.OrderBy(pair => pair.Key))
-                if (Config.Level(levelId) != null)
-                    result.LevelDataList.Add(new MusicRhythmLevel
-                    {
-                        LevelId = levelId, UnlockLevel = record.Stars, FullCombo = record.FullCombo
-                    });
+            // The client opens hard and master by the stars of the difficulty below, so every level is sent as cleared.
+            // The player's own results only decide rewards and objectives.
+            foreach (var level in Config.Levels.Where(row => row.Valid).OrderBy(row => row.ID))
+                result.LevelDataList.Add(new MusicRhythmLevel { LevelId = level.ID, UnlockLevel = 3, FullCombo = true });
             return result;
         }
     }
@@ -90,16 +85,9 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
         lock (_stateLock)
         {
             MusicRhythmStartLevelScRsp Reject(Retcode code) => new() { LevelId = levelId, Retcode = (uint)code };
-            if (!Open) return Reject(Retcode.RetCommonActivityNotOpen);
             if (_applying) return Reject(Retcode.RetFail);
             if (Config.Level(levelId) is not { Valid: true } level ||
                 !GameData.MusicRhythmLevelData.ContainsKey((int)levelId)) return Reject(Retcode.RetReqParaInvalid);
-            var group = Config.Groups.Find(row => row.ID == level.Group);
-            if (group == null || !Finished(group.UnlockSubMissionID) || level.Difficulty == 3 && !AdvancedUnlocked)
-                return Reject(Retcode.RetMusicRhythmLevelNotUnlock);
-            if (level.Difficulty > 1 && !Config.Levels.Any(row =>
-                    row.Group == level.Group && row.Difficulty == level.Difficulty - 1 && Stars(row.ID) > 0))
-                return Reject(Retcode.RetMusicRhythmPreDifficultyNotPass);
 
             // There is no quit command for this activity. A valid new selection supersedes an abandoned run.
             if (_attempt?.Level.ID != levelId)
@@ -119,8 +107,6 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
 
         List<ItemData> rewards;
         RhythmResult result;
-        bool openAdvanced;
-        uint[] unlockedSongs;
         using var hold = DatabaseHelper.HoldFlush(Player.Uid);
         lock (_stateLock)
         {
@@ -133,8 +119,6 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
                 return new MusicRhythmFinishLevelScRsp
                     { LevelId = level.ID, Retcode = (uint)Retcode.RetReqParaInvalid };
 
-            var advancedBefore = AdvancedUnlocked;
-            var locked = Config.Songs.Where(song => song.UnlockType == 2 && !SongUnlocked(song)).ToArray();
             var record = Data.Levels.GetValueOrDefault(level.ID) ?? new RhythmLevelRecord();
             record.BestScore = Math.Max(record.BestScore, request.ScoreId);
             record.Stars = Math.Max(record.Stars, stars);
@@ -142,8 +126,6 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
             Data.Levels[level.ID] = record;
             _attempt = null;
             _applying = true;
-            openAdvanced = !advancedBefore && AdvancedUnlocked;
-            unlockedSongs = locked.Where(SongUnlocked).Select(song => song.ID).ToArray();
             result = new RhythmResult(level.ID, level.Difficulty, stars, NormalStars);
             DatabaseHelper.MarkDirty(Player.Uid);
         }
@@ -155,10 +137,6 @@ public sealed partial class MusicRhythmManager(PlayerInstance player) : BasePlay
             await missions.HandleFinishType(MissionFinishTypeEnum.MusicRhythmFinishAnyLevel, result, false);
             await missions.HandleFinishType(MissionFinishTypeEnum.MusicRhythmFinishAllLevel, result, false);
             await missions.HandleFinishType(MissionFinishTypeEnum.MusicRhythmLevelStarCnt, result);
-            if (openAdvanced)
-                await Player.SendPacket(new PacketRhythmUpdate(CmdIds.MusicRhythmMaxDifficultyLevelsUnlockNotify,
-                    new MusicRhythmMaxDifficultyLevelsUnlockNotify()));
-            await NotifySongs(unlockedSongs);
             return new MusicRhythmFinishLevelScRsp { LevelId = result.LevelId };
         }
         finally

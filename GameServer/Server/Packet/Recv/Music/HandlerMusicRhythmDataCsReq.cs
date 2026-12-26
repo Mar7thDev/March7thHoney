@@ -11,5 +11,8 @@ public class HandlerMusicRhythmDataCsReq : PlayerHandler
     {
         var response = player.GetComponent<MusicRhythmManager>().GetData();
         await connection.SendPacket(new PacketMusicRhythmDataScRsp(response));
+
+        // Unlock max difficulty level
+        await connection.SendPacket(CmdIds.MusicRhythmMaxDifficultyLevelsUnlockNotify);
     }
 }

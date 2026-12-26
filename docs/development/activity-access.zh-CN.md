@@ -34,7 +34,7 @@
 
 ## 入口如何工作
 
-活动 ID、模块 ID 和面板 ID 用途不同。[ActivityConfig.json](../../Config/Custom/ActivityConfig.json) 将模块关联到客户端面板，4.8.51 热更新表提供面板和跳转目标。没有独立面板的玩法可能从世界地图、商店或挑战指南进入，凭空填写面板 ID 不会产生按钮。
+活动 ID、模块 ID 和面板 ID 用途不同。[ActivityConfig.json](../../Config/Custom/ActivityConfig.json) 将模块关联到客户端面板。其中 `panelId` 填 `ActivityConfig` 表里列有该模块的那一行的 `ActivityID`，不是该行的 `ActivityPanelID`：异相仲裁各期显示的都是面板 21001，下发的是 21010 至 21013。4.8.51 热更新表提供面板和跳转目标。没有独立面板的玩法可能从世界地图、商店或挑战指南进入，凭空填写面板 ID 不会产生按钮。
 
 [ContentAccess.json](../../Config/Custom/ContentAccess.json) 保存提前体验的等级、任务和上游内容包依赖。正常开放、进行中和可提前体验的状态分别下发。打开列表不改变进度。玩家明确选择跳转时，请求携带 `SceneIdentifier.ContentId`。服务端先校验内容包和目的地，成功进入后再接取并追踪引导任务。普通传送可退出提前体验。登录与主动查询共用状态计算。关闭剧情时发送正常开放路径。核对地图时要检查客户端加载的组及楼层变量，也要检查玩家尚未抵达的楼层。
 

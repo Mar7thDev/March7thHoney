@@ -113,11 +113,13 @@ internal static class MusicRhythmRegression
             }
             missions.Data.EnableMissionOverride = true;
             var initial = await Query();
-            check("unplayed levels have no claimed stars, combo or advanced-difficulty flag",
-                initial.LevelDataList.Count == 0 && !initial.ShowHint && initial.MusicGroup.Count == 0 &&
-                initial.UnlockTrackList.Count == 0 && initial.UnlockPhaseList.Count == 0);
-            check("unknown and story-locked levels cannot start, and a saved level id cannot settle a run",
-                (await Start(99999)).Retcode != 0 && (await Start(201)).Retcode != 0 &&
+            check("every level, track, song and effect is open to an account that has not played",
+                initial.LevelDataList.Count == rules.Levels.Count &&
+                initial.LevelDataList.All(level => level is { UnlockLevel: 3, FullCombo: true }) && initial.ShowHint &&
+                initial.MusicGroup.Count == 0 && initial.UnlockTrackList.Count == rules.Tracks.Count &&
+                initial.UnlockPhaseList.Count == rules.Songs.Count && initial.UnlockSongList.Count == rules.Songs.Count);
+            check("an unknown level cannot start, and a saved level id cannot settle a run",
+                (await Start(99999)).Retcode != 0 &&
                 (await Finish(1725, 3)).Retcode == (uint)Retcode.RetMusicRhythmNotInLevel);
             missions.Data.SetSubMissionStatus(802610224, MissionPhaseEnum.Finish);
             await missions.AcceptMainMission(8026110, false);
@@ -129,8 +131,8 @@ internal static class MusicRhythmRegression
                 liveMap.MazeGroupList.Any(group => group.GroupId == 19) && entrance.Success &&
                 player.SceneInstance?.GetEntitiesInGroup<March7thHoney.GameServer.Game.Scene.Entity.EntityNpc>(19)
                     .Any(npc => npc.InstId == 400002) == true);
-            check("hard difficulty requires the earlier level", (await Start(202)).Retcode ==
-                (uint)Retcode.RetMusicRhythmPreDifficultyNotPass);
+            check("hard and master difficulty start without earlier stars",
+                (await Start(202)).Retcode == 0 && (await Start(203)).Retcode == 0);
             var begun = await Start(201);
             check("the first valid start issues a transaction and invalid requests leave it active",
                 begun.Retcode == 0 && begun.TransNo.Length != 0 && (await Start(201)).TransNo == begun.TransNo &&
@@ -138,11 +140,9 @@ internal static class MusicRhythmRegression
                 inventory.GetRemovableCount(270003) == initialBadges);
             var frames = await Send(CmdIds.MusicRhythmFinishLevelCsReq,
                 new MusicRhythmFinishLevelCsReq { ScoreId = 575, RoleStar = 1 });
-            check("the exact point threshold finishes the level and its story hook, unlocking the matching track",
+            check("the exact point threshold finishes the level and its story hook",
                 frames.Any(row => row.Id == CmdIds.MusicRhythmFinishLevelScRsp &&
                     MusicRhythmFinishLevelScRsp.Parser.ParseFrom(row.Body) is { Retcode: 0, LevelId: 201 }) &&
-                frames.Any(row => row.Id == CmdIds.MusicRhythmUnlockTrackScNotify &&
-                    MusicRhythmUnlockTrackScNotify.Parser.ParseFrom(row.Body).PFHNONKNHAC.Contains(11)) &&
                 missions.GetSubMissionStatus(802611002) == MissionPhaseEnum.Finish &&
                 missions.GetSubMissionStatus(802611005) == MissionPhaseEnum.Finish &&
                 inventory.GetRemovableCount(270003) == initialBadges + 1);
@@ -152,15 +152,12 @@ internal static class MusicRhythmRegression
             await Finish(1725, 3, true);
             await Start(201);
             await Finish(0, 0);
-            var higher = await Query();
-            check("a higher score grants just the new tiers, and a later loss retains stars and full combo",
-                higher.LevelDataList.Single() is { LevelId: 201, UnlockLevel: 3, FullCombo: true } &&
-                inventory.GetRemovableCount(270003) == initialBadges + 3 &&
-                higher.UnlockTrackList.Contains(11) && (await Start(203)).Retcode != 0);
+            check("a higher score grants just the new tiers",
+                inventory.GetRemovableCount(270003) == initialBadges + 3);
 
             // In the 4.8.51 client field 13 is the song id and field 12 is the preset id.
             var preset = new MusicRhythmGroup { MusicGroupPhase = 1, MusicGroupId = 1 };
-            check("saving a locked editor entry is rejected", (await Save(preset)).Retcode != 0);
+            check("an editor entry can be saved before its story step", (await Save(preset)).Retcode == 0);
             missions.Data.SetSubMissionStatus(802610216, MissionPhaseEnum.Finish);
             missions.Data.SetMainMissionStatus(8026102, MissionPhaseEnum.Accept);
             missions.Data.SetSubMissionStatus(1802610201, MissionPhaseEnum.Accept);
@@ -176,17 +173,13 @@ internal static class MusicRhythmRegression
 
             var empty = new MusicRhythmGroup { MusicGroupPhase = 1 };
             empty.BBINFDHMGII.AddRange(new uint[] { 0, 0, 0 });
-            var locked = empty.Clone();
-            locked.BBINFDHMGII[1] = 1;
             var malformed = empty.Clone();
             malformed.BBINFDHMGII[0] = uint.MaxValue;
             var sfx = empty.Clone();
             sfx.EOHMNCBOALC.Add(11);
-            check("unavailable tracks, malformed masks and locked effects leave the existing settings unchanged",
-                (await Save(locked)).Retcode != 0 && (await Save(malformed)).Retcode != 0 &&
-                (await Save(sfx)).Retcode != 0 && (await Query()).MusicGroup.Single().Equals(preset));
-            missions.Data.SetSubMissionStatus(802610423, MissionPhaseEnum.Finish);
-            check("server settings accept an enabled effect and round-trip the editor state",
+            check("a malformed mask leaves the existing settings unchanged",
+                (await Save(malformed)).Retcode != 0 && (await Query()).MusicGroup.Single().Equals(preset));
+            check("server settings accept an effect and round-trip the editor state",
                 (await Save(sfx)).Retcode == 0 && (await Query()).MusicGroup.Single().Equals(sfx));
 
             missions.Data.EnableMissionOverride = false;
@@ -198,9 +191,6 @@ internal static class MusicRhythmRegression
                 check($"rhythm {level.ID} settles against its own points table",
                     response.Retcode == 0 && result.Retcode == 0 && result.LevelId == level.ID);
             }
-            var advanced = await Query();
-            check("normal and hard stars open advanced difficulty without unlocking the last editor slot",
-                advanced.ShowHint && !advanced.UnlockPhaseList.Contains(4));
             check($"cumulative badges after hard difficulty ({inventory.GetRemovableCount(270003) - initialBadges})",
                 inventory.GetRemovableCount(270003) == initialBadges + 54);
             foreach (var id in new[] { 6029238, 4053623 })
@@ -214,9 +204,6 @@ internal static class MusicRhythmRegression
                 check($"advanced rhythm {level.ID} is playable after the normal milestones",
                     response.Retcode == 0 && result.Retcode == 0);
             }
-            var final = await Query();
-            check("all-level progress unlocks the hidden editor slot and its available effects",
-                final.UnlockPhaseList.Contains(4) && final.UnlockSongList.Contains(4));
             check($"rhythm quest 4053624 ({GameData.FinishWayData.GetValueOrDefault(4053624)?.FinishType}, " +
                   $"{quests.GetQuestStatus(4053624)}, progress {quests.GetQuestProgress(4053624)})",
                 quests.GetQuestStatus(4053624) == QuestStatus.QuestFinish);

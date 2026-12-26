@@ -351,9 +351,9 @@ internal static class ChallengeHorizRegression
                 !_manager.HasPendingResult && !Run.Records[1].IsColorTargetFinished &&
                 ReferenceEquals(firstBuff, Run.Records[1].BuffedAvatar) && _manager.ToPendingBuffProto() == null);
             await Request(CmdIds.EMDFCGCFNAF);
-            check("completed journey lineups cannot change until their result is rolled back",
-                _manager.SetPlan(Plan(1, squad.Skip(4))) == Retcode.RetChallengeLineupEditForbidden &&
-                _manager.CheckNodeStart(1, Plan(1, squad.Skip(4))).Item1 == Retcode.RetChallengeLineupEditForbidden);
+            check("a completed journey node can be planned with another team and keeps its result until that team starts",
+                _manager.SetPlan(Plan(1, squad.Skip(4))) == Retcode.RetSucc &&
+                _manager.CheckNodeStart(1, Plan(1, squad.Skip(4))).Item1 == Retcode.RetSucc && Run.Records.ContainsKey(1));
             check("an invalid rollback list leaves the entire route intact",
                 await _manager.Rollback([1, 999]) == Retcode.RetReqParaInvalid && Run.Records.ContainsKey(1));
             var rollback = await Reply(CmdIds.BGHGCAKEKDP, CmdIds.PABCPKKIFNH, PABCPKKIFNH.Parser,

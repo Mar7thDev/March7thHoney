@@ -73,7 +73,7 @@ public sealed partial class BoxingClubManager
     {
         lock (_gate)
         {
-            if (Player.BattleInstance != null || _fighting != null) return (Retcode.RetInBattleNow, null);
+            if (Player.BattleInstance != null) return (Retcode.RetInBattleNow, null);
             if (Challenge(id) is not { } row || !Unlocked(row)) return (Retcode.RetBoxingClubChallengeNotOpen, null);
             if (Data.Challenges.GetValueOrDefault(row.Id)?.Current is not { } run || !Valid(row, run) ||
                 row.Exhibition && run.OptionalBuffs.Count != run.StageIndex) return (Retcode.RetReqParaInvalid, null);

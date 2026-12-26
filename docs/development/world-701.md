@@ -26,6 +26,10 @@ The warp chart and the [Cosmos in a Box](star-roads.md) console are separate obj
 
 A jump parks the train and replies with its world and floor. Landing uses the scene entry flow. The destination of a running jump objective is valid even when finishing that same objective unlocks its floor. A rejected request preserves the previous destination. Story battles settle against the stage and location recorded at entry. A stale nonzero battle or stage ID leaves the pending attempt intact.
 
+## Ships that move
+
+Floor 20602001 and its Forgotten Hall copy 30150003 have the `GroupCarrier` feature. Each ship carries a list of groups, and the floor saved value `FSV_C002FM` (0 to 2) selects the formation that places the ships. The client moves its own groups but reads every position from the server as a world position. `SceneInstance.PlaceInGroup` and `PlaceAnchor` therefore apply the same shift to entities and spawn anchors, using [GroupCarriers.json](../../Config/Custom/GroupCarriers.json), a compact copy of the client's `LevelGroupCarrier_Floor_<floor>.json`. An authored position on these floors is wrong by up to 2 km: the enemy exists but stands far outside the arena.
+
 ## Exploration and side quests
 
 | Mission | Player route | What the server keeps |

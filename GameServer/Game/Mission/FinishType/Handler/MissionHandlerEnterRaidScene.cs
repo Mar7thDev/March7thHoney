@@ -15,7 +15,8 @@ public class MissionHandlerEnterRaidScene : MissionFinishTypeHandler
             info.ParamInt1 <= 0 || !GameData.MapEntranceData.TryGetValue(info.ParamInt2, out var entrance) ||
             GameData.GetFloorInfo(entrance.FloorID) == null) return;
 
-        if (raid.Data.CurRaidId == 0 && await raid.EnterRaid(info.ParamInt1, 0) == null) return;
+        // A story can lead from one raid straight into the next.
+        if (raid.Data.CurRaidId != info.ParamInt1 && await raid.EnterRaid(info.ParamInt1, 0) == null) return;
         if (raid.Data.CurRaidId != info.ParamInt1) return;
 
         // EnterScene's bool only indicates a map transition. A failed lookup must keep the objective

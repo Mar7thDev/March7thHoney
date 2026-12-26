@@ -74,6 +74,10 @@ internal static class ForgottenHallRegression
             var distance = Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2) + Math.Pow(a.Z - b.Z, 2));
             check($"{tag} spawns in the arena near the target ({a.X},{a.Y},{a.Z} to {b.X},{b.Y},{b.Z})",
                 distance is > 0 and < 30000 && Math.Abs(a.Y - b.Y) < 3000);
+            // The client moves its own groups with the ship they belong to and leaves server positions alone, so an
+            // authored position puts the enemy 2 km away from the arena (carrier 3, formation 0).
+            check($"{tag} stands on the ship of the current formation",
+                scene.FloorId != 30150003 || (b.X, b.Y, b.Z) == (1805526, -21321, 10) && a.X == 1787526);
             var cast = await Send(CmdIds.SceneCastSkillCsReq, new SceneCastSkillCsReq
             {
                 AttackedByEntityId = leader.EntityId, CastEntityId = 900,

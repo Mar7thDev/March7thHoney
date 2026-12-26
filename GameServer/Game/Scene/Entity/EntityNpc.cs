@@ -7,8 +7,10 @@ namespace March7thHoney.GameServer.Game.Scene.Entity;
 public class EntityNpc(SceneInstance scene, GroupInfo group, NpcInfo npcInfo) : BaseGameEntity
 {
     public SceneInstance Scene { get; set; } = scene;
-    public Position Position { get; set; } = npcInfo.ToPositionProto();
-    public Position Rotation { get; set; } = npcInfo.ToRotationProto();
+    public Position Position { get; set; } =
+        scene.PlaceInGroup(group.Id, npcInfo.ToPositionProto(), npcInfo.ToRotationProto()).Position;
+    public Position Rotation { get; set; } =
+        scene.PlaceInGroup(group.Id, npcInfo.ToPositionProto(), npcInfo.ToRotationProto()).Rotation;
     public int NpcId { get; set; } = npcInfo.NPCID;
     public int InstId { get; set; } = npcInfo.ID;
     public override int EntityId { get; set; }

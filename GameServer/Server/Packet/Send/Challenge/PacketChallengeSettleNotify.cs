@@ -15,7 +15,10 @@ public class PacketChallengeSettleNotify : BasePacket
             ChallengeScore = challenge.GetScore1(),
             ScoreTwo = challenge.GetScore2(),
             Star = challenge.GetStars(),
-            Reward = new ItemList()
+            Reward = new ItemList(),
+            // ChallengeModule._OnCmdChallengeSettleNotify syncs the running challenge first. Without it the 4.8.51 client
+            // throws before it opens the settlement page.
+            CurChallenge = challenge.ToProto()
         };
 
         SetData(proto);

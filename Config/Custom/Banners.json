@@ -13,37 +13,5 @@
     "beginTime": 0,
     "endTime": 2051226000,
     "prizeItems": [1003, 1004, 1101, 1104, 1107, 1209, 1211]
-  },
-  {
-    "id": 2001,
-    "gachaType": "AvatarUp",
-    "beginTime": 0,
-    "endTime": 2051226000,
-    "rateUpItems5": [1102],
-    "rateUpItems4": [1105, 1106, 1109]
-  },
-  {
-    "id": 3001,
-    "gachaType": "WeaponUp",
-    "beginTime": 0,
-    "endTime": 2051226000,
-    "rateUpItems5": [23001],
-    "rateUpItems4": [21001, 21005, 21000]
-  },
-  {
-    "id": 2002,
-    "gachaType": "AvatarUp",
-    "beginTime": 0,
-    "endTime": 2051226000,
-    "rateUpItems5": [1204],
-    "rateUpItems4": [1206, 1001, 1103]
-  },
-  {
-    "id": 3002,
-    "gachaType": "WeaponUp",
-    "beginTime": 0,
-    "endTime": 2051226000,
-    "rateUpItems5": [23010],
-    "rateUpItems4": [21003, 21002, 21013]
   }
 ]

@@ -411,7 +411,8 @@ public class SceneEntityLoader(SceneInstance scene)
         GameData.NpcMonsterDataData.TryGetValue(info.NPCMonsterID, out var excel);
         if (excel == null) return null;
 
-        EntityMonster entity = new(Scene, info.ToPositionProto(), info.ToRotationProto(), group.Id, info.ID, excel,
+        var (position, rotation) = Scene.PlaceInGroup(group.Id, info.ToPositionProto(), info.ToRotationProto());
+        EntityMonster entity = new(Scene, position, rotation, group.Id, info.ID, excel,
             info);
         await Scene.AddEntity(entity, sendPacket);
         return entity;
