@@ -19,7 +19,13 @@ internal sealed record AetherEncounter(BattleInstance Instance, int Duel, Entity
 public sealed partial class AetherDivideManager
 {
     private AetherEncounter? _encounter;
-    internal AetherEncounter? Encounter => _encounter;
+
+    /// <summary>
+    ///     The open duel. QuitBattle drops the battle without a result; a duel left behind that way would keep every
+    ///     later battle and map transfer refused until the next login.
+    /// </summary>
+    internal AetherEncounter? Encounter =>
+        _encounter is { } match && ReferenceEquals(match.Instance, Player.BattleInstance) ? match : null;
 
     private static long ActorId(int floor, int group, int instance) =>
         ((long)floor << 32) | ((long)group << 20) | (uint)instance;
@@ -85,7 +91,7 @@ public sealed partial class AetherDivideManager
     private (Retcode, AetherEncounter?) Begin(int eventId, int slot, int duel = 0, EntityMonster? actor = null,
         int captureId = 0, int firstReward = 0)
     {
-        if (Player.LineupManager?.GetCurLineup() is not { } lineup || _encounter != null ||
+        if (Player.LineupManager?.GetCurLineup() is not { } lineup || Encounter != null ||
             !GameData.StageConfigData.TryGetValue(eventId, out var stage) || stage.MonsterList.Count == 0)
             return (Retcode.RetReqParaInvalid, null);
         var state = Reconcile();

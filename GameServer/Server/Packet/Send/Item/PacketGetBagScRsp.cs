@@ -2,6 +2,7 @@ using March7thHoney.Data;
 using March7thHoney.Enums.Item;
 using March7thHoney.GameServer.Game.Activity.SpaceZoo;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.Sync;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
 
@@ -22,7 +23,7 @@ public class PacketGetBagScRsp : BasePacket
             if (zoo != null && item.ItemId == SpaceZooManager.ResearchItem) return;
             // Pet items are sent only as instances in GetPetDataScRsp; see ItemSyncData.
             if (GameData.ItemConfigData.TryGetValue(item.ItemId, out var config) &&
-                config.ItemMainType == ItemMainTypeEnum.Pet) return;
+                (config.ItemMainType == ItemMainTypeEnum.Pet || ItemSyncData.IsAetherItem(config))) return;
             proto.MaterialList.Add(item.ToMaterialProto());
         });
 

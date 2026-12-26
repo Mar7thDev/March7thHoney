@@ -154,6 +154,7 @@ public partial class SceneInstance
 
         floorSavedData[name] = value;
         March7thHoney.Database.DatabaseHelper.MarkDirty(Player.Uid);
+        SyncCarriers();
 
         await Player.SendPacket(new PacketUpdateFloorSavedValueNotify(name, value, Player));
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.FloorSavedValue);

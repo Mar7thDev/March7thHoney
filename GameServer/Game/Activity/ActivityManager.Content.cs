@@ -103,7 +103,14 @@ public partial class ActivityManager
         if (contentId > int.MaxValue || _transferring != null) return (false, false);
         ContentPackageConfigExcel? package = null;
         if (contentId != 0 && (!GameData.ContentPackageConfigData.TryGetValue((int)contentId, out package) ||
-            !CanTransfer(package, entryId))) return (false, false);
+            !CanTransfer(package, entryId)))
+        {
+            // Only the start of a guide is bound to its entrance. With a released, finished or running package the
+            // same id merely accompanies an ordinary map transfer.
+            if (package == null || Status(package) is ContentPackageStatus.None or ContentPackageStatus.Init ||
+                Player.BattleInstance != null) return (false, false);
+            package = null;
+        }
         var prior = Data.CurrentContentId;
         var early = package != null && Status(package) is ContentPackageStatus.Init or ContentPackageStatus.Doing;
         _transferring = early ? (int)contentId : 0;

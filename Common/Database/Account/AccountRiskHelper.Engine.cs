@@ -21,6 +21,11 @@ public static partial class AccountRiskHelper
         string Id, string Group, string Name, int WindowMinutes, int AlertThreshold,
         int AutoThreshold, string AutoAction, int DurationHours, int ExtraParam = 0);
 
+    private const string CommandRateRuleId = "r4_cmd_spam";
+
+    // Stored in ExtraParam, which this rule does not use otherwise: 0 marks a row from before it became a rate limit.
+    private const int CommandRateRuleRevision = 1;
+
     private static readonly RuleSeed[] DefaultRuleSeeds =
     [
         new("r1_ip_reg", "R1", "同一 IP 注册聚集", 1440, 4, 8, "block_register_ip", 2),
@@ -31,7 +36,8 @@ public static partial class AccountRiskHelper
         new("r3_dev_multi_acct", "R3", "同一设备登录多账号", 1440, 5, 8, "suspend_device", 24),
         new("r4_auth_brute", "R4", "认证失败或限流爆破", 10, 15, 25, "suspend_ip", 2),
         new("r4_ghost_reg", "R4", "注册后未进游戏空号囤积", 1440, 6, 0, "suspend_account", 24, 60),
-        new("r4_cmd_spam", "R4", "短时高频请求批量指令", 30, 4, 8, "restrict_batch", 24)
+        // A rate limit, not a detection rule: AutoThreshold bulk commands per WindowMinutes and account.
+        new(CommandRateRuleId, "R4", "批量指令限流", 1, 20, 20, "throttle", 1, CommandRateRuleRevision)
     ];
 
     public sealed record EntityGraphTarget(
@@ -125,6 +131,74 @@ public static partial class AccountRiskHelper
             };
             RulesById[seed.Id] = created;
             TrySaveEntity(created, isNew: true);
+        }
+
+        MigrateCommandRateRuleCore(now);
+    }
+
+    /// <summary>
+    ///     This rule used to restrict an account for good after 8 bulk commands in 30 minutes, which ordinary players
+    ///     reach. Turns it into the rate limit once, releases the accounts restricted automatically and closes the open
+    ///     cases of the rule. An account that also matches repeated preparation is restricted again by
+    ///     <see cref="EvaluateAndEnforce" /> at its next bulk command. Thresholds changed by an operator and
+    ///     restrictions an administrator acted on afterwards stay as they are.
+    /// </summary>
+    private static void MigrateCommandRateRuleCore(long now)
+    {
+        if (!RulesById.TryGetValue(CommandRateRuleId, out var rule) || rule.ExtraParam != 0) return;
+
+        var seed = DefaultRuleSeeds.First(x => x.Id == CommandRateRuleId);
+        if (rule is { WindowMinutes: 30, AlertThreshold: 4, AutoThreshold: 8 })
+        {
+            rule.WindowMinutes = seed.WindowMinutes;
+            rule.AlertThreshold = seed.AlertThreshold;
+            rule.AutoThreshold = seed.AutoThreshold;
+        }
+
+        rule.Name = seed.Name;
+        rule.AutoAction = seed.AutoAction;
+        rule.AutoDurationHours = seed.DurationHours;
+        rule.ExtraParam = seed.ExtraParam;
+        rule.UpdatedAt = now;
+        TrySaveEntity(rule, isNew: false);
+
+        var lastAdminAction = Audits.Where(a => a.Source == "admin" && a.TargetUid > 0)
+            .GroupBy(a => a.TargetUid)
+            .ToDictionary(g => g.Key, g => g.Max(a => a.CreatedAt));
+        foreach (var row in Rows.Values.Where(r => r is { BatchRestricted: true, LastAutoAction: "auto_restrict" }).ToList())
+        {
+            if (lastAdminAction.GetValueOrDefault(row.Uid) >= row.LastAutoActionAt) continue;
+            row.BatchRestricted = false;
+            row.UpdatedAt = now;
+            PersistRow(row, isNew: false);
+        }
+
+        foreach (var openCase in CasesById.Values.Where(c => c.RuleId == CommandRateRuleId && c.Status == "open"))
+        {
+            openCase.Status = "dismissed";
+            openCase.UpdatedAt = now;
+            TrySaveEntity(openCase, isNew: false);
+        }
+    }
+
+    /// <summary>
+    ///     Seconds until <paramref name="uid" /> may run another bulk command, 0 when it may run one now. Only accepted
+    ///     commands are recorded, so a refused one does not extend the wait.
+    /// </summary>
+    private static long GetBatchCommandWait(int uid, long now, out RiskRuleData? rule)
+    {
+        lock (SyncRoot)
+        {
+            EnsureInitializedCore();
+            rule = RulesById.GetValueOrDefault(CommandRateRuleId);
+            if (rule is not { Enabled: true, AutoThreshold: > 0 }) return 0;
+
+            // Newest first: the command that has to leave the window is the AutoThreshold-th most recent one.
+            var window = Math.Max(1, rule.WindowMinutes) * 60L;
+            var blocking = Events
+                .Where(e => e.TargetUid == uid && e.Source == "batch_command" && e.Timestamp > now - window)
+                .Skip(rule.AutoThreshold - 1).FirstOrDefault();
+            return blocking == null ? 0 : blocking.Timestamp + window - now;
         }
     }
 
@@ -565,18 +639,6 @@ public static partial class AccountRiskHelper
                             .Select(e => $"{e.Source} · {e.Result}{(string.IsNullOrEmpty(e.Username) ? "" : $" ({e.Username})")}")
                             .ToList();
                         break;
-
-                    case "r4_cmd_spam":
-                        if (signal.TargetUid <= 0) break;
-                        primaryType = "account";
-                        primaryValue = signal.TargetUid.ToString();
-                        var spamEvents = Events
-                            .Where(e => e.Timestamp >= since && e.TargetUid == signal.TargetUid && e.Source == "batch_command")
-                            .ToList();
-                        hitCount = spamEvents.Count;
-                        uids = [signal.TargetUid];
-                        evidenceValues = spamEvents.Take(12).Select(e => $"/{e.Detail}").ToList();
-                        break;
                 }
             }
 
@@ -688,22 +750,6 @@ public static partial class AccountRiskHelper
                     }
                     break;
                 }
-                case "restrict_batch" when signal.TargetUid > 0:
-                {
-                    var row = GetOrCreateRow(signal.TargetUid, out var isNew);
-                    if (!row.BatchRestricted)
-                    {
-                        row.BatchRestricted = true;
-                        row.LastAutoAction = "auto_restrict";
-                        row.LastAutoActionAt = now;
-                        row.UpdatedAt = now;
-                        PersistRow(row, isNew);
-                        AppendAudit(signal.TargetUid, signal.Username, 68, "auto_restrict", "auto",
-                            $"{rule.Name} 达自动阈值，已限制一键批量指令");
-                        return "限制一键批量指令";
-                    }
-                    break;
-                }
             }
         }
         catch
@@ -720,9 +766,7 @@ public static partial class AccountRiskHelper
         var severity = !string.IsNullOrEmpty(autoAction) ||
                        rule.RuleId is "r1_subnet_reg" or "r2_acct_multi_dev" or "r2_acct_ip_pwd"
             ? "high"
-            : rule.RuleId == "r4_cmd_spam"
-                ? "low"
-                : "medium";
+            : "medium";
         var obsLine = $"{now}|{hitCount}|{(triggerUid > 0 ? $"UID {triggerUid}" : "-")}|{triggerIp}";
 
         lock (SyncRoot)
@@ -1166,7 +1210,6 @@ public static partial class AccountRiskHelper
         "r2_acct_ip_pwd" => signal.Verified && signal.Result == "success" &&
             signal.Source is "web_password" or "http_login" or "token_login" or "game_login",
         "r4_auth_brute" => signal.Result is "failed" or "rate_limited",
-        "r4_cmd_spam" => signal.Source == "batch_command",
         _ => false
     };
 

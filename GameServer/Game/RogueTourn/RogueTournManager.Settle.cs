@@ -74,7 +74,8 @@ public partial class RogueTournManager
 
         name ??= "";
         if (name.Length > ArchiveNameMaxLength) name = name[..ArchiveNameMaxLength];
-        if (slot is < 0 or > ArchiveMaxCount) return 0;
+        // Older versions numbered a fifth archive 5, and the settle page still offers it for replacement.
+        if (slot < 0 || slot > ArchiveMaxCount && ArchiveOf(slot) == null) return 0;
         if (slot == 0)
         {
             slot = Enumerable.Range(1, ArchiveMaxCount).FirstOrDefault(id => ArchiveOf(id) == null);

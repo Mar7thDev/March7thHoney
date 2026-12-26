@@ -74,6 +74,37 @@ internal static class RiskControlRegression
                 AccountRiskHelper.RecordRegistration(acct, "ResellerScript/1.0");
             }
 
+            var regular = AccountHelper.CreateAccount("regular_player", "regular_player@gmail.com", password, 0, null,
+                identityKeys: AccountBanHelper.BuildIdentityKeys(["regular-device"], "198.51.100.20"));
+            createdUids.Add(regular.Uid);
+            check("bulk commands within the rate limit are all accepted",
+                Enumerable.Range(0, 20).All(_ =>
+                    AccountRiskHelper.TryAuthorizeAndRecordCommand(regular.Uid, "giveall", [], out var _)));
+            check("a bulk command over the rate limit is refused without marking the account",
+                !AccountRiskHelper.TryAuthorizeAndRecordCommand(regular.Uid, "giveall", [], out var limited) &&
+                !string.IsNullOrEmpty(limited) &&
+                AccountRiskHelper.TryAuthorizeAndRecordCommand(regular.Uid, "help", [], out _) &&
+                !AccountRiskHelper.EvaluateAccount(regular).BatchRestricted);
+            AccountRiskHelper.UpdateRule("r4_cmd_spam", true, 1, 20, 21, null, 1);
+            check("the limit of the rate rule is adjustable and refused commands do not count",
+                AccountRiskHelper.TryAuthorizeAndRecordCommand(regular.Uid, "giveall", [], out _) &&
+                !AccountRiskHelper.TryAuthorizeAndRecordCommand(regular.Uid, "giveall", [], out _));
+
+            // A database seeded by an older version: the old rule values and an account it had restricted.
+            var rateRule = AccountRiskHelper.GetRulesSnapshot().Single(r => r.RuleId == "r4_cmd_spam");
+            (rateRule.WindowMinutes, rateRule.AlertThreshold, rateRule.AutoThreshold, rateRule.AutoAction,
+                rateRule.ExtraParam) = (30, 4, 8, "restrict_batch", 0);
+            var regularRow = AccountRiskHelper.TryGetRow(regular.Uid)!;
+            (regularRow.BatchRestricted, regularRow.LastAutoAction, regularRow.LastAutoActionAt) =
+                (true, "auto_restrict", now);
+            DatabaseHelper.SaveDatabaseType(rateRule);
+            DatabaseHelper.SaveDatabaseType(regularRow);
+            AccountRiskHelper.Initialize();
+            check("the old restricting rule becomes the rate limit and releases the accounts it restricted",
+                AccountRiskHelper.GetRulesSnapshot().Single(r => r.RuleId == "r4_cmd_spam") is
+                    { WindowMinutes: 1, AutoThreshold: 20, AutoAction: "throttle" } &&
+                !AccountRiskHelper.EvaluateAccount(regular).BatchRestricted);
+
             var target = farmAccounts[3];
             risk.RestrictBatchScore = 20;
             risk.AutoBanScore = 40;

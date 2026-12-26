@@ -20,9 +20,9 @@
 
 ## 服务端规则
 
-[玩家组件](../../GameServer/Game/Activity/MusicRhythm/MusicRhythmManager.cs)检查每组的剧情条件和前一难度进度。客户端上报分数、星数和全连标记。服务端按[关卡分数线](../../Config/Custom/MusicRhythm.json)重新计算星数，拒绝相互矛盾的结果，只发放首次达到的奖励档位。重新选择有效关卡会替换未完成的一局。结算请求未包含流水号、关卡号或逐次输入，服务端无法独立核实操作过程，也无法区分延迟到达的旧局结果。
+[玩家组件](../../GameServer/Game/Activity/MusicRhythm/MusicRhythmManager.cs)对所有账号开放全部关卡、难度、音轨、编辑项和音效，不检查剧情条件和前一难度进度，数据回包把每个关卡都标为三星全连。玩家自己的成绩单独保存，只用于奖励和任务。客户端上报分数、星数和全连标记。服务端按[关卡分数线](../../Config/Custom/MusicRhythm.json)重新计算星数，拒绝相互矛盾的结果，只发放首次达到的奖励档位。重新选择有效关卡会替换未完成的一局。结算请求未包含流水号、关卡号或逐次输入，服务端无法独立核实操作过程，也无法区分延迟到达的旧局结果。
 
-普通和困难挑战计入累计星数与纪念徽章。两个难度全部满星后开放进阶难度，所有难度至少各获一星后开放隐藏编辑项。[任务处理器](../../GameServer/Game/Mission/FinishType/Handler/MissionHandlerMusicRhythm.cs)覆盖剧情挑战与保存步骤、解锁数量、累计星数和难度成就。编辑器仅保存玩家自己的选择。
+普通和困难挑战计入累计星数与纪念徽章。[任务处理器](../../GameServer/Game/Mission/FinishType/Handler/MissionHandlerMusicRhythm.cs)覆盖剧情挑战与保存步骤、解锁数量、累计星数和难度成就。编辑器仅保存玩家自己的选择。
 
 ## 客户端字段
 
@@ -39,6 +39,6 @@
 
 ## 验证与部署
 
-[MusicRhythmRegression](../../scripts/LoginSceneRegression/MusicRhythmRegression.cs) 随[登录与场景回归](../testing/login-scene-regression.zh-CN.md)运行，使用 4.8.51 缓存验证跨楼层地图图标、NPC 可见性、难度解锁、计分、重复挑战、奖励、成就、设置和 SQLite 回读。实际输入、界面和演出仍需匹配版本的客户端验证。
+[MusicRhythmRegression](../../scripts/LoginSceneRegression/MusicRhythmRegression.cs) 随[登录与场景回归](../testing/login-scene-regression.zh-CN.md)运行，使用 4.8.51 缓存验证跨楼层地图图标、NPC 可见性、全部开放、计分、重复挑战、奖励、成就、设置和 SQLite 回读。实际输入、界面和演出仍需匹配版本的客户端验证。
 
 部署前停服并一起备份程序、配置、缓存和数据库。更新程序时一并部署配置文件及活动排期。启动时自动创建 `PlayerMusicRhythm` 表。旧存档只保留此前选中的关卡，无法用该记录结算。旧账号初始没有已获得的星数。回滚时停服并恢复同一份备份。

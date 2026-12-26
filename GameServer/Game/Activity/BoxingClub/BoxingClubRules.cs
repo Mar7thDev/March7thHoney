@@ -65,6 +65,8 @@ public static class BoxingClubRules
     {
         const int sandbag = 412000;
         if (id != sandbag && id is not (>= 4120000 and <= 4120006)) return true;
+        // Without the story system neither the puzzle step nor its saved value can ever be reached.
+        if (!player.MissionEnabled) return true;
         if (player.MissionManager?.Data.GetSubMissionStatus(801520102) != MissionPhaseEnum.Finish ||
             player.SceneInstance is not { FloorId: 10102004 } scene || !scene.Groups.Contains(27) ||
             player.SceneData?.FloorSavedData.GetValueOrDefault(10102004)?.GetValueOrDefault("BoxClub2Hide") != 1 ||

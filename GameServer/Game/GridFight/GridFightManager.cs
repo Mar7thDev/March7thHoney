@@ -1914,9 +1914,9 @@ public sealed partial class GridFightManager : BasePlayerManager
         endNotify.HpModifyList.Add(settlement.HpChanges.Select(BuildHpModifyInfo));
         await Player.SendPacket(new PacketGridFightEndBattleStageNotify(endNotify));
         var won = battleEndedNormally && settlement.IsPerfectFinish && !settlement.Defeated;
-        if (settlement.Defeated || !settlement.RouteAdvanced && !won)
+        if (settlement.Defeated)
         {
-            // A lost final battle cannot qualify for a victory even if the team still has HP.
+            // Squad HP reached 0: the run is over (same packet order as the victory settle).
             var settle = BuildSettleNotify(GridFightSettleReason.Defeat);
             await Player.SendPacket(new PacketGridFightSyncKeepWinCntNotify(session.KeepWinCount));
             await Player.SendPacket(new PacketGridFightSettleNotify(settle));

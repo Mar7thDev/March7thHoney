@@ -127,7 +127,7 @@ public sealed partial class TreasureDungeonManager
     internal Step Flip(OpenTreasureDungeonGridCsReq request)
     {
         var id = request.EICEKDBENKM;
-        if (Player.BattleInstance != null || _encounter != null) return Busy;
+        if (Player.BattleInstance != null) return Busy;
         if (!Current(id, request.GDNEHLEOMOM, out var index, out var rule)) return Invalid;
         var data = Copy();
         var run = data.Runs[id];
@@ -159,7 +159,7 @@ public sealed partial class TreasureDungeonManager
     internal Step Interact(InteractTreasureDungeonGridCsReq request)
     {
         var id = request.EICEKDBENKM;
-        if (Player.BattleInstance != null || _encounter != null) return Busy;
+        if (Player.BattleInstance != null) return Busy;
         if (!Current(id, request.GDNEHLEOMOM, out var index, out var rule)) return Invalid;
         var data = Copy();
         var run = data.Runs[id];
@@ -201,7 +201,7 @@ public sealed partial class TreasureDungeonManager
     internal Step Use(UseTreasureDungeonItemCsReq request)
     {
         var id = request.EICEKDBENKM;
-        if (Player.BattleInstance != null || _encounter != null) return Busy;
+        if (Player.BattleInstance != null) return Busy;
         if (!Current(id, request.GDNEHLEOMOM, out var index, out var rule) ||
             Config.Items.GetValueOrDefault(request.ItemId)?.Type != "KillEnemy") return Invalid;
         var data = Copy();

@@ -62,6 +62,9 @@ public static partial class GameData
     /// <summary>Allowed scene group transitions from Config/Custom/SceneGroupStates.json.</summary>
     public static SceneGroupStateConfig SceneGroupStates { get; set; } = new();
 
+    /// <summary>Floors that move whole groups together, from Config/Custom/GroupCarriers.json.</summary>
+    public static GroupCarrierConfig GroupCarriers { get; set; } = new();
+
     /// <summary>Cosmos in a Box (StarRoads) star maps from Config/Custom/StarRoads.json, kept out of Resource.bin.</summary>
     public static StarRoadsConfig StarRoadsConfig { get; set; } = new();
 

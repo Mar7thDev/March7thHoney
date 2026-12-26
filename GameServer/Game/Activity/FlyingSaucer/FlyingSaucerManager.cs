@@ -373,12 +373,13 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
             {
                 if (!IsCurrentSession(source)) return null;
             }
-            else if (Data.Level.SessionId != 0)
+            else if (Data.Level.SessionId != 0 && Data.Level.FloorId == scene.FloorId &&
+                     Data.Level.GroupId == level.IMNGBHHAKAN && Data.Level.InstanceId == level.PBKFNKMGLCB &&
+                     Data.Level.EntranceEntityId == entranceEntityId)
             {
-                // A repeated enter after a lost reply must not erase a checkpoint or replace a live run.
-                return Data.Level.FloorId == scene.FloorId && Data.Level.GroupId == level.IMNGBHHAKAN &&
-                       Data.Level.InstanceId == level.PBKFNKMGLCB && Data.Level.EntranceEntityId == entranceEntityId
-                    ? ToLevelProto() : null;
+                // A repeated enter after a lost reply must not erase a checkpoint. Entering another level replaces a
+                // session whose leave request never arrived.
+                return ToLevelProto();
             }
 
             // RaidenModule._ResolveInitialRevivePoint chooses the entrance when it is a revive point,

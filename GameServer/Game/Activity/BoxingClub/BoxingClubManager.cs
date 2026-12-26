@@ -13,6 +13,8 @@ public sealed partial class BoxingClubManager(PlayerInstance player) : BasePlaye
     private readonly Lazy<PlayerBoxingClubData> _data = new(() => player.InitializeDatabase<PlayerBoxingClubData>());
     private PlayerBoxingClubData Data => _data.Value;
     private readonly Lock _gate = new();
+    // The run of the latest battle. QuitBattle drops the battle without a result, so only Player.BattleInstance tells
+    // whether a fight is still open.
     private BoxingClubRun? _fighting;
 
     private static BoxingClubChallenge? Challenge(uint id) =>
@@ -90,7 +92,7 @@ public sealed partial class BoxingClubManager(PlayerInstance player) : BasePlaye
     {
         lock (_gate)
         {
-            if (Player.BattleInstance != null || _fighting != null) return (Retcode.RetInBattleNow, null);
+            if (Player.BattleInstance != null) return (Retcode.RetInBattleNow, null);
             if (Challenge(id) is not { } row || !Unlocked(row)) return (Retcode.RetBoxingClubChallengeNotOpen, null);
             var record = Data.Challenges.GetValueOrDefault(row.Id) ?? new BoxingClubRecord();
             var code = action(row, record);

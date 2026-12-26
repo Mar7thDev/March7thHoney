@@ -47,11 +47,11 @@ internal static class ActivityEntryRegression
                 CmdIds.GetActivityScheduleConfigScRsp, GetActivityScheduleConfigScRsp.Parser);
             foreach (var (module, panel) in new (uint, uint)[]
                      {
-                         (5001501, 50015), (5001701, 50017), (5002202, 50022), (5003301, 50033), (7110201, 71101),
-                         (5017001, 50170), (5017101, 50171), (5017102, 50171), (6002401, 60018), (2101301, 21001),
-                         (1002101, 10113), (1002601, 10026), (1010801, 10108), (1006201, 10062)
+                         (5001501, 50015), (5001701, 50017), (5002202, 50022), (5003301, 50033), (7110201, 71102),
+                         (5017001, 50170), (5017101, 50171), (5017102, 50171), (6002401, 60024), (2101301, 21013),
+                         (1002101, 10191), (1002601, 10201), (1010801, 10200), (1006201, 10066)
                      })
-                check($"activity {module} is advertised on client panel {panel}",
+                check($"activity {module} is advertised under ActivityConfig row {panel}",
                     schedule.ScheduleData.Any(row => row.ActivityId == module && row.PanelId == panel));
             missions.Data.EnableMissionOverride = true;
             player.Data.Level = 20;

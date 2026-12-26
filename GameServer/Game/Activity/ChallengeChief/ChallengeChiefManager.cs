@@ -117,7 +117,10 @@ public class ChallengeChiefManager(PlayerInstance player) : BasePlayerComponent(
             if (member.Id is 0 or > int.MaxValue || member.AssistUid > int.MaxValue)
                 return (Retcode.RetReqParaInvalid, null);
             var type = member.AssistUid == 0 ? AvatarType.AvatarFormalType : AvatarType.AvatarAssistType;
-            if (member.AvatarType != type) return (Retcode.RetChallengeLineupAvatarTypeInvalid, null);
+            // An own avatar with several paths can arrive as AvatarFixedPathType.
+            if (member.AvatarType != type &&
+                (type != AvatarType.AvatarFormalType || member.AvatarType != AvatarType.AvatarFixedPathType))
+                return (Retcode.RetChallengeLineupAvatarTypeInvalid, null);
             var id = (int)member.Id;
             var owner = (int)member.AssistUid;
             var avatar = owner == 0 ? avatars.GetFormalAvatar(id) : ChallengeSupport.Resolve(Player, owner, id);

@@ -91,6 +91,11 @@ public partial class SceneInstance
         return (floorInfo?.FloorSavedValue ?? []).Select(x => (x.Name, x.DefaultValue));
     }
 
+    private static bool ExposesActivityEntries(MazePlaneExcel plane, int floorId) =>
+        plane.PlaneType is PlaneTypeEnum.Town or PlaneTypeEnum.Maze &&
+        GameData.ContentPackageConfigData.Values.Any(package =>
+            package.MainMissionIDList.Count > 0 && package.TouchesFloor(floorId));
+
     public Dictionary<string, int> BuildClientFloorSavedData()
     {
         return BuildClientFloorSavedData(Player, Excel, FloorId, FloorInfo, ResolveDimensionId());
@@ -110,9 +115,7 @@ public partial class SceneInstance
 
         // Preserve the floor-wide activity-entry compatibility defaults. Platform-only stage
         // captures are excluded at prop creation, not by disabling ordinary floor content.
-        var exposeActivityEntries = plane.PlaneType is PlaneTypeEnum.Town or PlaneTypeEnum.Maze &&
-                                    GameData.ContentPackageConfigData.Values.Any(package =>
-                                        package.MainMissionIDList.Count > 0 && package.TouchesFloor(floorId));
+        var exposeActivityEntries = ExposesActivityEntries(plane, floorId);
         // With missions enabled the main-mission scene/world state belongs to the story's SetFloorSavedValue
         // actions: official 20001001 ships SceneStateByMainMission 0, and forcing 1 made the client (and the
         // server group gate) create the floor's mission-gated groups early.
@@ -145,6 +148,7 @@ public partial class SceneInstance
     // Initial snapshots and LOADED notifications must describe the same complete group.
     public SceneEntityGroupInfo BuildEntityGroupInfo(int groupId)
     {
+        SyncCarriers();
         var group = new SceneEntityGroupInfo { GroupId = (uint)groupId, State = GetGroupState(groupId) };
         var properties = FloorInfo?.Groups.GetValueOrDefault(groupId)?.GroupPropertyMap;
         var saved = Player.SceneData!.GroupPropertyData.GetValueOrDefault(FloorId, [])

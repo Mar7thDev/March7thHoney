@@ -95,6 +95,7 @@ public static class CustomConfigFiles
         Json<TreasureDungeonConfig>("TreasureDungeon", "Underground Treasure Hunt",
             value => GameData.TreasureDungeonConfig = value, true),
         Json<SceneGroupStateConfig>("SceneGroupStates", "Scene Group States", value => GameData.SceneGroupStates = value, true),
+        Json<GroupCarrierConfig>("GroupCarriers", "Group Carriers", value => GameData.GroupCarriers = value, true),
         Json<StarRoadsConfig>("StarRoads", "StarRoads", value => GameData.StarRoadsConfig = value, true),
         Json<LimaoNewsConfig>("LimaoNews", "LimaoNews", value => GameData.LimaoNewsConfig = value, true),
         Json<FlyingSaucerConfig>("FlyingSaucer", "FlyingSaucer", value => GameData.FlyingSaucerConfig = value, true),

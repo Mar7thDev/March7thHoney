@@ -57,7 +57,7 @@ public sealed partial class TreasureDungeonManager(PlayerInstance player) : Base
         if (!Config.Dungeons.TryGetValue(id, out var rule) || !Config.Groups.ContainsKey(rule.Group))
             return Missing;
         if (!Unlocked(rule)) return Locked;
-        if (Player.BattleInstance != null || _encounter != null) return Busy;
+        if (Player.BattleInstance != null) return Busy;
         if (Data.Progress.Active != 0 && Data.Progress.Active != id) return Invalid;
 
         var data = Copy();
@@ -92,7 +92,7 @@ public sealed partial class TreasureDungeonManager(PlayerInstance player) : Base
 
     internal Step Quit(QuitTreasureDungeonCsReq request)
     {
-        if (Player.BattleInstance != null || _encounter != null) return Busy;
+        if (Player.BattleInstance != null) return Busy;
         var id = request.EICEKDBENKM;
         if (Data.Progress.Active != id || !Data.Progress.Runs.ContainsKey(id)) return Invalid;
         var data = Copy();

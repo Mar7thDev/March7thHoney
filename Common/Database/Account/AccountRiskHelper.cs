@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using March7thHoney.Command;
 using March7thHoney.Configuration;
+using March7thHoney.Internationalization;
 using March7thHoney.Util;
 
 namespace March7thHoney.Database.Account;
@@ -610,6 +611,14 @@ public static partial class AccountRiskHelper
 
         if (option.Enabled && isBatch && !IsAccountWhitelisted(uid) && !IsExemptRole(account))
         {
+            var wait = GetBatchCommandWait(uid, now, out var limit);
+            if (wait > 0)
+            {
+                denyMessage = I18NManager.Translate("Game.Command.Notice.TooFrequent", limit!.WindowMinutes.ToString(),
+                    limit.AutoThreshold.ToString(), wait.ToString());
+                return false;
+            }
+
             var (ip, devKey, devLabel) = ExtractSignalIdentity(account, null);
             RecordAuthEvent("batch_command", uid, account.Username ?? "", ip, devKey, devLabel, true, "attempt", commandName);
             var evaluation = EvaluateAndEnforce(account, "batch_command");

@@ -310,6 +310,7 @@
   "Game.Command.Notice.InternalError": "在處理命令時發生了內部錯誤!",
   "Game.Command.Notice.InvalidArguments": "無效的參數!",
   "Game.Command.Notice.NoPermission": "你沒有權限這麼做!",
+  "Game.Command.Notice.TooFrequent": "批量指令過於頻繁：每 {0} 分鐘最多 {1} 條，請在 {2} 秒後再試。",
   "Game.Command.Notice.PlayerNotFound": "未找到玩家!",
   "Game.Command.Notice.TargetFound": "找到目標 {0}({1})，下一次命令將默認對其執行",
   "Game.Command.Notice.TargetNotFound": "未找到目標 {0}!",

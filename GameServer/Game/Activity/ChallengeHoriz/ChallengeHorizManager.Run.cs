@@ -271,8 +271,6 @@ public partial class ChallengeHorizManager
         if (Config.GetNodes(run.MapId).All(x => x.NodeId != nodeId)) return Retcode.RetReqParaInvalid;
         var team = ToTeam(run, plan);
         if (team == null) return Retcode.RetReqParaInvalid;
-        if (run.Records.TryGetValue(nodeId, out var record) && !SameTeam(record, team))
-            return Retcode.RetChallengeLineupEditForbidden;
 
         if (team.Count == 0) run.Plans.Remove(nodeId);
         else run.Plans[nodeId] = team;
@@ -322,8 +320,6 @@ public partial class ChallengeHorizManager
         var team = ToTeam(run, plan);
         if (team == null) return (Retcode.RetReqParaInvalid, [], []);
         if (team.Count == 0) return (Retcode.RetChallengeLineupEmpty, [], []);
-        if (run.Records.TryGetValue(nodeId, out var saved) && !SameTeam(saved, team))
-            return (Retcode.RetChallengeLineupEditForbidden, [], []);
         if (team.Any(member => run.Records.Values.Count(record =>
                 record.NodeId != nodeId && record.Lineup.Any(slot => slot.Member.IsSame(member))) >= Config.Constants.AvatarEnergy))
             return (Retcode.RetReqParaInvalid, [], []);
@@ -375,6 +371,9 @@ public partial class ChallengeHorizManager
         var entered = await LoadNodeScene(run);
         if (entered == Retcode.RetSucc)
         {
+            // The client warned that another team resets the node's result.
+            if (run.Records.TryGetValue(nodeId, out var record) && !SameTeam(record, team))
+                await RemoveRecords(run, [nodeId]);
             run.Plans[nodeId] = team;
             MarkDirty();
         }

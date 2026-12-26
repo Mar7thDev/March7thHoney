@@ -81,7 +81,8 @@ public class ChallengeEntityLoader(SceneInstance scene, PlayerInstance player) :
             return null;
 
         // Create monster from group monster info
-        var entity = new EntityMonster(Scene, info.ToPositionProto(), info.ToRotationProto(), group.Id, info.ID,
+        var (position, rotation) = Scene.PlaceInGroup(group.Id, info.ToPositionProto(), info.ToRotationProto());
+        var entity = new EntityMonster(Scene, position, rotation, group.Id, info.ID,
             npcMonsterExcel, info)
         {
             EventId = challengeMonsterInfo.EventId,
