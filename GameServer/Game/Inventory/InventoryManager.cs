@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.AetherDivide;
 using March7thHoney.Data;
 using March7thHoney.Data.Avatar;
 using March7thHoney.Database.Inventory;
@@ -114,12 +115,16 @@ public partial class InventoryManager(PlayerInstance player) : BasePlayerManager
         if (itemData == null) return returnRaw ? itemData : clone ?? itemData;
 
         clone = itemData.Clone();
-        if (sync && itemConfig.ItemMainType != ItemMainTypeEnum.Virtual)
+        if (sync && (itemConfig.ItemMainType != ItemMainTypeEnum.Virtual ||
+                     (VirtualItemEnum)itemId is VirtualItemEnum.RogueRewardKey or VirtualItemEnum.RogueSuperRewardKey))
             await Player.SendPacket(new PacketPlayerSyncScNotify(itemData));
         clone.Count = count;
         if (notify) await Player.SendPacket(new PacketScenePlaneEventScNotify(clone));
 
-        Player.MissionManager?.HandleFinishType(MissionFinishTypeEnum.GetItem, itemData.ToProto());
+        if (AetherDivideManager.IsRosterItem(itemId) && Player.GetComponentOrDefault<AetherDivideManager>() is { } aether)
+            await aether.Obtained(itemId);
+        if (Player.MissionManager is { } missions)
+            await missions.HandleFinishType(MissionFinishTypeEnum.GetItem, clone.ToProto());
 
         return returnRaw ? itemData : clone;
     }

@@ -2,20 +2,25 @@
 
 English | [简体中文](star-roads.zh-CN.md)
 
-This document describes the server side of Cosmos in a Box, the star map game added in 5.0: who computes what, the unnamed protocol, the configuration and what is still open. Read it before changing the activity or re-exporting its tables.
+## Where players enter
+
+At Trailblaze Level 21, open Travel Log, select **Cosmos in a Box** and follow the activity button. The hot `ActivityPanelCondition` row for panel `50171` sets both buttons to goto `6433`, which opens the star map directly. Either the limited module `5017101` or the permanent module `5017102` must be active. Start with **Tutorial Star Zone**, then follow the unlocked route through **Hub Station**, **Trailhead Harbor**, **Lushaka** and **IPC Direct Jurisdiction**. **Mingdi Fleet** has its own starting map.
+
+The train also has an entrance. After main `1065009` the guide `8050200` in module `5016301` points to the console in group `82` of the Parlor Car, floor `10000004`. Its talk `1805020001` sets `FSV_GamingStarmapEntry` and opens the permanent console in group `74`. Interacting with it raises `G74_OpenUI`. The guide and the activity button have separate conditions.
 
 ## Overview
 
-Client namespace `RPG.Client.StarRoads`, panel `50171`, commands 10681–10775. The player links planets on a star map, develops them with the resources they trade and finishes the stages of each galaxy. Finishing a galaxy unlocks the next: 1010 (teaching) → 1008 → 1001 → 1007 → 1003.
-
-The client simulates the map: which links are allowed and which resource goes where. It uploads the whole map (`KECBBHAAKPE`) with every operation. The server keeps that map and owns the rest: coins, days, weekly income, effects, quests, stages, officers, stories, election results, planes, and which galaxy is unlocked.
+The 5.0 client module is `RPG.Client.StarRoads`. The player connects planets, trades resources and develops each galaxy. The client simulates resource routing and reports the result in `KECBBHAAKPE`. The server owns the map identities, paid links, structures, levels, funds, days, income, unlocks and saved progress.
 
 | Content | Path |
 | --- | --- |
 | Entering, saving, uploaded maps, changes | `GameServer/Game/Activity/StarRoads/StarRoadsManager.cs` |
-| Each operation | `StarRoadsManager.Operations.cs` in the same directory |
+| Link, build, upgrade, purchase and attack | `StarRoadsManager.Operations.cs` in the same directory |
+| Map validation and region membership | `StarRoadsManager.Map.cs` |
+| Dialogue branches, guides and fiction | `StarRoadsManager.Story.cs` |
 | Income, projects, election, planes | `StarRoadsManager.Economy.cs` |
-| Quests, stages, officers, stories, effects | `StarRoadsManager.Quests.cs` |
+| Quests, stages, officers, triggers and effects | `StarRoadsManager.Quests.cs`, `GameServer/Game/Mission/FinishType/Handler/MissionHandlerStarRoads.cs` |
+| Handler and storage regression | `scripts/LoginSceneRegression/StarRoadsRegression.cs` |
 | Handlers and packets | `GameServer/Server/Packet/Recv/StarRoads/`, `GameServer/Server/Packet/Send/StarRoads/` |
 | Save table `PlayerStarRoads` | `Common/Database/StarRoads/PlayerStarRoadsData.cs` |
 | Configuration | `Config/Custom/StarRoads.json`, model `Common/Data/Custom/StarRoadsConfig.cs` |
@@ -53,20 +58,28 @@ The names were recovered from the 4.8.51 client: the async state machine that aw
 - The client takes back the effects it predicted for a slot unless the server pushed the same effect, with source 12, the planet and the slot, before the reply.
 - `OCIMOABNKLM` asks the client for its map. The snapshot inside an operation can be older than the trade changes the operation causes, so most operations end with it.
 
-## Rules and where they come from
+## Progression and settlement
 
-- **Read from the client**: link cost, the split and percentage of the income, the election formula, the result of an attack, galaxy and stage states.
-- **Taken from the tables**: starting coins, base, facility and satellite costs, effects, quests and their finish conditions, officers, stories, techs, unlock conditions.
-- **Assumed**: upkeep reductions round down; a quest belongs to the galaxy its ID names (`80008xx` is 1008); a project is finished when enough linked stars produce what it needs; a satisfied planet gives one point of support; a craftsman in range of several command ships works for one; the result page counts stars at level 4 as prospering.
+The server processes one map request per player at a time. A change and its reply stay together. A reconnect can resume the last galaxy. A late end-day packet after an explicit leave cannot reopen it.
 
-The activity's rewards are ordinary quests (2000505–2000508, 8009001–8009099). The server only reports their progress; the player claims each once.
+- A map upload imports the client's trade allocation. An older snapshot cannot remove paid links, restore dismantled structures or promote planets. The server checks the galaxy id and body identities, ignores disconnected trade routes and rejects exports that exceed the source's production.
+- Operations check the available balance before committing a change. The server uses the map's dimensions, the planet's development choices, the base's level and slots, facility requirements and satellite build limits. A repeated purchase or installation does not spend again.
+- On Lushaka the server uses the pollution sector circles to mark affected planets. The 4.8.51 client reads the presence of `DGGFGAGCEAB` as `RequiresPurification` and its `ALNHBIOJODI` as the runtime id of the initial purifier. The server picks the first directly linked owned absorber. This source selection still needs a live comparison.
+- Mingdi Fleet starts with five planes from resource `12` of `Galaxy_1005.ThemeResources`. They do not count as constructed planes. Construction requirements can use a quest shared with an officer who has not joined yet. That officer's commission effects still require recruitment. Fleet ports use the map's designated build area.
+- A story can be settled only after its trigger and unlock conditions hold in the current galaxy. The client's `AEINAJOGHAE.IDHIHNMIKGB` writes automatic branch indices and explicit option indices in order. The server follows both, including the branch-only roots `10013500` and `10071700`. A missing, impossible or extra selection leaves the story open. The recorded outcome can be repeated without paying again.
+- Guides use their own galaxy and prerequisites. The client alone observes whether the named dialogue window opened. Fiction bookmarks must belong to a sequence reachable from that chapter's root. The search tolerates the loops in chapter `1002`. Clearing a bookmark keeps the earned ending.
+- Activity rewards use ordinary quests. The outer conditions in `FinishWay` include galaxy completion, construction, research, income and planet development. The manager also updates the corresponding ids from the custom table for caches made before these enum values were recognized. Milestones `8009091`–`8009093` count finished activity quests. Claiming an individual reward or a milestone uses the regular quest claim handler.
 
-## Configuration
+## Resources and storage
 
-The `StarRoad*` tables, `StarRoadFinishway` and `Config/Gameplays/StarRoad/Galaxy_*.json` are hot update assets that the resource export does not name. `Config/Custom/StarRoads.json` holds what the server needs from them and is read on every start.
+`Config/Custom/StarRoads.json` holds the gameplay fields of the provided `StarRoad*` tables and `Config/Gameplays/StarRoad/Galaxy_*.json`. Both raw and cache boots read this file. The star map positions and resource definitions are matched to OSBETAWin4.8.51.
 
-## Not verified and open
+The generated database store adds the `FictionEndings` column to `PlayerStarRoads`. A galaxy saved before `StoryReports` was added keeps its finished-story flags and starts with an empty report dictionary. The server does not reconstruct the choices of an older run. Existing fleet balances stay intact. Before deploying, stop writes and back up the database, application, resource cache and custom configuration together. Deploy the updated configuration with the server and restore the same set for rollback.
 
-- Nothing here has been checked with a real client yet, except that the galaxy map opens.
-- Galaxy 1007: the server does not mark planets as polluted (`DGGFGAGCEAB`), as the client's stand-in service does not either.
-- Galaxies 1005 and 1009 have no predecessor in the tables. 1009 has no stages, so it cannot be finished, and the techs behind it stay locked.
+## Verification and remaining limits
+
+Run the [login and scene regression](../testing/login-scene-regression.md) with a matching cache. The StarRoads regression uses the registered handlers with an in-memory KCP connection, reads back the temporary SQLite save and tests the previous schema and MemoryPack layout. The world 701 regression covers the train console. Server-side evidence does not establish the visual result or the exact timing of client interactions.
+
+The server rounds upkeep reductions down, uses the exported quest id ranges for galaxy ownership, considers a project supplied by qualifying linked producers, counts each satisfied planet as one point of support and assigns a craftsman in range of multiple ships to the first. The result page counts level-four planets as prospering. These rules still need a live comparison.
+
+The supplied galaxy table has no prerequisite for `1005` or `1009`. Washtopia (`1009`) has no stage rows, so it cannot award completion or the techs that depend on it. Rows for `1006` have no matching galaxy definition. Fiction chapters `1003` and `1004` reference roots absent from the supplied sequence table. No endings or rewards are generated for those missing definitions.

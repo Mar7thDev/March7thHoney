@@ -74,11 +74,11 @@ public partial class MainMissionExcel : ExcelResource
             }
     }
 
-    public bool IsEqual(MissionData data)
+    public bool IsEqual(MissionData data, int? resetDay = null)
     {
         var result = TakeOperation == OperationEnum.And;
         foreach (var param in TakeParam)
-            if (param.IsEqual(data))
+            if (param.IsEqual(data, resetDay))
             {
                 if (TakeOperation != OperationEnum.And) return true;
             }
@@ -94,12 +94,12 @@ public partial class MainMissionExcel : ExcelResource
     ///     The begin gate: TakeParam lets the mission be taken, BeginParam lets it actually start (e.g. 1010502
     ///     requires Trailblaze Level 13 after its MultiSequence take gate opens). Empty means no gate.
     /// </summary>
-    public bool IsBeginSatisfied(MissionData data)
+    public bool IsBeginSatisfied(MissionData data, int? resetDay = null)
     {
         if (BeginParam.Count == 0) return true;
         return BeginOperation == OperationEnum.Or
-            ? BeginParam.Any(param => param.IsEqual(data))
-            : BeginParam.All(param => param.IsEqual(data));
+            ? BeginParam.Any(param => param.IsEqual(data, resetDay))
+            : BeginParam.All(param => param.IsEqual(data, resetDay));
     }
 }
 
@@ -111,7 +111,7 @@ public partial class MissionParam
 
     public int Value { get; set; }
 
-    public bool IsEqual(MissionData data)
+    public bool IsEqual(MissionData data, int? resetDay = null)
     {
         switch (Type)
         {
@@ -121,6 +121,12 @@ public partial class MissionParam
                 return PlayerData.GetPlayerByUid(data.Uid)!.Level >= Value;
             case MissionTakeTypeEnum.WorldLevel:
                 return PlayerData.GetPlayerByUid(data.Uid)!.WorldLevel >= Value;
+            case MissionTakeTypeEnum.SequenceNextDay:
+                // Older saves have no completion date. A finished prerequisite there must not block a
+                // sequel permanently or restart the wait on each login.
+                return data.GetMainMissionStatus(Value) == MissionPhaseEnum.Finish &&
+                       (data.MainFinishDays == null || !data.MainFinishDays.TryGetValue(Value, out var finished) ||
+                        finished < (resetDay ?? ServerTimeProvider.GetResetDay(PlayerData.GetPlayerByUid(data.Uid))));
             case MissionTakeTypeEnum.MultiSequence:
                 var value = data.GetMainMissionStatus(Value);
                 return value == MissionPhaseEnum.Finish;

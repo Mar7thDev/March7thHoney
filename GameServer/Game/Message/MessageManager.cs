@@ -257,6 +257,7 @@ public class MessageManager(PlayerInstance player) : BasePlayerManager<MessageDa
         // broadcast to mission system
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.MessagePerformSectionFinish);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.MessageSectionFinish);
+        await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.MultiMessagePerformSectionFinish);
     }
 
     public async ValueTask FinishPerformSection(int sectionId, IEnumerable<int>? confirmedItems = null)
@@ -320,6 +321,7 @@ public class MessageManager(PlayerInstance player) : BasePlayerManager<MessageDa
         MarkDirty();
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.MessagePerformSectionFinish);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.MessageSectionFinish);
+        await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.MultiMessagePerformSectionFinish);
     }
 
     /// <summary>The client picked an offered item; the section then plays its follow-ups up to the next reply.</summary>

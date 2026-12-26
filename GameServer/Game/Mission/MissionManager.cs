@@ -8,6 +8,10 @@ using MissionCustomValueRecord = March7thHoney.Database.Quests.MissionCustomValu
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Activity.LimaoNews;
+using March7thHoney.GameServer.Game.Activity.MusicRhythm;
+using March7thHoney.GameServer.Game.Activity.SpaceZoo;
+using March7thHoney.GameServer.Game.Activity.TarotBook;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Mission.FinishAction;
@@ -112,11 +116,21 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         return list;
     }
 
+    private int? _lastCheckedDay;
+
+    public async ValueTask CheckDailyMissionGates()
+    {
+        if (Enabled && _lastCheckedDay != ServerTimeProvider.GetResetDay(Player.Data))
+            await AcceptMainMissionByCondition();
+    }
+
     public async ValueTask<MissionSync> AcceptMainMissionByCondition(bool sendPacket = true)
     {
         var sync = new MissionSync();
         if (!Enabled) return sync;
 
+        var day = ServerTimeProvider.GetResetDay(Player.Data);
+        _lastCheckedDay = day;
         foreach (var mainId in Data.PreparedMainMissionIds?.ToList() ?? [])
         {
             if (!GameData.MainMissionData.TryGetValue(mainId, out var prepared))
@@ -126,7 +140,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             }
 
             var scheduled = IsMainMissionScheduled(mainId);
-            if (scheduled && prepared.IsEqual(Data) && prepared.IsBeginSatisfied(Data))
+            if (scheduled && prepared.IsEqual(Data, day) && prepared.IsBeginSatisfied(Data, day))
             {
                 foreach (var accepted in await AcceptMainMission(mainId, sendPacket))
                     MissionSyncBuilder.Merge(sync, accepted);
@@ -143,8 +157,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 continue;
             if (!IsMainMissionScheduled(nextMission.MainMissionID)) continue;
 
-            var take = nextMission.IsEqual(Data);
-            var begin = nextMission.IsBeginSatisfied(Data);
+            var take = nextMission.IsEqual(Data, day);
+            var begin = nextMission.IsBeginSatisfied(Data, day);
             if (take && begin)
             {
                 foreach (var accepted in await AcceptMainMission(nextMission.MainMissionID, sendPacket))
@@ -156,6 +170,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 AcceptPrepared(nextMission, sync);
         }
 
+        await EnsureTrackPhotoEntrance(sendPacket, sync);
+        await EnsureGravityBallMission(sendPacket, sync);
         RefreshSubMissionSync(sync);
         if (sendPacket && sync.MissionList.Any(mission => mission.Status == MissionStatus.MissionPrepared))
         {
@@ -473,10 +489,14 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (Data.GetSubMissionStatus(missionId) != MissionPhaseEnum.None) return null; // already accepted
 
         Data.SetSubMissionStatus(missionId, MissionPhaseEnum.Accept);
+        if (mission.SubMissionInfo?.FinishType == MissionFinishTypeEnum.WaitDays)
+            StartWait(missionId);
         if (missionId == SceneCompatRules.RogueGalleryUnlockSubMission) await RefreshRogueGalleryProps();
 
         var sync = new MissionSync();
         MissionSyncBuilder.NoteAcceptedSub(sync, missionId);
+        if (sendPacket && Player.GetComponentOrDefault<TarotBookManager>() is { } book)
+            await book.OnMissionChanged(missionId, false);
 
         if (sendPacket)
         {
@@ -509,8 +529,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 foreach (var group in mission.SubMissionInfo.GroupIDList)
                     await Player.SceneInstance!.EntityLoader!.LoadGroup(group);
 
-        // TODO: Mission Task
-        Player.TaskManager?.MissionTaskTrigger.TriggerMissionTask(missionId);
+        if (Player.TaskManager is { } tasks)
+            await tasks.MissionTaskTrigger.TriggerMissionTask(missionId);
 
         RefreshSubMissionSync(sync);
         // SubMissionTaken conditions become satisfied on acceptance. A silent acceptance must not push
@@ -528,11 +548,19 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (!GameData.MainMissionData.TryGetValue(missionId, out var mainMission)) return;
         if (Data.GetMainMissionStatus(missionId) != MissionPhaseEnum.Accept) return;
         Data.SetMainMissionStatus(missionId, MissionPhaseEnum.Finish);
+        Data.MainFinishDays ??= new();
+        Data.MainFinishDays[missionId] = ServerTimeProvider.GetResetDay(Player.Data);
+        MarkDirty();
         var sync = new MissionSync();
         sync.FinishedMainMissionIdList.Add((uint)missionId);
-        // get next main mission
+        // Determine the unplayed route before marking any intermediate sub finished. Its final gate
+        // is only reachable through a chain of AnySequence steps from the opposing choice.
+        var unplayed = missionId == 2065003
+            ? mainMission.SubMissionIds.Where(id => IsOnUntakenBranch(mainMission, id, 0)).ToHashSet()
+            : null;
         foreach (var mission in mainMission.SubMissionIds)
-            if (IsUnchosenEndingSub(mission)) CloseUnchosenEndingSub(mission, sync);
+            if (IsUnchosenEndingSub(mission) || IsWorldAlternative(mission) || unplayed?.Contains(mission) == true)
+                CloseUnchosenEndingSub(mission, sync);
             else if (GetSubMissionStatus(mission) != MissionPhaseEnum.Finish)
                 if (Data.GetSubMissionStatus(mission) != MissionPhaseEnum.Finish)
                 {
@@ -564,6 +592,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         await Player.SendPacket(new PacketStartFinishMainMissionScNotify(missionId));
         await Player.SendPacket(new PacketFinishedMissionScNotify(missionId));
         await HandleMissionReward(missionId);
+        if (Player.QuestManager is { } quests) await quests.AcceptQuestByCondition();
         await HandleFinishType(MissionFinishTypeEnum.FinishMission);
 
         // A finished daily main mission feeds the daily training counters (quest 2100003 "Complete 1 Daily
@@ -579,6 +608,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         // a single evaluation for the whole chain; direct callers evaluate force-finished subs here.
         if (Player.StoryLineManager != null) await Player.StoryLineManager.EvaluateTransitions();
         await Player.RaidManager!.CheckIfLeaveRaid();
+        if (Player.ActivityManager is { } activities) await activities.RefreshContentPackages();
+        if (Player.GetComponentOrDefault<LimaoNewsManager>() is { } news) await news.RefreshAfterMission();
     }
 
     public async ValueTask DeleteSubMission(int missionId)
@@ -647,6 +678,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
         // Before the successors are accepted and the finish actions run: a checkpoint stores the state it leaves.
         NoteRewindSubFinished(mainMission, subMission.SubMissionInfo, sync);
+        var alternative = AlternateMascotObjective(missionId);
+        if (alternative != 0) CloseUnchosenEndingSub(alternative, sync);
         await TriggerNextSubMissions(mainMission, sync);
 
         // Raid domain portals: a kill opens them before the sync, any other clearing sub right after the
@@ -694,9 +727,17 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (shouldFinish) await FinishMainMission(mainMissionId);
 
         await HandleSubMissionNarrativeHooks(missionId);
+        if (missionId == 802430101) await EnsureTrackPhotoEntrance(true);
+        if (Player.GetComponentOrDefault<MusicRhythmManager>() is { } rhythm)
+            await rhythm.OnSubMissionFinished(missionId);
+        if (Player.GetComponentOrDefault<TarotBookManager>() is { } book)
+            await book.OnMissionChanged(missionId, true);
+        if (Player.GetComponentOrDefault<SpaceZooManager>() is { } zoo)
+            await zoo.OnMissionFinished(missionId);
 
         // handle reward
         await HandleSubMissionReward(missionId);
+        if (Player.GetComponentOrDefault<LimaoNewsManager>() is { } news) await news.RefreshAfterMission();
         return true;
     }
 
@@ -751,6 +792,9 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     // Hardcoded story-mission side effects (Heliobus lineup swap / HeartDial script unlocks).
     private async ValueTask HandleSubMissionNarrativeHooks(int missionId)
     {
+        if (missionId == 802212121 && Player.SceneInstance is { FloorId: 44305001 } studio)
+            await studio.CompleteFilmingChallenge();
+
         if (missionId == 101140201)
         {
             var list = Player.LineupManager!.GetCurLineup()!.BaseAvatars!
@@ -860,6 +904,11 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
             foreach (var item in rewardDataExcel?.GetItems() ?? []) // items
             {
+                if (AlreadyIssuedAetherItem(mainMissionId, i, item.Item1, item.Item2))
+                {
+                    itemList.Add(new ItemData { ItemId = item.Item1, Count = item.Item2 });
+                    continue;
+                }
                 GameData.ItemConfigData.TryGetValue(item.Item1, out var itemExcel);
                 var res = await Player.InventoryManager!.AddItem(item.Item1, item.Item2,
                     itemExcel?.ItemMainType == ItemMainTypeEnum.AvatarCard); // notify if avatar card
@@ -1015,29 +1064,28 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         return items;
     }
 
-    public async ValueTask HandleFinishType(MissionFinishTypeEnum finishType, object? arg = null, bool pushQuest = true)
+    private async ValueTask HandleMissionObjectives(MissionFinishTypeEnum finishType,
+        MissionFinishTypeHandler handler, object? arg)
     {
-        FinishTypeHandlers.TryGetValue(finishType, out var handler);
         foreach (var mission in GetRunningSubMissionList())
             if (mission.FinishType == finishType ||
                 (finishType is MissionFinishTypeEnum.GroupPropertyValue or MissionFinishTypeEnum.FiveDimFinish &&
                  MissionHandlerGroupPropertyValue.MatchesMission(mission)))
-                if (handler != null)
-                    await handler.HandleMissionFinishType(Player, mission, arg);
+                await handler.HandleMissionFinishType(Player, mission, arg);
+    }
 
-        foreach (var questId in Player.QuestManager?.GetRunningQuestIds() ?? [])
+    public async ValueTask HandleFinishType(MissionFinishTypeEnum finishType, object? arg = null, bool pushQuest = true)
+    {
+        if (FinishTypeHandlers.TryGetValue(finishType, out var handler))
         {
-            var excel = GameData.QuestDataData.GetValueOrDefault(questId);
-            if (excel == null) continue;
-            var finishWay = GameData.FinishWayData.GetValueOrDefault(excel.FinishWayID);
-            if (finishWay == null) continue;
-            if (finishWay.FinishType == finishType)
-                if (handler != null)
-                    await handler.HandleQuestFinishType(Player, excel, finishWay, arg);
+            await HandleMissionObjectives(finishType, handler, arg);
+            if (Player.QuestManager is { } manager)
+                foreach (var id in manager.GetRunningQuestIds())
+                    if (GameData.QuestDataData.TryGetValue(id, out var quest) &&
+                        GameData.FinishWayData.TryGetValue(quest.FinishWayID, out var way) && way.FinishType == finishType)
+                        await handler.HandleQuestFinishType(Player, quest, way, arg);
         }
-
-        if (pushQuest)
-            await Player.QuestManager!.SyncQuest();
+        if (pushQuest && Player.QuestManager is { } quests) await quests.SyncQuest();
     }
 
     /// <summary>Raises one occurrence of a "+N per event" finish type (see <see cref="MissionCountEvent" />).</summary>
@@ -1048,14 +1096,42 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
     public async ValueTask HandleAllFinishType(object? arg = null)
     {
-        foreach (var handler in FinishTypeHandlers) await HandleFinishType(handler.Key, arg, false);
-        await Player.QuestManager!.SyncQuest();
+        // Snapshot quests once per sweep instead of walking the entire account once per registered
+        // handler. A newly accepted quest can still participate in later categories of the same sweep.
+        var quests = Player.QuestManager;
+        var version = -1;
+        Dictionary<MissionFinishTypeEnum, List<(QuestDataExcel Quest, FinishWayExcel Way)>> byType = [];
+        foreach (var (type, handler) in FinishTypeHandlers)
+        {
+            await HandleMissionObjectives(type, handler, arg);
+            if (quests == null) continue;
+            if (version != quests.AcceptanceVersion)
+            {
+                version = quests.AcceptanceVersion;
+                byType.Clear();
+                foreach (var id in quests.GetRunningQuestIds())
+                {
+                    if (!GameData.QuestDataData.TryGetValue(id, out var quest) ||
+                        !GameData.FinishWayData.TryGetValue(quest.FinishWayID, out var way)) continue;
+                    if (!byType.TryGetValue(way.FinishType, out var list))
+                        byType[way.FinishType] = list = [];
+                    list.Add((quest, way));
+                }
+            }
+            if (!byType.TryGetValue(type, out var targets)) continue;
+            foreach (var (quest, way) in targets)
+                if (quests.GetQuestStatus(quest.QuestID) == QuestStatus.QuestDoing)
+                    await handler.HandleQuestFinishType(Player, quest, way, arg);
+        }
+        if (quests != null) await quests.SyncQuest();
     }
 
     /// <summary>Returns whether the talk string closed any mission or quest gate.</summary>
-    public async ValueTask<bool> HandleTalkStr(string talkString)
+    public async ValueTask<bool> HandleTalkStr(string talkString, uint reportedSubId = 0,
+        IReadOnlyList<MissionCustomValue>? customValues = null)
     {
-        if (!Enabled) return false;
+        if (!Enabled || string.IsNullOrEmpty(talkString)) return false;
+        await StartTownDialogue(talkString, reportedSubId);
 
         // Tutorial level graphs report their intermediate Auto talks from inside the run. They are
         // not entry subs and have no predecessor, so arm only the matching reported talk on its floor.
@@ -1071,14 +1147,30 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             }
 
         var handled = false;
-
+        var valueOwner = 0;
         foreach (var mission in GetRunningSubMissionList())
-            if (mission.FinishType == MissionFinishTypeEnum.Talk)
-                if (mission.ParamStr1 == talkString)
-                {
-                    await FinishSubMission(mission.ID);
-                    handled = true;
-                }
+        {
+            if (reportedSubId != 0 && mission.ID != reportedSubId) continue;
+            // A ClientFinishMission task reports Mission_<id> even for SubMissionMultiFinish, whose
+            // ParamStr1 is empty. Both the NPC and the prop of floor 10551001 G49 report 105450212.
+            var matches = mission.FinishType switch
+            {
+                MissionFinishTypeEnum.Talk => mission.ParamStr1 == talkString && MissionHandlerTalk.TalkSource(mission) == 0,
+                MissionFinishTypeEnum.SubMissionMultiFinish => talkString == $"Mission_{mission.ID}",
+                _ => false
+            };
+            if (!matches || GetSubMissionStatus(mission.ID) != MissionPhaseEnum.Accept ||
+                IsBroadcastChoice(mission.ID) && !CanSelectBroadcastVoice() || !CanCompleteTownInteraction(mission.ID) ||
+                !CanCompleteAetherHandover(mission.ID))
+                continue;
+            if (mission.ID == 434060007)
+            {
+                if (!await TryFinishFreeTownReply()) continue;
+            }
+            else await FinishSubMission(mission.ID);
+            if (valueOwner == 0) valueOwner = mission.ID;
+            handled = true;
+        }
 
         foreach (var questId in Player.QuestManager?.GetRunningQuestIds() ?? [])
         {
@@ -1094,6 +1186,10 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 }
         }
 
+        // Resolve the owner while the objective is running. A stale or mismatched packet must not
+        // rewrite a completed choice or unlock a branch of a different main mission.
+        if (valueOwner != 0 && customValues is { Count: > 0 })
+            await HandleCustomValue([.. customValues], valueOwner);
         return handled;
     }
 
@@ -1142,7 +1238,9 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         GameData.MainMissionData.TryGetValue(subMission.MainMissionId, out var mainMission);
         if (mainMission == null) return;
 
-        await ApplyCustomValues(mainMission, values, true);
+        values = values.Where(value => !ConflictsWithStoryChoice(mainMission,
+            CustomValueName(value, mainMission.MissionInfo.MissionCustomValueList), value.CustomValue)).ToList();
+        if (values.Count > 0) await ApplyCustomValues(mainMission, values, true);
     }
 
     /// <summary>
@@ -1157,7 +1255,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (!GameData.MainMissionData.TryGetValue(mainMissionId, out var mainMission))
             return Retcode.RetMissionNotExist;
         if (GetMainMissionStatus(mainMissionId) != MissionPhaseEnum.Accept) return Retcode.RetMissionNotDoing;
-        if (name.Length == 0) return Retcode.RetMissionCustomValueNotValid;
+        if (name.Length == 0 || ConflictsWithStoryChoice(mainMission, name, value))
+            return Retcode.RetMissionCustomValueNotValid;
 
         // The request carries no slot index. Resolve it from the main's declared values when the cache knows
         // their names; otherwise the record is name-keyed only and the index-addressed gates are skipped.
@@ -1208,6 +1307,13 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         // The subs above were accepted silently; evaluate Story Line transitions now that they are published.
         if (sync.MissionList.Count > 0 && Player.StoryLineManager != null)
             await Player.StoryLineManager.EvaluateTransitions();
+        if (values.Count > 0) await NotifyMissionCustomValueChange();
+    }
+
+    private async ValueTask NotifyMissionCustomValueChange()
+    {
+        if (Player.QuestManager != null) await HandleFinishType(MissionFinishTypeEnum.MainMissionHasCustomValue);
+        if (Player.GetComponentOrDefault<LimaoNewsManager>() is { } news) await news.RefreshAfterMission();
     }
 
     /// <summary>
@@ -1222,7 +1328,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             if (mission.TakeType == SubMissionTakeTypeEnum.CustomValue &&
                 GetSubMissionStatus(mission.ID) == MissionPhaseEnum.None)
             {
-                var accept = CustomValueStrGateSatisfied(mission, values);
+                var accept = CustomValueStrGateSatisfied(mission, values,
+                    indexed ? mainMission.MissionInfo?.MissionCustomValueList : null);
                 if (!accept && indexed)
                 {
                     List<List<int>> list = [mission.TakeParamIntList ?? []];
@@ -1277,13 +1384,15 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     ///     TakeParamStrList triples [name, value, prereqSub] are alternatives. A triple matches when the
     ///     request carries that name at that value and the prerequisite sub is finished.
     /// </summary>
-    private bool CustomValueStrGateSatisfied(SubMissionInfo mission, List<MissionCustomValue> values)
+    private bool CustomValueStrGateSatisfied(SubMissionInfo mission, List<MissionCustomValue> values,
+        List<CustomValueInfo>? declaredSlots)
     {
-        var gates = mission.TakeParamStrList;
+        if (mission.TakeParamStrList is not { Count: >= 3 } gates) return false;
         for (var i = 0; i + 2 < gates.Count; i += 3)
         {
             if (!uint.TryParse(gates[i + 1], out var expected)) continue;
-            var reported = values.Find(value => value.BGDFHBAANLB == gates[i]);
+            if (string.IsNullOrEmpty(gates[i])) continue;
+            var reported = values.FindLast(value => CustomValueName(value, declaredSlots) == gates[i]);
             if (reported == null || reported.CustomValue != expected) continue;
             if (uint.TryParse(gates[i + 2], out var prerequisite) && prerequisite != 0 &&
                 GetSubMissionStatus((int)prerequisite) != MissionPhaseEnum.Finish)
@@ -1292,6 +1401,15 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         }
 
         return false;
+    }
+
+    // FinishTalkMission may send just the index. Resolve it before both gate evaluation and storage,
+    // otherwise the save records the choice while the named branch (e.g. LiveOrHero) remains closed.
+    private static string CustomValueName(MissionCustomValue value, List<CustomValueInfo>? declaredSlots)
+    {
+        if (!string.IsNullOrEmpty(value.BGDFHBAANLB)) return value.BGDFHBAANLB;
+        return declaredSlots?.Find(slot => slot.Index == (int)value.Index && !string.IsNullOrEmpty(slot.Name))
+            ?.Name ?? "";
     }
 
     private void UpsertCustomValues(int mainMissionId, List<MissionCustomValue> values)
@@ -1307,13 +1425,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
         foreach (var incoming in values)
         {
-            var name = incoming.BGDFHBAANLB ?? "";
-            // A slot the main declares has both an index and a name, and the client addresses it either
-            // way (FinishTalkMission by index, UpdateMainMissionCustomValue by name). An index-only report
-            // of a declared slot is stored under the declared name so the slot keeps a single record.
-            if (name.Length == 0)
-                name = declaredSlots?.Find(x => x.Index == (int)incoming.Index && !string.IsNullOrEmpty(x.Name))
-                    ?.Name ?? "";
+            var name = CustomValueName(incoming, declaredSlots);
             // Outside declared slots Key and Index are two disjoint identity namespaces: undeclared named
             // records (including those set by finish actions) all carry Index 0 and must never be matched
             // by an index-only client value with the same Index.
@@ -1403,6 +1515,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         // Gated subs were accepted silently above; see ApplyCustomValues.
         if (sync.MissionList.Count > 0 && Player.StoryLineManager != null)
             await Player.StoryLineManager.EvaluateTransitions();
+        await NotifyMissionCustomValueChange();
     }
 
     public async ValueTask AddMissionProgress(int missionId, int progress)
@@ -1773,17 +1886,14 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
     public async ValueTask OnBattleFinish(BattleInstance instance, PVEBattleResultCsReq req)
     {
-        foreach (var mission in GetRunningSubMissionIdList())
-        {
-            var subMission = GetSubMissionInfo(mission);
-            if (subMission != null && subMission.FinishType == MissionFinishTypeEnum.StageWin &&
-                req.EndStatus == BattleEndStatus.BattleEndWin) // TODO: Move to handler
-                if (req.StageId.ToString().StartsWith(subMission.ParamInt1.ToString()))
-                {
-                    await FinishSubMission(mission);
-                    instance.EventId = 0;
-                }
-        }
+        if (req.EndStatus == BattleEndStatus.BattleEndWin && instance.BattleEndStatus == BattleEndStatus.BattleEndWin)
+            foreach (var step in GetRunningSubMissionList())
+            {
+                if (step.FinishType != MissionFinishTypeEnum.StageWin ||
+                    !IsStoryStage(instance, step, step.ParamInt1)) continue;
+                await FinishSubMission(step.ID);
+                instance.EventId = 0;
+            }
 
         await HandleAllFinishType(instance);
     }
@@ -1961,6 +2071,12 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 else
                     mainIds.Add(condition.ID);
         }
+
+        IncludeActivityEntranceObjectives(floorInfo, floorId, targetSubIds);
+        IncludeWorldExplorationObjectives(floorInfo, floorId, targetSubIds, mainIds);
+        IncludeAetherGymObjectives(floorInfo, floorId, targetSubIds);
+        if (floorId == 10202001 && floorInfo?.Groups.ContainsKey(217) == true)
+            mainIds.Add(8017101);
 
         void AddSubMissionStatus(SubMissionInfo subMission, int mainMissionId)
         {

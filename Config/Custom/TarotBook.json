@@ -1,0 +1,43 @@
+{
+  "Packs": [
+    {"Id": 3011, "RequireSub": 104011013, "Stories": [1001]},
+    {"Id": 3021, "RequireFinishedSub": 104011015, "Stories": [101, 102, 701, 901, 902, 1101]},
+    {"Id": 3111, "RequireMain": 1040201, "Stories": [1002]},
+    {"Id": 3121, "RequireMain": 1040204, "Stories": [801]},
+    {"Id": 3131, "RequireMain": 1040208, "Stories": [103, 104, 903, 1003]},
+    {"Id": 3211, "RequireMain": 1040301, "Stories": [601, 802, 1102]},
+    {"Id": 3221, "RequireMain": 1040306, "Stories": [803, 904, 1004, 1103, 1201]},
+    {"Id": 3311, "RequireMain": 1040401, "Stories": [905, 602, 702, 1202]},
+    {"Id": 3321, "RequireMain": 1040407, "Stories": [105, 603, 804, 805, 1005, 1104, 1105, 1203]},
+    {"Id": 3411, "RequireMain": 1040501, "Stories": [703, 704, 705, 1204, 1205, 604, 605, 201, 301, 401, 501]},
+    {"Id": 3511, "RequireMain": 1040601, "Stories": [202, 203, 204, 502, 503, 504, 302, 402]},
+    {"Id": 3611, "RequireMain": 1043650, "Stories": [205, 505, 403, 404, 405, 303, 304, 305]},
+    {"Id": 3711, "RequireMain": 1043700, "Stories": [1301, 1302, 1303, 1304, 1305]}
+  ],
+  "Interactions": {
+    "1": {"RequireSub": 104011016},
+    "4": {},
+    "5": {},
+    "6": {"After": [5]},
+    "10": {"RequireFinishedSub": 104020401, "Until": 7},
+    "11": {"MoreThan": 7, "Until": 8},
+    "12": {"MoreThan": 8, "Until": 12},
+    "13": {"MoreThan": 12},
+    "14": {},
+    "15": {},
+    "16": {},
+    "17": {},
+    "18": {},
+    "19": {},
+    "20": {"RequireFinishedSub": 104030601, "Until": 15},
+    "21": {"MoreThan": 15, "Until": 20},
+    "22": {"MoreThan": 20, "After": [20, 21]},
+    "23": {},
+    "24": {},
+    "25": {"After": [5, 6]},
+    "26": {},
+    "27": {"MoreThan": 24, "Until": 32},
+    "28": {"MoreThan": 32},
+    "29": {"After": [4]}
+  }
+}

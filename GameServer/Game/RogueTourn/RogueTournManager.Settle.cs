@@ -2,6 +2,7 @@ using March7thHoney.Data;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Database.RogueTourn;
 using March7thHoney.Enums.TournRogue;
+using March7thHoney.Enums.Mission;
 using MemoryPack;
 
 namespace March7thHoney.GameServer.Game.RogueTourn;
@@ -65,7 +66,7 @@ public partial class RogueTournManager
     ///     entry and keeping at most the shipped archive limit, and grants the run's season exp. Returns the slot, or 0
     ///     when the run cannot settle.
     /// </summary>
-    public int SettleRun(string? name, int slot)
+    public async ValueTask<int> SettleRun(string? name, int slot)
     {
         var run = RunInstance;
         if (run == null || run.Status != RogueTournStates.RunFinished || run.LevelStatus == RogueTournStates.LevelSettling)
@@ -73,7 +74,12 @@ public partial class RogueTournManager
 
         name ??= "";
         if (name.Length > ArchiveNameMaxLength) name = name[..ArchiveNameMaxLength];
-        if (slot <= 0) slot = Data.Archives.Count + 1;
+        if (slot is < 0 or > ArchiveMaxCount) return 0;
+        if (slot == 0)
+        {
+            slot = Enumerable.Range(1, ArchiveMaxCount).FirstOrDefault(id => ArchiveOf(id) == null);
+            if (slot == 0) slot = Data.Archives.MinBy(entry => entry.Time)?.Slot ?? 1;
+        }
 
         var (_, gain) = RunScore();
         run.LevelStatus = RogueTournStates.LevelSettling;
@@ -100,6 +106,11 @@ public partial class RogueTournManager
         progress.IsFirstPassed = true;
 
         Save();
+        if (gain > 0 && Player.MissionManager is { } missions)
+        {
+            await missions.HandleFinishType(MissionFinishTypeEnum.RogueTournGetExpCnt);
+            await missions.HandleFinishType(MissionFinishTypeEnum.RogueTournExpLevelReach);
+        }
         return slot;
     }
 
@@ -116,13 +127,14 @@ public partial class RogueTournManager
     {
         List<int> paid = [];
         List<ItemData> items = [];
-        if (mainTournId == 0) return (paid, items);
+        // The save carries one current-season balance and a single list of claimed levels.
+        if (mainTournId != RogueTournProtoBuilder.CurMainTournId) return (paid, items);
 
         foreach (var level in levels.Distinct())
         {
-            if (level == 0 || Data.TakenLevelRewards.Contains(level)) continue;
+            if (level is <= 0 or > ushort.MaxValue || Data.TakenLevelRewards.Contains(level)) continue;
             if (!GameData.RogueTournExpRewardData.TryGetValue(mainTournId << 16 | level, out var row) ||
-                row.RewardID == 0 || row.Exp > Data.Exp) continue;
+                row.RewardID == 0 || row.Exp > Data.Exp || !GameData.RewardDataData.ContainsKey(row.RewardID)) continue;
             Data.TakenLevelRewards.Add(level);
             paid.Add(level);
             items.AddRange(await Player.InventoryManager!.HandleReward(row.RewardID, true));

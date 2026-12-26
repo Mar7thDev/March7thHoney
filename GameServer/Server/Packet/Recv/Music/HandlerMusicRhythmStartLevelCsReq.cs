@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.MusicRhythm;
 using March7thHoney.GameServer.Server.Packet.Send.Music;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
@@ -9,10 +10,7 @@ public class HandlerMusicRhythmStartLevelCsReq : Handler<MusicRhythmStartLevelCs
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, MusicRhythmStartLevelCsReq req)
     {
-        var curLevel = req.LevelId;
-
-        player.Data.CurMusicLevel = (int)curLevel;
-
-        await connection.SendPacket(new PacketMusicRhythmStartLevelScRsp(curLevel));
+        var response = player.GetComponent<MusicRhythmManager>().Start(req.LevelId);
+        await connection.SendPacket(new PacketMusicRhythmStartLevelScRsp(response));
     }
 }

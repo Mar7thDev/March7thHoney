@@ -3,6 +3,7 @@ using March7thHoney.Data;
 using March7thHoney.Data.Custom;
 using March7thHoney.Database;
 using March7thHoney.Database.StarRoads;
+using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Player.Components;
 using March7thHoney.GameServer.Server.Packet.Send.StarRoads;
@@ -37,11 +38,20 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
     private StarRoadsGalaxyRecord? _record;
     private KECBBHAAKPE _state = new();
     private GIFCIIODCMP? _settlement;
+    private bool _explicitlyClosed;
+
+    // Each operation owns the changes and optional settlement that must reach the client with its reply.
+    internal SemaphoreSlim Requests { get; } = new(1, 1);
 
     public PlayerStarRoadsData Data { get; } =
         DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerStarRoadsData>(player.Uid);
 
     private static StarRoadsConfig Config => GameData.StarRoadsConfig;
+
+    // The hot ActivityPanelCondition sends both the guide and the normal button to StarRoadMainPage
+    // (goto 6433). The guide belongs to a separate module and is not a prerequisite for entering.
+    private bool IsAvailable => Player.Data.Level >= Config.UnlockLevel &&
+                                Config.ActivityModules.Any(MissionManager.IsActivityModuleScheduled);
 
     #region Galaxy map
 
@@ -69,6 +79,7 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
     /// <summary>GFNIJCAGFAP: 1 undiscovered, 2 not unlocked, 3 not started, 4 in progress, 5 finished.</summary>
     private GFNIJCAGFAP GetGalaxyState(StarRoadsGalaxyConfig galaxy)
     {
+        if (!IsAvailable) return GFNIJCAGFAP.Lambcmfdgbg;
         if (Data.Galaxies.TryGetValue(galaxy.Id, out var record))
             return record.IsFinished ? GFNIJCAGFAP.Jclgjkdlkej : GFNIJCAGFAP.Plbakoenhjk;
         return IsUnlocked(galaxy) ? GFNIJCAGFAP.Jhnoikkeiaf : GFNIJCAGFAP.Lambcmfdgbg;
@@ -93,10 +104,11 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
     /// </summary>
     public FBIENCBGMEF? EnterGalaxy(uint galaxyId)
     {
+        if (!IsAvailable) return null;
         var galaxy = Config.GetGalaxy(galaxyId);
         if (galaxy == null || (!Data.Galaxies.ContainsKey(galaxyId) && !IsUnlocked(galaxy))) return null;
 
-        var isFirstEnter = !LoadGalaxy(galaxy);
+        if (!LoadGalaxy(galaxy, out var isFirstEnter)) return null;
         Data.LastPlayedGalaxyId = galaxyId;
         AddTechEffects();
         Settle();
@@ -142,7 +154,15 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
         return proto;
     }
 
-    public void LeaveGalaxy()
+    public Retcode LeaveGalaxy(uint id)
+    {
+        if (id == 0 || id != (_record?.GalaxyId ?? Data.LastPlayedGalaxyId)) return InvalidRequest;
+        DropCurrentGalaxy();
+        _explicitlyClosed = true;
+        return Retcode.RetSucc;
+    }
+
+    private void DropCurrentGalaxy()
     {
         if (_record == null) return;
         Save();
@@ -153,32 +173,40 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
         _settlement = null;
     }
 
-    /// <summary>Makes a galaxy the current one. False when it had to be started from its star map.</summary>
-    private bool LoadGalaxy(StarRoadsGalaxyConfig galaxy)
+    /// <summary>A damaged map must not silently erase completed quests or allow its rewards to be earned again.</summary>
+    private bool LoadGalaxy(StarRoadsGalaxyConfig galaxy, out bool firstVisit)
     {
-        if (_record != null && _record.GalaxyId != galaxy.Id) LeaveGalaxy();
-        _galaxy = galaxy;
-        _income = [];
-        _craftsmen = 0;
-
-        if (Data.Galaxies.TryGetValue(galaxy.Id, out var record) && TryParseState(record, out var state))
+        firstVisit = !Data.Galaxies.TryGetValue(galaxy.Id, out var record);
+        KECBBHAAKPE state;
+        if (record != null)
         {
-            _record = record;
-            _state = state;
-            return true;
+            if (!TryParseState(record, out state) || !HasUniqueBodies(state)) return false;
+        }
+        else
+        {
+            state = CreateState(galaxy);
+            if (!HasUniqueBodies(state)) return false;
+            record = new StarRoadsGalaxyRecord
+            {
+                GalaxyId = galaxy.Id,
+                Coins = galaxy.InitialFund,
+                // The training fleet is available immediately and does not count as planes built.
+                Fleet = galaxy.ThemeResources.GetValueOrDefault(FleetResourceId),
+                NextFacilityId = FirstFacilityId,
+                NextEffectId = 1
+            };
+            foreach (var officer in galaxy.InitOfficers) record.Officers[officer] = 1;
+            Data.Galaxies[galaxy.Id] = record;
         }
 
-        _state = CreateState(galaxy);
-        _record = new StarRoadsGalaxyRecord
-        {
-            GalaxyId = galaxy.Id,
-            Coins = galaxy.InitialFund,
-            NextFacilityId = FirstFacilityId,
-            NextEffectId = 1
-        };
-        foreach (var officer in galaxy.InitOfficers) _record.Officers[officer] = 1;
-        Data.Galaxies[galaxy.Id] = _record;
-        return false;
+        if (_record != null && _record.GalaxyId != galaxy.Id) DropCurrentGalaxy();
+        _explicitlyClosed = false;
+        _galaxy = galaxy;
+        _record = record;
+        _state = state;
+        _income = [];
+        _craftsmen = 0;
+        return true;
     }
 
     private static bool TryParseState(StarRoadsGalaxyRecord record, out KECBBHAAKPE state)
@@ -192,7 +220,7 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
         }
         catch (InvalidProtocolBufferException e)
         {
-            Logger.Error($"Saved star map of galaxy {record.GalaxyId} is unreadable; starting it over.", e);
+            Logger.Error($"Saved star map of galaxy {record.GalaxyId} is unreadable.", e);
             return false;
         }
     }
@@ -203,11 +231,11 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
     /// </summary>
     private bool EnsureGalaxy()
     {
+        if (!IsAvailable || _explicitlyClosed) return false;
         if (_record != null) return true;
         if (!Data.Galaxies.ContainsKey(Data.LastPlayedGalaxyId)) return false;
         var galaxy = Config.GetGalaxy(Data.LastPlayedGalaxyId);
-        if (galaxy == null) return false;
-        LoadGalaxy(galaxy);
+        if (galaxy == null || !LoadGalaxy(galaxy, out _)) return false;
         RefreshDerivedState();
         _changes.Clear();
         return true;
@@ -253,58 +281,6 @@ public partial class StarRoadsManager(PlayerInstance player) : BasePlayerCompone
                 });
                 break;
         }
-    }
-
-    /// <summary>
-    ///     Takes over the map the client uploaded. The client copies the parts it does not compute from what it was given,
-    ///     so those keep the server's value. A snapshot taken before the reply to a build lacks the new facility.
-    /// </summary>
-    private void AcceptState(KECBBHAAKPE? uploaded)
-    {
-        if (uploaded == null || uploaded.KMLMHJHDMCN != _record!.GalaxyId) return;
-
-        var state = uploaded.Clone();
-        state.AGMDLHDNBGK.Clear();
-        state.AGMDLHDNBGK.AddRange(_state.AGMDLHDNBGK);
-        state.GEOAGBJAKOP.Clear();
-        state.GEOAGBJAKOP.AddRange(_state.GEOAGBJAKOP);
-        state.CIMBGKBDDHI = _state.CIMBGKBDDHI;
-        state.HJDNCCJGEAJ = _state.HJDNCCJGEAJ;
-        state.ENPBCDAHJCG = _state.ENPBCDAHJCG;
-
-        var planets = _state.OHJNMOFKFDN.ToDictionary(x => x.LOBPHAPPNNP);
-        foreach (var planet in state.OHJNMOFKFDN)
-        {
-            if (planets.GetValueOrDefault(planet.LOBPHAPPNNP)?.PGDMPAIIIFJ is not { } old) continue;
-            if (old.CONABLKENID == null && old.DDJMHDMIFIH == null) continue;
-            planet.PGDMPAIIIFJ ??= new OHOHFLLGFGP();
-            planet.PGDMPAIIIFJ.CONABLKENID = old.CONABLKENID;
-            planet.PGDMPAIIIFJ.DDJMHDMIFIH = old.DDJMHDMIFIH;
-        }
-
-        foreach (var project in state.CEKAMOBDOFO)
-            if (_state.CEKAMOBDOFO.Any(x => x.LOBPHAPPNNP == project.LOBPHAPPNNP && x.HCOFMFKFMDK))
-                project.HCOFMFKFMDK = true;
-
-        foreach (var old in _state.FAJOJDFNGIB)
-        {
-            var facility = state.FAJOJDFNGIB.FirstOrDefault(x => x.LOBPHAPPNNP == old.LOBPHAPPNNP);
-            if (facility == null)
-            {
-                state.FAJOJDFNGIB.Add(old);
-                continue;
-            }
-
-            facility.IFIGFODOPBB = old.IFIGFODOPBB;
-            if (old.FBPMGFINPCA != null) facility.FBPMGFINPCA = old.FBPMGFINPCA;
-        }
-
-        // A facility taken down in the meantime can still be in an older snapshot.
-        for (var i = state.FAJOJDFNGIB.Count - 1; i >= 0; i--)
-            if (_state.FAJOJDFNGIB.All(x => x.LOBPHAPPNNP != state.FAJOJDFNGIB[i].LOBPHAPPNNP))
-                state.FAJOJDFNGIB.RemoveAt(i);
-
-        _state = state;
     }
 
     private void Save()

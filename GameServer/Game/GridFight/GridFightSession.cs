@@ -614,7 +614,7 @@ public sealed partial class GridFightSession
         SupplyOffer = _catalog.RollSupplyOffer(SupplyOfferCount, _temporarilyUnlockedRestrictedRoleIds)
             .Select(offer => new GridFightSupplyOfferState(offer.RoleId, offer.EquipmentId))
             .ToList();
-        SupplyOffer = ApplyPetPalSupplyRules(SupplyOffer);
+        SupplyOffer = ApplySupplyRoleRules(SupplyOffer);
         SupplyRerollCount = 1;
         return true;
     }
@@ -674,7 +674,7 @@ public sealed partial class GridFightSession
         var role = new GridFightRoleState
         {
             UniqueId = _nextEntityUniqueId++,
-            RoleId = selected.RoleId,
+            RoleId = RoleForThisRun(selected.RoleId),
             Star = Math.Max(selected.Star, 1u),
             Position = GetFreeBenchPosition(),
         };
@@ -774,6 +774,7 @@ public sealed partial class GridFightSession
     public bool TryAddRole(uint roleId, uint star, out GridFightRoleAcquisitionResult acquisition)
     {
         acquisition = GridFightRoleAcquisitionResult.Failed;
+        roleId = RoleForThisRun(roleId);
         if (!GameData.GridFightRoleBasicInfoData.TryGetValue(roleId, out var basic) || basic.SeasonID != Season ||
             // Fake avatars (帕姆王 604202, a 开拓银轨 reward) have no AvatarConfig row in any layout.
             (basic.UsesNativeSkillOverrides && !basic.IsFakeAvatar && !GameData.AvatarConfigData.ContainsKey((int)basic.AvatarID)) ||
@@ -1437,7 +1438,7 @@ public sealed partial class GridFightSession
             var role = new GridFightRoleState
             {
                 UniqueId = _nextEntityUniqueId++,
-                RoleId = slot.RoleId,
+                RoleId = RoleForThisRun(slot.RoleId),
                 Star = PurchaseStar(slot),
                 Position = GetFreeBenchPosition(),
             };
@@ -1939,7 +1940,7 @@ public sealed partial class GridFightSession
             Shop.Add(new GridFightShopSlot
             {
                 Index = (uint)index,
-                RoleId = roles[index].ID,
+                RoleId = RoleForThisRun(roles[index].ID),
                 Star = star,
                 Price = _catalog.GetBuyPrice(roles[index].ID, star),
             });
@@ -1951,6 +1952,7 @@ public sealed partial class GridFightSession
     private HashSet<uint> GetMaxStarExcludedRoleIds()
     {
         var excluded = Roles.Where(role => role.Star >= 3).Select(role => role.RoleId).ToHashSet();
+        if (ChangedFireflyFate && excluded.Contains(FireflyFinalityRoleId)) excluded.Add(FireflyRoleId);
         foreach (var group in _catalog.RoleSwitchGroups)
             if (group.RoleIdList.Any(excluded.Contains))
                 excluded.UnionWith(group.RoleIdList);
@@ -2009,7 +2011,7 @@ public sealed partial class GridFightSession
         SupplyOffer = _catalog.RollSupplyOffer(SupplyOfferCount, _temporarilyUnlockedRestrictedRoleIds)
             .Select(offer => new GridFightSupplyOfferState(offer.RoleId, offer.EquipmentId))
             .ToList();
-        SupplyOffer = ApplyPetPalSupplyRules(SupplyOffer);
+        SupplyOffer = ApplySupplyRoleRules(SupplyOffer);
         SupplyRerollCount = 0;
     }
 

@@ -7,6 +7,14 @@ public static class ServerTimeProvider
 {
     private static readonly string[] DateInputFormats = ["yyyyMMdd", "yyyy-MM-dd"];
 
+    /// <summary>The player's daily reset window, including account time overrides and the configured reset hour.</summary>
+    public static int GetResetDay(PlayerData? data)
+    {
+        var offset = (int)TimeZoneInfo.Local.BaseUtcOffset.TotalHours;
+        var now = DateTimeOffset.FromUnixTimeSeconds(GetServerUnixSec(data));
+        return DateOnly.FromDateTime(now.UtcDateTime.AddHours(offset - ConfigManager.Config.ServerOption.ValidDailyResetHour())).DayNumber;
+    }
+
     public static long GetServerUnixSec(PlayerData? data = null)
     {
         var fixedDate = GetFixedLocalDate(data);

@@ -48,6 +48,9 @@ public static class ChallengePeakMapResolver
             .Select(floor => (Floor: floor, Entrance: EntranceOf(floor.FloorID), Groups: PlaceholderSpot(floor)))
             .Where(x => x.Entrance > 0 && x.Groups.Count > 0)
             .OrderByDescending(x => x.Floor.FloorID)
+            // One season per arena plane. The 5.0 export leaves both 30150001 and 30150002
+            // unclaimed. Consuming both would move the previous season off its own plane.
+            .DistinctBy(x => x.Floor.FloorID / 1000)
             .ToList();
 
         var missing = GameData.ChallengePeakGroupConfigData.Keys

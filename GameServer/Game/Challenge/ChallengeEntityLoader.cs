@@ -20,14 +20,15 @@ public class ChallengeEntityLoader(SceneInstance scene, PlayerInstance player) :
         // Get challenge instance
         if (Player.ChallengeManager!.ChallengeInstance == null) return;
         var instance = Player.ChallengeManager.ChallengeInstance;
-        // Tierce needs the current Scene to fall back when its declared MazeGroupID is missing
-        // from the floor. SceneInstance's ctor runs LoadEntity before Player.SceneInstance is
-        // assigned, so we hand the scene through here.
         if (instance is Instances.ChallengeTierceInstance tierce) tierce.ActiveScene = Scene;
-        LoadGroups.SafeAddRange(Scene.FloorInfo!.Groups.Keys.ToList());
-
-        // Setup first stage
+        if (Scene.FloorInfo is not { } floor) return;
         var stages = instance.GetStageMonsters();
+        // The two Forgotten Hall halves share the arena and even use the same monster slot.
+        // A later SyncEntity must not advertise the other half as an already loaded empty group.
+        var memory = instance is Instances.ChallengeMemoryInstance or
+            Instances.ChallengeTierceInstance { IsStoryMode: false, IsBossMode: false };
+        LoadGroups.SafeAddRange(floor.Groups.Where(pair => !memory || pair.Value.MonsterList.Count == 0 ||
+            stages.ContainsKey(pair.Key)).Select(pair => pair.Key).ToList());
 
         foreach (var stage in stages)
         {

@@ -25,6 +25,9 @@ public class PlayerStarRoadsData : BaseDatabaseDataHelper
 
     public Dictionary<uint, uint> BuiltFacilities { get; set; } = [];
     public long CoinsEarned { get; set; }
+
+    /// <summary>A reread can move the bookmark back while the ending remains completed.</summary>
+    public Dictionary<uint, uint> FictionEndings { get; set; } = [];
 }
 
 [MemoryPackable]
@@ -78,6 +81,21 @@ public partial class StarRoadsGalaxyRecord
 
     /// <summary>Beast theme: stars whose beast is defeated.</summary>
     public List<uint> DefeatedBosses { get; set; } = [];
+
+    // Appended to keep existing MemoryPack galaxy records readable. Their Stories dictionary is
+    // authoritative for old completions because the choices of those stories cannot be reconstructed.
+    public Dictionary<uint, StarRoadsStoryReport> StoryReports { get; set; } = [];
+
+    [MemoryPackOnDeserialized]
+    private void RestoreMissingReports() => StoryReports ??= [];
+}
+
+[MemoryPackable]
+public sealed partial class StarRoadsStoryReport
+{
+    public uint ResultId { get; set; }
+    public List<uint> SequenceIds { get; set; } = [];
+    public List<uint> Choices { get; set; } = [];
 }
 
 [MemoryPackable]

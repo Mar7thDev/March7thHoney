@@ -29,6 +29,8 @@ public class ItemSyncData(ItemData item) : BaseSyncData
             // Pet items are left out of the inventory sync: the official server delivers pet instances only through
             // GetPetDataScRsp / PetDataChangeScNotify, and a pet in material form in material_list makes the Lua of
             // the 4.6 pet page raise a FindPetInstanceByItem error.
+            case ItemMainTypeEnum.Virtual when (VirtualItemEnum)item.ItemId is
+                VirtualItemEnum.RogueRewardKey or VirtualItemEnum.RogueSuperRewardKey:
             case ItemMainTypeEnum.Mission:
             case ItemMainTypeEnum.Material:
             case ItemMainTypeEnum.Usable:

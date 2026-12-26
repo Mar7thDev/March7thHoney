@@ -70,6 +70,7 @@ public sealed partial class GridFightSession
     public uint SpotLightRerollsLeft => _spotLightRerollsLeft;
     public uint SpotLightTargetUniqueId => _spotLightTargetUniqueId;
     public uint SpotLightGrantRoleId => _spotLightGrantRoleId;
+    public uint SpotLightSelectionCount { get; private set; }
     public uint SpotLightReplaceTotal => _spotLightReplaceTotal;
     public uint SpotLightReplaceUsed => _spotLightReplaceUsed;
     public uint SpotLightFreeRefreshTotal => _spotLightFreeRefreshTotal;
@@ -285,6 +286,9 @@ public sealed partial class GridFightSession
             _spotLights.Add(entry);
             changes.Added.Add(entry);
         }
+        // A new choice and a completed replacement each count once. Rerolls and abandoned
+        // replacements never reach this point and the pending queue rejects a replay.
+        if (SpotLightSelectionCount < uint.MaxValue) SpotLightSelectionCount++;
         ApplySpotLightSelectionEffect(spotLightId, role, changes);
         if (spotLightId == HardBattleTreasureSpotLightId || replaced != null)
             if (!changes.UpdatedRoles.Contains(role)) changes.UpdatedRoles.Add(role);
@@ -311,9 +315,9 @@ public sealed partial class GridFightSession
         var next = _catalog.RollRolesByCost(current.Rarity + 1, 1, _temporarilyUnlockedRestrictedRoleIds)
             .FirstOrDefault(candidate => candidate.ID != role.RoleId);
         if (next == null) return;
-        role.RoleId = next.ID;
+        role.RoleId = RoleForThisRun(next.ID);
         foreach (var entry in _spotLights.Where(entry => entry.RoleUniqueId == role.UniqueId))
-            entry.RoleId = next.ID;
+            entry.RoleId = role.RoleId;
         RecalculateRoleSwitches();
         changes.UpdatedRoles.Add(role);
     }

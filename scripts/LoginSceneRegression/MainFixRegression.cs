@@ -54,11 +54,11 @@ internal static class MainFixRegression
             return EntityStores.Map[typeof(T)].LoadAll(db).OfType<T>().Single(data => data.Uid == player.Uid);
         }
 
-        // The 4.8 function-unlock arm is oneof field 15 (4.7 used 10, 4.6 used 1); 3 and 6 are the other two arms.
-        var query = new CommonRogueQueryCsReq { AGFFNBFBHDL = { 3, 15, 6, 15, 999 } };
+        // CommonRogueQuery selects the oneof by its current field number. OSBETAWin4.8.51 moved the unlock arm to 12.
+        var query = new CommonRogueQueryCsReq { AGFFNBFBHDL = { 4, 12, 13, 12, 999 } };
         var queryReply = Response(await Request(new HandlerCommonRogueQueryCsReq(), query),
             CmdIds.CommonRogueQueryScRsp, CommonRogueQueryScRsp.Parser);
-        check("CommonRogueQuery uses the active unlock field 15 and preserves requested order and duplicates",
+        check("CommonRogueQuery uses the active unlock field 12 and preserves requested order and duplicates",
             CCKJAEDDDCL.BBEKBJPHEJKFieldNumber == 12 && CCKJAEDDDCL.MECOEFEJANEFieldNumber == 4 &&
             CCKJAEDDDCL.BMGOLFNGHGHFieldNumber == 13 && queryReply.LFLCDNGALME.Count == 5 &&
             queryReply.LFLCDNGALME[1].BBEKBJPHEJK?.LFCGPOKMJLC.Count == Enum.GetValues<MGJDNGHDIKG>().Length &&
@@ -381,12 +381,17 @@ internal static class MainFixRegression
             player.MissionManager.Data.SetSubMissionStatus(105470307, MissionPhaseEnum.Accept);
             await player.EnterSceneByEntranceId(40571001, 0, 0, false);
             var g5Loaded = player.SceneInstance!.Groups.Contains(5);
-            await player.BattleManager!.StartStage(20571084);
+            // The older client used the alias 20571084. In the 4.8.51 story snapshot the group
+            // itself references the actual StageWin event, 20571085.
+            var related = player.SceneInstance.FloorInfo?.Groups.GetValueOrDefault(5)?.RelatedBattleId;
+            var eventId = related?.Contains(20571084) == true ? 20571084 : 20571085;
+            await player.BattleManager!.StartStage(eventId);
             var battleStageId = player.BattleInstance?.StageId ?? 0;
             player.BattleInstance = null;
             player.RaidManager.Data.CurRaidId = 0;
-            check("40571001 G5 loads for 105470307 and StartStage(20571084) resolves StageWin 20571085x",
-                g5Loaded && battleStageId.ToString().StartsWith("20571085"));
+            check($"40571001 G5 loads for 105470307 and StartStage({eventId}) resolves StageWin 20571085x " +
+                $"(group loaded: {g5Loaded}, stage: {battleStageId})",
+                g5Loaded && related?.Contains(eventId) == true && battleStageId.ToString().StartsWith("20571085"));
         }
         {
             // Synthetic rows: event 99000015 has its own stage and also equals the PlaneEvent key of event

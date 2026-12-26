@@ -1,4 +1,6 @@
 using March7thHoney.Data;
+using March7thHoney.Data.Excel;
+using March7thHoney.Database;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
@@ -12,6 +14,7 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
 {
     /// <summary>Upper bound on one purchase of an item without a pile limit.</summary>
     private const int DefaultMaxBuyCount = 9999;
+    private readonly SemaphoreSlim _skinPurchase = new(1, 1);
 
     public async ValueTask<(Retcode retcode, List<ItemData> items)> BuyItem(int shopId, int goodsId, long count)
     {
@@ -22,6 +25,32 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
         GameData.ItemConfigData.TryGetValue(goods.ItemID, out var itemConfig);
         if (itemConfig == null) return (Retcode.RetItemConfigNotExist, []);
 
+        if (itemConfig.ItemSubType != ItemSubTypeEnum.FlyingSaucerSkin)
+            return await BuyItemCore(goods, itemConfig, count);
+
+        // Shop 379 sells appearance 451001 once. The bag item is also the ownership record for
+        // appearances obtained elsewhere. Never charge again while the first purchase is syncing.
+        if (count != 1) return (Retcode.RetSingleBuyLimit, []);
+        await _skinPurchase.WaitAsync();
+        try
+        {
+            if (OwnsSaucerSkin(goods.ItemID)) return (Retcode.RetBuyTimesLimit, []);
+            using var hold = DatabaseHelper.HoldFlush(Player.Uid);
+            return await BuyItemCore(goods, itemConfig, count);
+        }
+        finally
+        {
+            _skinPurchase.Release();
+        }
+    }
+
+    public bool OwnsSaucerSkin(int itemId) =>
+        GameData.ItemConfigData.GetValueOrDefault(itemId)?.ItemSubType == ItemSubTypeEnum.FlyingSaucerSkin &&
+        Player.InventoryManager?.GetRemovableCount(itemId) > 0;
+
+    private async ValueTask<(Retcode retcode, List<ItemData> items)> BuyItemCore(ShopGoodsConfigExcel goods,
+        ItemConfigExcel itemConfig, long count)
+    {
         var inventory = Player.InventoryManager!;
         var (maxCount, limitRetcode) = itemConfig.ItemMainType switch
         {

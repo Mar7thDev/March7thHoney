@@ -117,6 +117,7 @@ public partial class SceneInstance
         foreach (var (key, value) in persisted)
             result[key] = value;
 
+        if (FloorInfo != null) Player.MissionManager?.ApplyActivityEntranceValues(FloorInfo, result);
         return result;
     }
 
@@ -135,7 +136,7 @@ public partial class SceneInstance
     // Initial snapshots and LOADED notifications must describe the same complete group.
     public SceneEntityGroupInfo BuildEntityGroupInfo(int groupId)
     {
-        var group = new SceneEntityGroupInfo { GroupId = (uint)groupId, State = 1 };
+        var group = new SceneEntityGroupInfo { GroupId = (uint)groupId, State = GetGroupState(groupId) };
         var properties = FloorInfo?.Groups.GetValueOrDefault(groupId)?.GroupPropertyMap;
         var saved = Player.SceneData!.GroupPropertyData.GetValueOrDefault(FloorId, [])
             .GetValueOrDefault(groupId, []);
@@ -173,8 +174,10 @@ public partial class SceneInstance
             DimensionId = (uint)ResolveDimensionId(),
             GameStoryLineId = (uint)(Player.StoryLineManager?.StoryLineData.CurStoryLineId ?? 0),
             // 4.2.0 client expects SceneInfo.SceneIdentifier to be present during scene sync.
+            ContentId = Player.ActivityManager?.CurrentContentId ?? 0,
             SceneIdentifier = new SceneIdentifier
             {
+                ContentId = Player.ActivityManager?.CurrentContentId ?? 0,
                 FloorId = (uint)FloorId,
                 GameStoryLineId = (uint)(Player.StoryLineManager?.StoryLineData.CurStoryLineId ?? 0)
             }
@@ -249,6 +252,8 @@ public partial class SceneInstance
         // A Divergent Universe room publishes the run's drafted blessings plus the avatar-global maze buffs.
         if (GameModeType == GameModeTypeEnum.TournRogue && Player.RogueTournManager?.RunInstance is { } tournRun)
             sceneInfo.SceneBuffInfoList.AddRange(RogueTourn.RogueTournProtoBuilder.BuildSceneBuffs(tournRun, Player));
+        if (GameModeType == GameModeTypeEnum.RelicRogue && Player.RogueTournManager?.ArchivedRun is { } archive)
+            sceneInfo.SceneBuffInfoList.AddRange(RogueTourn.RogueTournProtoBuilder.BuildSceneBuffs(archive, Player));
 
         return sceneInfo;
     }

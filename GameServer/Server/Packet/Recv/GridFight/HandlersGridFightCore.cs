@@ -1,4 +1,3 @@
-using March7thHoney.Data;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Data.Custom;
 using March7thHoney.GameServer.Game.GridFight;
@@ -15,27 +14,8 @@ public sealed class HandlerGridFightGetDataCsReq : GridFightHandler<GridFightGet
 {
     protected override async Task OnGridFightHandle(Connection connection, PlayerInstance player, GridFightGetDataCsReq request)
     {
-        await FinishTutorialStageQuests(player);
+        if (player.GridFightManager is { } manager) await manager.SyncEntryQuests();
         await connection.SendPacket(new PacketGridFightGetDataScRsp(player));
-    }
-
-    /// <summary>
-    ///     GetData reports every tutorial stage as finished (GridFightManager.BuildSystemInfo), but the stage reward
-    ///     quests 7303101/7303102 (FinishType GridFightDivisionStageFinish) were never completed, and the resident
-    ///     map entry keeps the "start" button on the tutorial page until they are. Finish them to match.
-    /// </summary>
-    private static async ValueTask FinishTutorialStageQuests(PlayerInstance player)
-    {
-        if (player.QuestManager is not { } quests || player.GridFightManager is not { } manager) return;
-        var finishedStages = manager.Catalog.CompletedTutorialStages.Select(stage => (int)stage.DivisionId).ToHashSet();
-        foreach (var quest in GameData.QuestDataData.Values)
-        {
-            if (!GameData.FinishWayData.TryGetValue(quest.FinishWayID, out var finishWay) ||
-                finishWay.FinishType != MissionFinishTypeEnum.GridFightDivisionStageFinish ||
-                !finishedStages.Contains(finishWay.ParamInt1))
-                continue;
-            await quests.FinishQuest(quest.QuestID);
-        }
     }
 }
 
@@ -129,6 +109,15 @@ public sealed class HandlerGridFightHandlePendingActionCsReq : GridFightHandler<
         }
         if (session != null && request.TraitEffectSelectEnhanceAction != null)
         {
+            if (session.SeasonTwoPending?.Kind == GridFightSeasonTwoPendingKind.FireflyFate)
+            {
+                var sync = manager.HandleFireflyFate(request.QueuePosition,
+                    request.TraitEffectSelectEnhanceAction.EnhanceOptionId);
+                if (sync != null)
+                    await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(sync));
+                await SendResponse(connection, request.QueuePosition, sync != null);
+                return;
+            }
             if (session.FateDivinerPending != null)
             {
                 var fate = session.ResolveFateDivinerEnhance(
@@ -208,6 +197,8 @@ public sealed class HandlerGridFightHandlePendingActionCsReq : GridFightHandler<
                 await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(
                     manager.BuildSupplySelectionSync(request.QueuePosition, indices[0], selection)));
             await SendResponse(connection, request.QueuePosition, selection.Success);
+            if (selection.Success && selection.Acquisition.MergeSteps.Count > 0)
+                await manager.ObserveRun(session, merges: selection.Acquisition.MergeSteps);
             return;
         }
         if (session != null && await TryHandleSeasonTwoPending(connection, manager, session, request)) return;
@@ -504,6 +495,8 @@ public sealed class HandlerGridFightBuyGoodsCsReq : GridFightHandler<GridFightBu
         var response = new GridFightBuyGoodsScRsp { Retcode = acquisition.Success ? 0 : (uint)Retcode.RetFail };
         response.GoodsIndexList.Add(indices);
         await connection.SendPacket(BasePacket.Create(CmdIds.GridFightBuyGoodsScRsp, response));
+        if (acquisition.Success && acquisition.MergeSteps.Count > 0 && manager.Session is { } session)
+            await manager.ObserveRun(session, merges: acquisition.MergeSteps);
     }
 }
 
@@ -579,6 +572,7 @@ public sealed class HandlerGridFightBuyExpCsReq : GridFightHandler<GridFightBuyE
                 levelChanged: session!.PlayerLevel != previousLevel)));
         await connection.SendPacket(BasePacket.Create(CmdIds.GridFightBuyExpScRsp,
             new GridFightBuyExpScRsp { Retcode = success ? 0 : (uint)Retcode.RetFail }));
+        if (success) await manager.RecordGuideEvent(MissionFinishTypeEnum.GridFightBuyExp);
     }
 }
 

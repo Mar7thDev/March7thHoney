@@ -384,6 +384,9 @@ public sealed partial class GridFightSession
             SpotLightRerollsLeft = _spotLightRerollsLeft,
             SpotLightTargetUniqueId = _spotLightTargetUniqueId,
             SpotLightGrantRoleId = _spotLightGrantRoleId,
+            SpotLightSelectionCount = SpotLightSelectionCount,
+            FireflyDecision = _fireflyDecision,
+            FireflyCandidateUid = _fireflyCandidateUid,
             SpotLightReplaceTotal = _spotLightReplaceTotal,
             SpotLightReplaceUsed = _spotLightReplaceUsed,
             SpotLightFreeRefreshTotal = _spotLightFreeRefreshTotal,
@@ -761,6 +764,11 @@ public sealed partial class GridFightSession
         _spotLightRerollsLeft = s.SpotLightRerollsLeft;
         _spotLightTargetUniqueId = s.SpotLightTargetUniqueId;
         _spotLightGrantRoleId = s.SpotLightGrantRoleId;
+        // A legacy save proves only the existing selections. A replacement charge may have
+        // been spent just before saving, while its selection was still pending.
+        SpotLightSelectionCount = Math.Max(s.SpotLightSelectionCount, (uint)(s.SpotLights?.Count ?? 0));
+        _fireflyDecision = s.FireflyDecision;
+        _fireflyCandidateUid = s.FireflyCandidateUid;
         _spotLightReplaceTotal = s.SpotLightReplaceTotal;
         _spotLightReplaceUsed = s.SpotLightReplaceUsed;
         _spotLightFreeRefreshTotal = s.SpotLightFreeRefreshTotal;

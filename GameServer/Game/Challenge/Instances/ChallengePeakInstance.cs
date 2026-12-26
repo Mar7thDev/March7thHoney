@@ -120,6 +120,8 @@ public class ChallengePeakInstance : BaseChallengeInstance
 
     public override async ValueTask OnBattleEnd(BattleInstance battle, PVEBattleResultCsReq req)
     {
+        // A completed attempt owns one result even if a late battle callback is delivered again.
+        if (Peak.CurStatus == (int)ChallengeStatus.ChallengeFinish) return;
         switch (req.EndStatus)
         {
             case BattleEndStatus.BattleEndWin:

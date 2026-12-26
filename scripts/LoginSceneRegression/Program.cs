@@ -86,7 +86,7 @@ Environment.CurrentDirectory = scratch;
 var config = ConfigManager.Config;
 config.Path.ConfigPath = scratch;
 config.Path.LanguagePath = Path.Combine(repository, "Config/Languages");
-config.Path.ResourcePath = Path.Combine(repository, "Resources");
+config.Path.ResourcePath = OptionValue("--resources") ?? Path.Combine(repository, "Resources");
 config.Path.DatabasePath = scratch;
 config.Path.LogPath = Path.Combine(scratch, "Logs");
 config.Database.DatabaseType = "sqlite";
@@ -459,6 +459,7 @@ var magicStart = await magicPlayer.RogueMagicManager!.StartRun(magicAreaId, 1, [
 Check("RogueMagic area data builds a playable run",
     magicStart.Ret == Retcode.RetSucc && magicStart.Run?.Layers.Count > 0);
 
+ServerUtils.InitializeHandlers();
 await RogueTournRegression.Run(Check, Path.Combine(repository, "Config"));
 await ChallengeRegression.Run(Check);
 await NewPlayerBatchRegression.Run(Path.Combine(scratch, "regression.db"), Check);
@@ -754,12 +755,25 @@ if (GameData.ChallengePeakGroupConfigData.ContainsKey(11))
 // 19/20/21 standing on one spot), with the knight stages in group 19 and the king in group 20.
 if (GameData.ChallengePeakGroupConfigData.ContainsKey(12))
 {
+    var nextSeason = GameData.ChallengePeakGroupConfigData.ContainsKey(13);
+    if (nextSeason)
+    {
+        var season = GameData.ChallengePeakGroupConfigData[13];
+        Check("the newest Anomaly Arbitration season uses the 5.0 arena and spawns its configured encounters",
+            GameData.IsChallengePeakGroupAvailable(13) && GameData.GetCurrentChallengePeakGroupId() == 13 &&
+            season.MapEntranceID == 3015002 && GameData.FloorInfoData.TryGetValue("P30150_F30150002", out var arena) &&
+            season.PreLevelIDList.Append(season.BossLevelID).All(id =>
+                GameData.ChallengePeakConfigData.TryGetValue(id, out var level) &&
+                level.GetMazeGroupId() == (id == season.BossLevelID ? 18 : 17) &&
+                arena.Groups.ContainsKey(level.GetMazeGroupId()) &&
+                level.ChallengeMonsters.GetValueOrDefault(level.GetMazeGroupId()) is { Count: > 0 }));
+    }
     int[] group12Ids = [1201, 1202, 1203, 1204];
     var group12Levels = group12Ids.Select(id => GameData.ChallengePeakConfigData.GetValueOrDefault(id)).ToList();
-    Check("Anomaly Arbitration group 12 is derived from the resources and is the current season",
+    Check("Anomaly Arbitration group 12 stays on its original plane when another season opens",
         GameData.ChallengePeakOverrideConfig.ChallengePeak.All(g => g.GroupId != 12)
         && GameData.ChallengePeakDerivedGroups.Any(g => g.GroupId == 12)
-        && GameData.IsChallengePeakGroupAvailable(12) && GameData.GetCurrentChallengePeakGroupId() == 12
+        && GameData.IsChallengePeakGroupAvailable(12) && GameData.GetCurrentChallengePeakGroupId() == (nextSeason ? 13 : 12)
         && GameData.ChallengePeakGroupConfigData[12].MapEntranceID == 3014801);
     Check("Anomaly Arbitration group 12 knights fight in group 19 and the king in group 20 of floor 30148001",
         GameData.FloorInfoData.TryGetValue("P30148_F30148001", out var peakFloor12)
@@ -771,6 +785,7 @@ if (GameData.ChallengePeakGroupConfigData.ContainsKey(12))
         && GameData.ChallengePeakConfigData[1204].BossExcel != null);
     Check("Anomaly Arbitration group 12 floor builds a scene at its entrance",
         GameData.MazePlaneData.ContainsKey(30148)
+        && peakFloor12 != null
         && new SceneInstance(player, GameData.MazePlaneData[30148], 30148001, 3014801).FloorInfo == peakFloor12);
 
     // The rule is checked against the hand-written seasons: with 9-12 unpinned it gives back their entries.
@@ -1591,11 +1606,41 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         }
     }
 
-    ServerUtils.InitializeHandlers();
     await MainFixRegression.Run(scratch, serverPeer, Check, SentFrames);
     await SharedConfigRegression.Run(Check);
+    await VersionRewardRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await MultipleDropRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await ActivityEntryRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await ActivityEntranceRegression.Run(Check);
+    await SceneDepartureRegression.Run(Check);
+    await GridFightEntranceRegression.Run(serverPeer, Check, SentFrames);
+    await LimaoNewsRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await TrackPhotoRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await StarFightRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await MusicRhythmRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await StarRoadsRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await FlyingSaucerRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await World701Regression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await World701BranchesRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await ChallengeChiefRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await AvatarEnhancementRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await ChallengeHorizRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await ClockParkRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await SpaceZooRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await PlayerReturnRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await PlanarRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await BoxingClubRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    Check("Aetherium Wars answers the roster, lineups, encounter, training and challenge requests",
+        new[] { CmdIds.GetAetherDivideInfoCsReq, CmdIds.SetAetherDivideLineUpCsReq, CmdIds.StartAetherDivideSceneBattleCsReq,
+            CmdIds.StartAetherDivideChallengeBattleCsReq, CmdIds.AetherDivideSpiritExpUpCsReq,
+            CmdIds.GetAetherDivideChallengeInfoCsReq }.All(id => HandlerManager.GetHandler(id) != null));
+    await TreasureDungeonRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await AetherGymRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await TarotBookRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await SwordTrainingRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await ActivityBangbooRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await RealityShowRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await ForgottenHallRegression.Run(serverPeer, Check, SentFrames);
     // 4.7 activity data queries sent at login (obfuscated names, so the generic empty reply skips them): both
     // must be answered or the client keeps its loading spinner up.
     var activityQueryReplies = (await SentFrames(() => new March7thHoney.GameServer.Server.Packet.Recv.RealityShow
@@ -1618,17 +1663,14 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         voracityReplies.Any(frame => frame.Id == CmdIds.GetActivityVoracityInvasionDataScRsp &&
                                      GetActivityVoracityInvasionDataScRsp.Parser.ParseFrom(frame.Body) is { Retcode: 0 } progress &&
                                      Math.Abs(progress.LBEGAHHDKBE - DateTimeOffset.UtcNow.ToUnixTimeSeconds()) < 60));
-    // Player return (循行归程) is not implemented server-side; its modules must stay off the schedule, otherwise the
-    // client falls back to the 3.6 return page whose bundle the 4.7 client no longer ships (black screen).
-    // 1001901 = PlayerReturnPanel, 1018301/1018401/1018501 = PlayerReturnConfig 29/30/31
-    // (ExcelOutput/PlayerReturnConfig.json).
+    // The 4.8.51 return event is term 32. Older modules select a legacy panel that this client lacks.
     int[] playerReturnModules = [1001901, 1018301, 1018401, 1018501];
     using var scheduleJson = System.Text.Json.JsonDocument.Parse(
         File.ReadAllText(Path.Combine(repository, "Config/Custom/ActivityConfig.json")));
     var scheduledModules = scheduleJson.RootElement.GetProperty("scheduleData").EnumerateArray()
         .Select(row => row.GetProperty("activityId").GetInt32()).ToHashSet();
-    Check("activity schedule carries no player-return module",
-        scheduledModules.Count > 0 && playerReturnModules.All(id => !scheduledModules.Contains(id)));
+    Check("the activity schedule offers the current return term without obsolete return panels",
+        scheduledModules.Contains(1020201) && playerReturnModules.All(id => !scheduledModules.Contains(id)));
     // GridFight season 2. The map console (Prop_Common_GridFightConsole_01) raises OpenNewUI only when
     // ByCompareMainMissionState(GridFight_Tutorial_Main_Mission_Id) holds; its omitted MainMissionState is the class
     // default Finish, so the finished tutorial main mission must reach the client as finished (hidden, the console
@@ -3437,18 +3479,38 @@ int[] trialModules = [2000603, 2001101, 2001102, 2001103, 2001104, 2001105, 2001
 Check("activity schedule lists every Role Trial module", schedule != null &&
     trialModules.All(id => schedule.ScheduleData.Any(row => row.ActivityId == id && row.PanelId is 20011 or 20016 or 20024 or 20027)));
 
-// Banners.json is parsed row by row and a bad row is only skipped with a warning, so check that every pool survives
-// loading and only references avatars and light cones present in the resource cache.
-// GachaModule._CmdGetGachaInfoScRsp looks every gacha_id up in the client's GachaBasicInfo and throws on the first
-// unknown one, which drops the whole list, so the ids have to come from that table. The OSBETAWin4.8.51 table has
-// only 1001, 4001, 2001/2002 and 3001/3002, so only the standard pool is configured.
-File.Copy(Path.Combine(repository, "Config/Custom/Banners.json"), Path.Combine(scratch, "Custom/Banners.json"));
+// One unknown GachaID can prevent the client from rendering the entire list. The set belongs
+// to the selected export, while Banners.json determines which of those pools are open.
+var bannerPath = Path.Combine(scratch, "Custom/Banners.json");
+File.Copy(Path.Combine(repository, "Config/Custom/Banners.json"), bannerPath);
 var banners = ResourceManager.LoadBanners();
-int[] bannerIds = [1001];
-Check("banner config loads only pools the 4.8.51 client knows, with known rate-up items",
-    banners.Banners.Select(b => b.GachaId).Order().SequenceEqual(bannerIds) &&
-    banners.Banners.All(b => b.RateUpItems5.Concat(b.RateUpItems4).Concat(b.PrizeItems)
+using var bannerJson = JsonDocument.Parse(File.ReadAllBytes(bannerPath));
+var bannerRows = bannerJson.RootElement;
+if (bannerRows.ValueKind == JsonValueKind.Object)
+    bannerRows = bannerRows.TryGetProperty("Banners", out var rows) ? rows : bannerRows.GetProperty("banners");
+Check("every banner loads once and references known items",
+    banners.Banners.Count > 0 && banners.Banners.Count == bannerRows.GetArrayLength() &&
+    banners.Banners.Select(b => b.GachaId).Distinct().Count() == banners.Banners.Count &&
+    banners.Banners.All(b => b.GachaId > 0 && b.RateUpItems5.Concat(b.RateUpItems4).Concat(b.PrizeItems)
         .All(id => GameData.AvatarConfigData.ContainsKey(id) || GameData.EquipmentConfigData.ContainsKey(id))));
+// Exclude merged trial (7xxx) and Trailblazer (8xxx) entries from featured characters.
+Check("character event pools feature playable five-star avatars",
+    banners.Banners.Where(b => b.GachaType is GachaTypeEnum.AvatarUp or GachaTypeEnum.CollaborationAvatarUp)
+        .All(b => b.RateUpItems5.Count == 1 && b.RateUpItems5.All(id => id < 7000 &&
+            GameData.AvatarConfigData.GetValueOrDefault(id)?.Rarity == RarityEnum.CombatPowerAvatarRarityType5)));
+if (ResourcePaths.FindExcel("GachaBasicInfo.json") is { } gachaTable)
+{
+    using var clientPools = JsonDocument.Parse(File.ReadAllBytes(gachaTable.FullName));
+    var types = clientPools.RootElement.EnumerateArray().ToDictionary(
+        row => row.GetProperty("GachaID").GetInt32(), row => row.GetProperty("GachaType").GetString());
+    foreach (var banner in banners.Banners)
+        Check($"banner {banner.GachaId} matches the client pool type",
+            types.GetValueOrDefault(banner.GachaId) == banner.GachaType.ToString());
+}
+else if (OptionValue("--resources") != null)
+    Check("the selected client export contains GachaBasicInfo.json", false);
+else
+    Console.WriteLine("SKIP: client banner compatibility requires GachaBasicInfo.json");
 
 var fakeRaw = Path.Combine(scratch, "fake-raw");
 Directory.CreateDirectory(Path.Combine(fakeRaw, "ExcelOutputGameCore"));
@@ -3641,6 +3703,38 @@ using (var trialClientPeer = new KcpConversation(endpoint, trialInbound, options
     Check("uncleared trial reward is refused", unclearedClaim.Retcode == (uint)Retcode.RetFail && unclearedClaim.StageId == 315130);
     var displayClaim = Claim(await TakeReward(313079));
     Check("non-trial reward claim is invalid", displayClaim.Retcode == (uint)Retcode.RetReqParaInvalid && displayClaim.StageId == 313079);
+
+    // 4.8.51 ActivityConfig, ActivityPanel and ActivityModuleDemo agree on these additional trials.
+    // Enter through the normal request and leave each trial without granting a clear.
+    (int Panel, int Module, int Stage)[] betaTrials =
+    [
+        (20027, 2002501, 313070), (20027, 2002502, 313120), (20027, 2002601, 313060),
+        (20030, 2002801, 313080), (20030, 2002901, 313040), (20030, 2002803, 313010),
+        (20033, 2003101, 313090), (20033, 2003201, 313150), (20036, 2003401, 313100),
+        (20036, 2003501, 313140), (20039, 2003701, 312210), (20039, 2003801, 312180),
+        (20039, 2003701, 312211), (20042, 2004001, 312200), (20042, 2004002, 312230),
+        (20042, 2004101, 312220), (20046, 2004401, 313170), (20049, 2004701, 313130),
+        (20049, 2004801, 312250), (20052, 2005001, 314010), (20052, 2005101, 314020),
+        (20056, 2005401, 314030), (20056, 2005501, 314040),
+    ];
+    foreach (var (panel, module, stage) in betaTrials)
+    {
+        var active = schedule?.ScheduleData.Any(row => row.PanelId == panel && row.ActivityId == module) == true;
+        var response = StartRsp(await Capture(() => Start(stage)));
+        var betaScene = trialPlayer.SceneInstance;
+        var monsters = betaScene?.Entities.Values.OfType<EntityMonster>().Where(m => m.IsAlive).ToList() ?? [];
+        var team = trialPlayer.LineupManager?.GetCurLineup();
+        var battle = team == null ? null : new BattleInstance(trialPlayer, team, monsters);
+        Check($"panel {panel} module {module} enters a playable trial {stage}",
+            active && response.Retcode == 0 && trialData.CurTrialStageId == stage &&
+            betaScene?.Excel.PlaneType == PlaneTypeEnum.TrialActivity && monsters.Count > 0 &&
+            team?.BaseAvatars?.Count > 0 && battle is { StageId: > 0, IsTrialActivityBattle: true });
+        if (response.Retcode == 0)
+            await Capture(() => Send(new HandlerLeaveTrialActivityCsReq(), new LeaveTrialActivityCsReq { StageId = (uint)stage }));
+        Check($"trial {stage} returns to its original floor without a false clear",
+            trialData.CurTrialStageId == 0 && trialPlayer.Data.EntryId == TrialReturnEntry &&
+            trialData.Activities.All(r => r.StageId != stage));
+    }
 
     await Capture(() => Start(315130));
     trialPlayer.Connection = null;
@@ -3853,11 +3947,12 @@ using (var petClientPeer = new KcpConversation(endpoint, petInbound, options))
 
     var petA = blindBoxPetItems[0];
     var petB = blindBoxPetItems[1];
+    var petInventory = petPlayer.InventoryManager ?? throw new InvalidOperationException("Missing pet inventory.");
     var granted = await CapturePet(async () =>
     {
-        await petPlayer.InventoryManager!.AddItem(petA, 1, false);
-        await petPlayer.InventoryManager.AddItem(petA, 1, false);
-        await petPlayer.InventoryManager.AddItems([new() { ItemId = petB, Count = 1 }, new() { ItemId = gen1PetItems[0], Count = 1 }], false);
+        await petInventory.AddItem(petA, 1, false);
+        await petInventory.AddItem(petA, 1, false);
+        await petInventory.AddItems([new() { ItemId = petB, Count = 1 }, new() { ItemId = gen1PetItems[0], Count = 1 }], false);
     });
     var addedPets = granted.Where(p => p.Id == CmdIds.PetDataChangeScNotify)
         .SelectMany(p => PetDataChangeScNotify.Parser.ParseFrom(p.Body).DGNGMJMPFGK)
@@ -3871,7 +3966,7 @@ using (var petClientPeer = new KcpConversation(endpoint, petInbound, options))
         .All(p => PlayerSyncScNotify.Parser.ParseFrom(p.Body).MaterialList.All(m => !petMaterialIds.Contains(m.Tid))));
     var bag = GetBagScRsp.Parser.ParseFrom(new PacketGetBagScRsp(petPlayer).Data);
     Check("pet items are kept server-side but left out of GetBagScRsp", bag.MaterialList.All(m => !petMaterialIds.Contains(m.Tid))
-        && petPlayer.InventoryManager.GetItem(petA)?.Count == 2 && petPlayer.InventoryManager.GetItem(gen1PetItems[0])?.Count == 1);
+        && petInventory.GetItem(petA)?.Count == 2 && petInventory.GetItem(gen1PetItems[0])?.Count == 1);
 
     var petData = Last(await Request(new HandlerGetPetDataCsReq(), new GetPetDataCsReq()), CmdIds.GetPetDataScRsp,
         GetPetDataScRsp.Parser);
@@ -3923,13 +4018,13 @@ using (var petClientPeer = new KcpConversation(endpoint, petInbound, options))
     Check("blind box data answers the live pool 1001", pool.CEGOIBGJDBO.Count == 1 && pool.CEGOIBGJDBO[0].PoolId == 1001
         && pool.CEGOIBGJDBO[0].EndTime > Extensions.GetUnixSec());
 
-    await petPlayer.InventoryManager.RemoveItem(petB, 1);
+    await petInventory.RemoveItem(petB, 1);
     Check("removing a pet copy drops its instance and prunes it from the lineup", pets.Data.Instances.Count == 2
         && pets.Data.Instances.All(i => i.PetId == petA) && pets.Data.Lineup.Select(s => s.UniqueId).SequenceEqual(instanceIds.Take(2)));
 
     // relic presets
     var relicId = GameData.RelicConfigData.Keys.First(id => GameData.ItemConfigData.ContainsKey(id));
-    var relic = await petPlayer.InventoryManager.AddItem(relicId, 1, false);
+    var relic = await petInventory.AddItem(relicId, 1, false);
     var presetAdd = Last(await Request(new HandlerRelicPresetAddPlanCsReq(), new RelicPresetAddPlanCsReq
     {
         AvatarId = 1001, Name = "preset", RelicIds = { (uint)relic!.UniqueId }
@@ -3954,8 +4049,8 @@ using (var petClientPeer = new KcpConversation(endpoint, petInbound, options))
         presetAdd.Retcode == 0 && presetAdd.RelicPlan.RelicIds.SequenceEqual([(uint)relic.UniqueId])
         && foreignRelic.Retcode == (uint)Retcode.RetReqParaInvalid && unownedAvatar.Retcode == (uint)Retcode.RetReqParaInvalid
         && emptyUpdate.Retcode == (uint)Retcode.RetFail && renamed.Retcode == 0 && renamed.Name == "renamed"
-        && petPlayer.InventoryManager.Data.RelicPresetPlans.Count == 1
-        && petPlayer.InventoryManager.Data.RelicPresetPlans.Values.Single().Name == "renamed");
+        && petInventory.Data.RelicPresetPlans.Count == 1
+        && petInventory.Data.RelicPresetPlans.Values.Single().Name == "renamed");
 
     // lineup favourite
     var favourite = Last(await Request(new HandlerMarkPresetLineupCsReq(), new MarkPresetLineupCsReq { Index = 2, IsFavourite = true }),
@@ -4293,9 +4388,15 @@ if (GameData.FloorInfoData.TryGetValue("P20581_F20581001", out var diceFloor)
     var closedGroups = DiceMapGroups();
     dicePlayer.MissionManager.Data.SetMainMissionStatus(8048209, MissionPhaseEnum.None);
     dicePlayer.MissionManager.Data.EnableMissionOverride = null;
-    GameData.ActivityConfig = cachedSchedule;
     Check("with missions enabled the entrance group is absent before its hub mission, and listed while it runs or after it was closed",
         !notReachedGroups.Contains(159) && runningGroups.Contains(159) && closedGroups.Contains(159));
+
+    var diceAnchor = diceFloor.GetAnchorInfo(159, 1)?.ToPositionProto();
+    var diceVisit = await dicePlayer.TryEnterScene(2058105, 0, false);
+    Check("entering DiceyDungeon reaches the standing entrance anchor and keeps its group visible",
+        diceVisit.Success && dicePlayer.SceneInstance is { FloorId: 20581001, IsLoaded: true } &&
+        diceAnchor != null && diceAnchor.ToProto().Equals(dicePlayer.Data.Pos?.ToProto()) && DiceMapGroups().Contains(159));
+    GameData.ActivityConfig = cachedSchedule;
 }
 else
 {
@@ -4428,7 +4529,7 @@ using (var diceClientPeer = new KcpConversation(endpoint, diceInbound, options))
         var won = await Finish(1, node, true, 600);
         if (won.NBNKLEBNPFA?.DPLODKBIJDI is { } skillChoice) await Select(GiveUp());
         if (node == 105) Check("the elite node 105 draws three miracles from avatar 1's pool",
-            won.NBNKLEBNPFA.CACADJOIHHI?.GGBGEJIIKFN is { Count: 3 } drawn && drawn.All(id => id is >= 121 and <= 125));
+            won.NBNKLEBNPFA?.CACADJOIHHI?.GGBGEJIIKFN is { Count: 3 } drawn && drawn.All(id => id is >= 121 and <= 125));
         var current = (await GetDice()).NBNKLEBNPFA;
         if (current?.CACADJOIHHI is { } miracleChoice) await Select(PickMiracle(miracleChoice.GGBGEJIIKFN[0]));
     }

@@ -36,6 +36,10 @@ The gate runs, in order:
 
 The tests use only temporary databases, in-memory resources and each regression's own isolated configuration. Nothing is deployed.
 
+### Scene state and exploration
+
+Run `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` separately to focus on field interactions. Synthetic groups and a temporary SQLite database exercise defeat records, missing drop rows, repeatable farm targets, GM copies, grouped and listed kills, mode-specific quests, event-stage targets, puzzle chests and prop collection. The checks read the flushed scene back from disk. They do not run the game client or validate the timing of its camera and battle animations.
+
 ### UDP session boundary
 
 The KCP conversation ID is used only for routing; another source IP or port can no longer inject data into an existing session. Both channel types compare the endpoint recorded at creation before parsing and queueing. The test injects synthetic data into the in-memory receive queue only and sends no network traffic. A client whose IP or port changes must handshake again, which matches the channel's fixed send destination.

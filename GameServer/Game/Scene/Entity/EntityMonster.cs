@@ -2,7 +2,6 @@ using March7thHoney.Data;
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
-using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Scene.Component;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
@@ -27,6 +26,7 @@ public class EntityMonster(
     public NPCMonsterDataExcel MonsterData { get; set; } = excel;
     public MonsterInfo Info { get; set; } = info;
     public SceneBuff? TempBuff { get; set; }
+    private readonly Lock _killLock = new();
     public bool IsAlive { get; private set; } = true;
 
     public int EventId { get; set; } = info.EventID;
@@ -172,29 +172,44 @@ public class EntityMonster(
         return Info.EventID;
     }
 
-    public async ValueTask<List<ItemData>> Kill(bool sendPacket = true, bool removeFromScene = true)
+    public async ValueTask<List<ItemData>> Kill(bool sendPacket = true, bool removeFromScene = true,
+        bool grantLoot = true)
     {
-        if (removeFromScene) IsAlive = false;
-
-        GameData.MonsterDropData.TryGetValue(MonsterData.ID * 10 + Scene.Player.Data.WorldLevel, out var dropData);
-        if (dropData == null) return [];
-        var dropItems = dropData.CalculateDrop();
-        await Scene.Player.InventoryManager!.AddItems(dropItems, sendPacket);
-
-        // TODO: Rogue support
-        // call mission handler; a GM-spawned copy borrows a real monster's group/instance and must not count as it
-        if (!IsGmSpawned)
-            await Scene.Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.KillMonster, this);
-        if (removeFromScene)
+        // A joined battle and a direct kill can refer to the same entity. Claim its death before the first
+        // asynchronous callback. An active farm source stays alive for the next paid battle.
+        lock (_killLock)
         {
-            if (!IsGmSpawned && Scene.FloorInfo?.Groups.TryGetValue(GroupId, out var group) == true)
+            if (!IsAlive) return [];
+            if (removeFromScene) IsAlive = false;
+        }
+
+        // Some story NPCs have no MonsterDrop entry at any world level. Their defeat still drives the level.
+        // The rocket board drops its own ammunition and cannot also farm ordinary battle loot.
+        var dropItems = grantLoot
+            ? GameData.MonsterDropData.GetValueOrDefault(MonsterData.ID * 10 + Scene.Player.Data.WorldLevel)
+                ?.CalculateDrop() ?? []
+            : [];
+        if (dropItems.Count > 0) await Scene.Player.InventoryManager!.AddItems(dropItems, sendPacket);
+        if (!removeFromScene) return dropItems;
+
+        // A GM copy borrows a real monster's group and instance. Only the authored monster owns those effects.
+        if (!IsGmSpawned)
+        {
+            if (Scene.FloorInfo?.Groups.TryGetValue(GroupId, out var group) == true)
             {
+                // Completing a kill objective can reload the group immediately.
                 Scene.NoteMonsterDefeated(group, InstId);
                 await Scene.UnlockTreasureOnMonsterDie(group);
+                if (Scene.FloorId == 44305001 && GroupId == 12)
+                    await Scene.OnFilmingMonsterDefeated(this);
             }
 
-            await Scene.RemoveEntity(this);
+            if (Scene.Player.MissionManager is { } missions)
+                await missions.OnMonsterDefeated(this);
         }
+
+        if (Scene.Entities.GetValueOrDefault(EntityId) == this)
+            await Scene.RemoveEntity(this);
         return dropItems;
     }
 }

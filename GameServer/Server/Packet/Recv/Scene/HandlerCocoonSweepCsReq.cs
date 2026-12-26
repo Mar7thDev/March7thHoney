@@ -33,6 +33,8 @@ public class HandlerCocoonSweepCsReq : Handler<CocoonSweepCsReq>
 
         await player.SpendStamina(count * config.StaminaCost);
 
-        await connection.SendPacket(new PacketCocoonSweepScRsp((int)req.CocoonId, count, drops));
+        var bonus = player.ActivityManager is { } activities
+            ? await activities.GrantCocoonBonus(config, count) : [];
+        await connection.SendPacket(new PacketCocoonSweepScRsp((int)req.CocoonId, count, drops, bonus));
     }
 }

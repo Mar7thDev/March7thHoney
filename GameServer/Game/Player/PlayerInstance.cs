@@ -38,6 +38,18 @@ using March7thHoney.GameServer.Game.Activity.DiceyDungeon;
 using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Activity.RealityShow;
 using March7thHoney.GameServer.Game.Activity.StarRoads;
+using March7thHoney.GameServer.Game.Activity.LimaoNews;
+using March7thHoney.GameServer.Game.Activity.TrackPhoto;
+using March7thHoney.GameServer.Game.Activity.StarFight;
+using March7thHoney.GameServer.Game.Activity.MusicRhythm;
+using March7thHoney.GameServer.Game.Activity.SwordTraining;
+using March7thHoney.GameServer.Game.Activity.SpaceZoo;
+using March7thHoney.GameServer.Game.Activity.ClockPark;
+using March7thHoney.GameServer.Game.Activity.PlayerReturn;
+using March7thHoney.GameServer.Game.Activity.AetherDivide;
+using March7thHoney.GameServer.Game.Activity.BoxingClub;
+using March7thHoney.GameServer.Game.Activity.TreasureDungeon;
+using March7thHoney.GameServer.Game.Activity.TarotBook;
 using March7thHoney.GameServer.Game.Activity.VersionReward;
 using March7thHoney.GameServer.Game.Pet;
 using March7thHoney.GameServer.Game.DailyActive;
@@ -271,6 +283,18 @@ public partial class PlayerInstance(PlayerData data)
         Components.Add(new DiceyDungeonManager(this));
         Components.Add(new RealityShowManager(this));
         Components.Add(new StarRoadsManager(this));
+        Components.Add(new LimaoNewsManager(this));
+        Components.Add(new TrackPhotoManager(this));
+        Components.Add(new StarFightManager(this));
+        Components.Add(new MusicRhythmManager(this));
+        Components.Add(new SwordTrainingManager(this));
+        Components.Add(new SpaceZooManager(this));
+        Components.Add(new ClockParkManager(this));
+        Components.Add(new PlayerReturnManager(this));
+        Components.Add(new AetherDivideManager(this));
+        Components.Add(new BoxingClubManager(this));
+        Components.Add(new TreasureDungeonManager(this));
+        Components.Add(new TarotBookManager(this));
         Components.Add(new FlyingSaucerManager(this));
         Components.Add(new ChallengeChiefManager(this));
         Components.Add(new ChallengeHorizManager(this));
@@ -322,6 +346,7 @@ public partial class PlayerInstance(PlayerData data)
         FriendManager!.PruneExpiredDevelopmentRecords();
 
         await QuestManager!.AcceptQuestByCondition();
+        await QuestManager.ReconcileStoryPrerequisites();
     }
 
     public T InitializeDatabase<T>() where T : BaseDatabaseDataHelper, new()
@@ -391,8 +416,10 @@ public partial class PlayerInstance(PlayerData data)
         ActivityManager?.RescueTrialAtLogin();
         // Roll today's daily training window (and offer today's daily missions) before the client asks for it.
         // Silent: the client pulls quest and mission data after the login response.
+        await GetComponent<PlayerReturnManager>().OnLogin();
         await GetComponent<BattlePassManager>().OnLogin();
         await GetComponent<DailyActiveManager>().OnLogin();
+        GetComponent<VersionRewardManager>().OnLogin();
 
         // Before the runs are resurrected and the saved scene is loaded: the operator option drops both.
         if (ConfigManager.Config.ServerOption.ResetLocationOnLogin)
@@ -416,7 +443,8 @@ public partial class PlayerInstance(PlayerData data)
                                ChallengeManager!.ChallengeInstance != null;
         await LineupManager!.RepairAtLogin(extraLineupOwned);
 
-        if (tierceLobbyEntry == null && RogueManager != null)
+        var extracting = RogueTournManager != null && await RogueTournManager.RestorePlanar();
+        if (!extracting && tierceLobbyEntry == null && RogueManager != null)
             await RogueManager.RestoreLineupAtLogin();
 
         if (tierceLobbyEntry is { } lobbyEntry)
@@ -533,6 +561,7 @@ public partial class PlayerInstance(PlayerData data)
     public async ValueTask OnLevelUp()
     {
         if (MissionEnabled) await MissionManager!.AcceptMainMissionByCondition();
+        if (ActivityManager != null) await ActivityManager.RefreshContentPackages();
 
         // Reaching DailyQuest.MinLevel fills today's daily training at once instead of on the next login.
         var daily = GetComponentOrDefault<DailyActiveManager>();
@@ -579,9 +608,16 @@ public partial class PlayerInstance(PlayerData data)
     public async ValueTask OnHeartBeat()
     {
         await OnStaminaRecover();
+        if (GetComponentOrDefault<VersionRewardManager>() is { } versionRewards)
+            await versionRewards.RefreshIfChanged();
+        if (GetComponentOrDefault<PlayerReturnManager>() is { } returning)
+            await returning.RefreshIfChanged();
 
         if (MissionManager != null)
+        {
+            await MissionManager.CheckDailyMissionGates();
             await MissionManager.HandleAllFinishType();
+        }
 
         if (SceneInstance != null)
             await SceneInstance.OnHeartBeat();

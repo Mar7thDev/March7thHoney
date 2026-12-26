@@ -127,13 +127,14 @@ public class PacketRaidenGameTransferScRsp : BasePacket
 /// </summary>
 public class PacketLeaveRaidenGameScRsp : BasePacket
 {
-    public PacketLeaveRaidenGameScRsp(KBAPJIKDAIA request, EEICMIDKAMJ sessions, int clientPosVersion) : base(
+    public PacketLeaveRaidenGameScRsp(KBAPJIKDAIA request, EEICMIDKAMJ? sessions, int clientPosVersion) : base(
         CmdIds.LeaveRaidenGameScRsp)
     {
         SetData(new LeaveRaidenGameScRsp
         {
             PHDBGKBIKHM = request.PHDBGKBIKHM,
-            AIILCPNGBBN = request.AIILCPNGBBN,
+            JKCOAIGJMMM = sessions == null ? (uint)Retcode.RetReqParaInvalid : 0,
+            AIILCPNGBBN = sessions == null ? null : request.AIILCPNGBBN,
             CFDIKLBINHK = sessions,
             PNPKDBOMDLP = (uint)clientPosVersion
         });

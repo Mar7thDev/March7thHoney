@@ -30,7 +30,7 @@ public partial class InventoryManager
         return items;
     }
 
-    public async ValueTask<List<ItemData>> HandleMappingInfo(int mappingId, int worldLevel)
+    public async ValueTask<List<ItemData>> HandleMappingInfo(int mappingId, int worldLevel, bool bonus = false)
     {
         // calculate drops
         List<ItemData> items = [];
@@ -42,6 +42,8 @@ public partial class InventoryManager
             {
                 var random = Random.Shared.Next(0, 101);
 
+                // Bonus events multiply farmed materials, not Trailblaze EXP for the same stamina.
+                if (bonus && item.ItemID == (int)VirtualItemEnum.PlayerExp) continue;
                 if (random <= item.Chance)
                 {
                     var amount = item.ItemNum > 0 ? item.ItemNum : Random.Shared.Next(item.MinCount, item.MaxCount + 1);

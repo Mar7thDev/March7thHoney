@@ -1,4 +1,5 @@
 using March7thHoney.Data;
+using March7thHoney.Data.Config;
 using March7thHoney.Data.Excel;
 using March7thHoney.GameServer.Game.Player;
 
@@ -8,33 +9,29 @@ public class PerformanceTrigger(PlayerInstance player)
 {
     public PlayerInstance Player { get; } = player;
 
-    public void TriggerPerformanceE(int performanceEId, SubMissionData subMission)
+    public ValueTask TriggerPerformanceE(int performanceEId, SubMissionData subMission)
     {
-        GameData.PerformanceEData.TryGetValue(performanceEId, out var excel);
-        if (excel != null) TriggerPerformanceE(excel, subMission);
+        return GameData.PerformanceEData.TryGetValue(performanceEId, out var excel)
+            ? TriggerPerformanceE(excel, subMission)
+            : ValueTask.CompletedTask;
     }
 
-    public void TriggerPerformanceE(PerformanceEExcel excel, SubMissionData subMission)
-    {
-        if (excel.ActInfo == null) return;
-        foreach (var act in excel.ActInfo.OnInitSequece) Player.TaskManager?.LevelTask.TriggerInitAct(act, subMission);
+    public ValueTask TriggerPerformanceE(PerformanceEExcel excel, SubMissionData subMission) =>
+        TriggerAct(excel.ActInfo, subMission);
 
-        foreach (var act in excel.ActInfo.OnStartSequece)
-            Player.TaskManager?.LevelTask.TriggerStartAct(act, subMission);
+    public ValueTask TriggerPerformanceD(int performanceDId, SubMissionData subMission)
+    {
+        return GameData.PerformanceDData.TryGetValue(performanceDId, out var excel)
+            ? TriggerPerformanceD(excel, subMission)
+            : ValueTask.CompletedTask;
     }
 
-    public void TriggerPerformanceD(int performanceDId, SubMissionData subMission)
-    {
-        GameData.PerformanceDData.TryGetValue(performanceDId, out var excel);
-        if (excel != null) TriggerPerformanceD(excel, subMission);
-    }
+    public ValueTask TriggerPerformanceD(PerformanceDExcel excel, SubMissionData subMission) =>
+        TriggerAct(excel.ActInfo, subMission);
 
-    public void TriggerPerformanceD(PerformanceDExcel excel, SubMissionData subMission)
+    private ValueTask TriggerAct(LevelGraphConfigInfo? graph, SubMissionData subMission)
     {
-        if (excel.ActInfo == null) return;
-        foreach (var act in excel.ActInfo.OnInitSequece) Player.TaskManager?.LevelTask.TriggerInitAct(act, subMission);
-
-        foreach (var act in excel.ActInfo.OnStartSequece)
-            Player.TaskManager?.LevelTask.TriggerStartAct(act, subMission);
+        if (graph == null || Player.TaskManager?.LevelTask is not { } levelTask) return ValueTask.CompletedTask;
+        return levelTask.TriggerGraph(graph, subMission);
     }
 }

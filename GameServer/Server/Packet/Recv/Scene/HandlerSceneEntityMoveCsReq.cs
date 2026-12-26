@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.TrackPhoto;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
 using March7thHoney.Util;
@@ -9,7 +10,8 @@ public class HandlerSceneEntityMoveCsReq : Handler<SceneEntityMoveCsReq>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, SceneEntityMoveCsReq req)
     {
-        if (player.B51RacingManager?.HandleSceneMove(req) == true)
+        if (player.GetComponentOrDefault<TrackPhotoManager>()?.HandleSceneMove(req) == true ||
+            player.B51RacingManager?.HandleSceneMove(req) == true)
         {
             await connection.SendPacket(CmdIds.SceneEntityMoveScRsp);
             return;

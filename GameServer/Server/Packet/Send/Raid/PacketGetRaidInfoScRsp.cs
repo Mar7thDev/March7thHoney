@@ -10,14 +10,9 @@ public class PacketGetRaidInfoScRsp : BasePacket
     {
         var proto = new GetRaidInfoScRsp();
 
-        foreach (var recordDict in player.RaidManager!.Data.RaidRecordDatas)
-        foreach (var record in recordDict.Value)
-            if (record.Value.Status == RaidStatus.Finish)
-                proto.FinishedRaidInfoList.Add(new FinishedRaidInfo
-                {
-                    RaidId = (uint)record.Value.RaidId,
-                    WorldLevel = (uint)record.Value.WorldLevel
-                });
+        if (player.RaidManager is { } raids)
+            foreach (var (raidId, level) in raids.CompletedRaids())
+                proto.FinishedRaidInfoList.Add(new FinishedRaidInfo { RaidId = (uint)raidId, WorldLevel = (uint)level });
 
         SetData(proto);
     }

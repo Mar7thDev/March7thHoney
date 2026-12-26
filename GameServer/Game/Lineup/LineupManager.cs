@@ -11,6 +11,7 @@ using March7thHoney.Database.Lineup;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Quest;
+using March7thHoney.GameServer.Game.Activity.PlayerReturn;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.Lineup;
@@ -53,6 +54,8 @@ public class LineupManager : BasePlayerManager<LineupData>
 
     public LineupInfo? GetCurLineup()
     {
+        if (Data.GetCurLineupIndex() == LineupInfo.ReturnTeamIndex)
+            Player.GetComponentOrDefault<PlayerReturnManager>()?.ValidateTeam();
         var lineup = GetLineup(Data.GetCurLineupIndex());
         return lineup;
     }
@@ -138,7 +141,8 @@ public class LineupManager : BasePlayerManager<LineupData>
             if (avatar.SpecialAvatarId > 0)
             {
                 avatarInfo = Player.AvatarManager!.GetTrialAvatar(avatar.SpecialAvatarId);
-                avatarType = AvatarType.AvatarTrialType;
+                avatarType = index == LineupInfo.ReturnTeamIndex
+                    ? AvatarType.AvatarReturnAssistType : AvatarType.AvatarTrialType;
                 // Trial protagonists can resolve to a different gender/base path than their table row.
                 // Keep saved/replaced lineup slots consistent with the actual trial used in combat.
                 if (avatarInfo != null && avatar.BaseAvatarId != avatarInfo.BaseAvatarId)
@@ -177,6 +181,8 @@ public class LineupManager : BasePlayerManager<LineupData>
     /// </summary>
     public List<LineupInfo> GetAllLineup()
     {
+        if (Data.Lineups.ContainsKey(LineupInfo.ReturnTeamIndex))
+            Player.GetComponentOrDefault<PlayerReturnManager>()?.ValidateTeam();
         PadNormalLineups();
         return
         [

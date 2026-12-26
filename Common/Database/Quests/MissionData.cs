@@ -65,6 +65,11 @@ public class MissionData : BaseDatabaseDataHelper
     /// </summary>
     public ConcurrentDictionary<int, MissionRewindRecord> MainMissionRewinds { get; set; } = new();
 
+    // Daily reset windows are calendar day numbers, so subtracting them works across months and years.
+    public ConcurrentDictionary<int, int> MainFinishDays { get; set; } = new();
+    public ConcurrentDictionary<int, int> WaitStartDays { get; set; } = new();
+    public ConcurrentDictionary<int, bool> MetPerformances { get; set; } = new();
+
     private static readonly object PaidSubRewardLock = new();
 
     /// <summary>Marks the sub paid; false when it already was, so a concurrent payout credits nothing.</summary>
@@ -123,6 +128,7 @@ public class MissionData : BaseDatabaseDataHelper
     public void SetMainMissionStatus(int missionId, MissionPhaseEnum phase)
     {
         PreparedMainMissionIds ??= [];
+        if (phase != MissionPhaseEnum.Finish) MainFinishDays?.TryRemove(missionId, out _);
         if (phase == MissionPhaseEnum.Finish)
         {
             FinishedMainMissionIds.SafeAdd(missionId);
@@ -152,6 +158,7 @@ public class MissionData : BaseDatabaseDataHelper
     public void SetSubMissionStatus(int missionId, MissionPhaseEnum phase)
     {
         CancelledSubMissionIds ??= [];
+        if (phase != MissionPhaseEnum.Accept) WaitStartDays?.TryRemove(missionId, out _);
         if (phase == MissionPhaseEnum.Finish)
         {
             FinishedSubMissionIds.SafeAdd(missionId);

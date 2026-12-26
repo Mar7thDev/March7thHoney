@@ -4,6 +4,7 @@ using March7thHoney.Database.Scene;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
+using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player.Components;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
@@ -135,8 +136,12 @@ public partial class PlayerInstance
         return (await TryEnterScene(entryId, teleportId, sendPacket, storyLineId, mapTp)).IsOverMap;
     }
 
-    public async ValueTask<(bool Success, bool IsOverMap)> TryEnterScene(int entryId, int teleportId,
-        bool sendPacket, int storyLineId = 0, bool mapTp = false)
+    public ValueTask<(bool Success, bool IsOverMap)> TryEnterScene(int entryId, int teleportId,
+        bool sendPacket, int storyLineId = 0, bool mapTp = false) =>
+        TryEnterSceneCore(entryId, teleportId, sendPacket, storyLineId, mapTp, notifyDeparture: true);
+
+    private async ValueTask<(bool Success, bool IsOverMap)> TryEnterSceneCore(int entryId, int teleportId,
+        bool sendPacket, int storyLineId, bool mapTp, bool notifyDeparture)
     {
         var beforeStoryLineId = StoryLineManager?.StoryLineData.CurStoryLineId ?? 0;
         if (entryId == 0)
@@ -204,7 +209,7 @@ public partial class PlayerInstance
         var beforeEntryId = Data.EntryId;
 
         var loaded = await TryLoadScene(entrance.PlaneID, entrance.FloorID, entryId, anchor.ToPositionProto(),
-            anchor.ToRotationProto(), sendPacket, mapTp);
+            anchor.ToRotationProto(), sendPacket, mapTp, notifyDeparture);
 
         return (loaded, loaded && (beforeEntryId != Data.EntryId || beforeStoryLineId != storyLineId));
     }
@@ -219,6 +224,9 @@ public partial class PlayerInstance
         var entrance = GameData.MapEntranceData.Values.FirstOrDefault(x => x.FloorID == floorId);
         if (entrance == null || !GameData.MazePlaneData.TryGetValue(entrance.PlaneID, out var plane) ||
             plane.WorldID != worldId)
+            return false;
+
+        if (worldId == 701 && (MissionManager?.CanParkTrain(floorId) != true || GameData.GetFloorInfo(floorId) == null))
             return false;
 
         SceneData.TrainWorldId = worldId;
@@ -338,7 +346,7 @@ public partial class PlayerInstance
     }
 
     private async ValueTask<bool> TryLoadScene(int planeId, int floorId, int entryId, Position pos, Position rot,
-        bool sendPacket, bool mapTp = false)
+        bool sendPacket, bool mapTp = false, bool notifyDeparture = true)
     {
         GameData.MazePlaneData.TryGetValue(planeId, out var plane);
         if (plane == null) return false;
@@ -348,15 +356,18 @@ public partial class PlayerInstance
         if (!_loadingFloors.Add(floorKey)) return false; // cycle guard: floor already loading (orphan level-graph EnterMap) -> stack overflow
         try
         {
-            if (plane.PlaneType == PlaneTypeEnum.Raid && RaidManager!.Data.CurRaidId == 0)
+            if (plane.PlaneType == PlaneTypeEnum.Raid && RaidManager!.Data.CurRaidId == 0 &&
+                MissionManager?.IsFleetStoryLocation(planeId, floorId, entryId) != true)
             {
-                await EnterScene(DefaultSpawnEntryId, 0, sendPacket);
+                // Recovery is not a successful request to leave the current plane.
+                await TryEnterSceneCore(DefaultSpawnEntryId, 0, sendPacket, 0, false, notifyDeparture: false);
                 return false; // The requested raid was not entered, even if the fallback succeeded.
             }
 
             Data.Pos = pos;
             Data.Rot = rot;
             var notSendMove = true;
+            var departure = notifyDeparture ? MissionManager?.CaptureDeparture(SceneInstance, planeId, floorId) : null;
             if (planeId != Data.PlaneId || floorId != Data.FloorId || entryId != Data.EntryId || SceneInstance == null ||
                 !mapTp)
             {
@@ -364,7 +375,10 @@ public partial class PlayerInstance
                 // Rogue rooms on the same floor reuse client actors (official 4.6 seq 28808/29174).
                 // Reserve the old entity range before loading props, then restore the actor IDs.
                 Dictionary<(int AvatarId, AvatarType Type), int>? retainedAvatarIds = null;
-                var previousLastEntityId = 0;
+                // A new challenge phase can reuse the previous floor, group and monster slot. Reserve
+                // the outgoing entity range so a delayed removal or hit cannot target the replacement.
+                var previousLastEntityId = plane.PlaneType == PlaneTypeEnum.Challenge &&
+                    previousScene?.FloorId == floorId ? previousScene.LastEntityId : 0;
                 if (!sendPacket && previousScene != null && previousScene.PlaneId == planeId &&
                     previousScene.FloorId == floorId && previousScene.EntryId == entryId &&
                     RogueManager?.GetActiveRoomExcel(entryId) != null)
@@ -404,6 +418,8 @@ public partial class PlayerInstance
                 await MissionManager.HandleFinishType(MissionFinishTypeEnum.EnterPlane);
                 await MissionManager.HandleFinishType(MissionFinishTypeEnum.NotInFloor);
                 await MissionManager.HandleFinishType(MissionFinishTypeEnum.NotInPlane);
+                if (departure != null && SceneInstance?.EntryId == entryId && Data.EntryId == entryId)
+                    await MissionManager.CompleteDeparture(departure);
                 if (SceneInstance != null) await SceneInstance.SyncGroupInfo();
             }
 

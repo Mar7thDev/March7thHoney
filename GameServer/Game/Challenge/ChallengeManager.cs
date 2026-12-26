@@ -89,7 +89,10 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
                 CurStatus = 1,
                 CurrentStage = 1,
                 CurrentExtraLineup = ChallengeLineupType.Challenge1,
-                RoundsLeft = (uint)excel.ChallengeCountDown
+                RoundsLeft = (uint)excel.ChallengeCountDown,
+                PhaseStartRounds = (uint)excel.ChallengeCountDown,
+                PhaseStartDeaths = 0,
+                PreparationEnergy = preparation.Energy
             };
 
             instance = new ChallengeMemoryInstance(Player, data);
@@ -136,9 +139,11 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
             instance.Data.Boss!.Buffs.Add(bossBuffs.BuffTwo);
         }
 
-
-        await Player.SendPacket(new PacketStartChallengeScRsp(Player, sendScene: false));
-        await Player.SendPacket(new PacketEnterSceneByServerScNotify(Player.SceneInstance!));
+        // OSBETAWin4.8.51 ChallengeModule._OnCmdStartChallengeScRsp enters the arena only
+        // when the response contains Scene (field 4). Avoid a second, competing world transfer.
+        var memory = instance is ChallengeMemoryInstance;
+        await Player.SendPacket(new PacketStartChallengeScRsp(Player, sendScene: memory));
+        if (!memory) await Player.SendPacket(new PacketEnterSceneByServerScNotify(Player.SceneInstance!));
 
         SaveInstance(instance);
     }
@@ -604,6 +609,33 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
         }
     }
 
+    /// <summary>Rebuild the current Forgotten Hall half, including enemies already removed from the old scene.</summary>
+    public async ValueTask<Retcode> RestartMemoryPhase()
+    {
+        if (Player.BattleInstance != null) return Retcode.RetInBattleNow;
+        if (ChallengeInstance is not ChallengeMemoryInstance { Data.Memory: { } memory } instance ||
+            memory.CurStatus == (uint)ChallengeStatus.ChallengeFinish ||
+            memory.CurrentStage is < 1 or > 2 || memory.CurrentStage > instance.Config.StageNum)
+            return Retcode.RetChallengeNotDoing;
+        var entrance = memory.CurrentStage == 2 && instance.Config.MapEntranceID2 != 0
+            ? instance.Config.MapEntranceID2 : instance.Config.MapEntranceID;
+        if (Player.SceneInstance?.EntryId != entrance || Player.LineupManager is not { } lineups)
+            return Retcode.RetChallengeNotDoing;
+        var lineup = (ExtraLineupType)instance.GetCurrentExtraLineupType();
+        if (!PrepareChallengeLineup(lineup, memory.PreparationEnergy ?? 5000))
+            return Retcode.RetChallengeLineupEmpty;
+        await lineups.SetExtraLineup(lineup, false);
+        if (!await TryEnterChallengeScene(entrance)) return Retcode.RetChallengeNotExist;
+        memory.CurStatus = (uint)ChallengeStatus.ChallengeDoing;
+        memory.RoundsLeft = memory.PhaseStartRounds ?? memory.RoundsLeft;
+        memory.DeadAvatarNum = memory.PhaseStartDeaths ?? memory.DeadAvatarNum;
+        instance.SetStartPos(Player.Data.Pos ?? new Position());
+        instance.SetStartRot(Player.Data.Rot ?? new Position());
+        instance.SetSavedMp(lineups.GetCurLineup()?.Mp ?? 0);
+        SaveInstance(instance);
+        return Retcode.RetSucc;
+    }
+
     private bool PrepareChallengeLineup(ExtraLineupType lineupType, int energy)
     {
         var lineup = Player.LineupManager!.GetExtraLineup(lineupType);
@@ -629,8 +661,8 @@ public class ChallengeManager(PlayerInstance player) : BasePlayerManager(player)
 
         try
         {
-            var changed = await Player.EnterScene(mapEntranceId, 0, false);
-            return changed || Player.Data.EntryId == mapEntranceId;
+            var result = await Player.TryEnterScene(mapEntranceId, 0, false);
+            return result.Success;
         }
         catch
         {

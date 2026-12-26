@@ -1,4 +1,7 @@
+using March7thHoney.Data;
 using March7thHoney.Data.Custom;
+using March7thHoney.GameServer.Game.Mission;
+using March7thHoney.GameServer.Server.Packet.Send.Badge;
 using March7thHoney.Database.Avatar;
 using March7thHoney.Database.ChallengeHoriz;
 using March7thHoney.Database.Lineup;
@@ -22,6 +25,17 @@ public partial class ChallengeHorizManager
     /// <summary>StartChallenge (10804): opens a run on a map with a squad.</summary>
     public Retcode StartRun(int groupId, int mapId, IEnumerable<AvatarIdentifier> avatars)
     {
+        // A support loan is shared by multiple borrowers. Check the quota and publish the loan as one operation.
+        lock (SupportGate) return OpenRun(groupId, mapId, avatars);
+    }
+
+    private Retcode OpenRun(int groupId, int mapId, IEnumerable<AvatarIdentifier> avatars)
+    {
+        if (Player.BattleInstance != null || Player.ChallengeManager?.ChallengeInstance != null)
+            return Retcode.RetInBattleNow;
+        if (!MissionManager.IsActivityModuleScheduled(5016402) ||
+            Player.MissionManager?.GetMainMissionStatus(8050100) != MissionPhaseEnum.Finish)
+            return Retcode.RetChallengeNotUnlock;
         var group = Config.CurrentGroup;
         if (group == null || group.GroupId != groupId || !group.MapIdList.Contains(mapId) ||
             Config.GetHardGroup(mapId) is not { } hardGroup)
@@ -67,6 +81,12 @@ public partial class ChallengeHorizManager
     /// </summary>
     public Retcode ReplaceSquad(IEnumerable<AvatarIdentifier> avatars)
     {
+        lock (SupportGate) return UpdateSquad(avatars);
+    }
+
+    private Retcode UpdateSquad(IEnumerable<AvatarIdentifier> avatars)
+    {
+        if (Player.BattleInstance != null) return Retcode.RetInBattleNow;
         if (CurrentSeason is not { Run: { } run } season || Config.GetGroup(season.GroupId) is not { } group ||
             Config.GetHardGroup(run.MapId) is not { } hardGroup)
             return Retcode.RetChallengeNotDoing;
@@ -75,11 +95,13 @@ public partial class ChallengeHorizManager
         var retcode = CheckSquad(squad, hardGroup, season.GroupId);
         if (retcode != Retcode.RetSucc) return retcode;
 
-        bool InSquad(ChallengeHorizMember member) => squad!.Any(member.IsSame);
+        if (squad == null) return Retcode.RetAvatarNotExist;
+        if (run.CurrentNodeId != 0 || run.PendingRecord != null) return Retcode.RetChallengeLineupEditForbidden;
+        bool InSquad(ChallengeHorizMember member) => squad.Any(member.IsSame);
         if (run.Records.Values.Any(record => record.Lineup.Any(x => !InSquad(x.Member))))
             return Retcode.RetChallengeLineupEditForbidden;
 
-        run.Squad = squad!;
+        run.Squad = squad;
         run.InitialBuffs.RemoveAll(x => !InSquad(x));
         foreach (var record in run.Records.Values)
             if (record.BuffedAvatar != null && !InSquad(record.BuffedAvatar))
@@ -109,6 +131,8 @@ public partial class ChallengeHorizManager
 
         season.BestRegularStars = Math.Max(season.BestRegularStars, regular);
         season.BestColorStars = Math.Max(season.BestColorStars, color);
+        var hadLimitedBadge = season.HasLimitedBadge;
+        var hadPermanentBadge = season.HasPermanentBadge;
         season.HasLimitedBadge |= season.BestRegularStars >= Config.Constants.LimitedTimeBadgeGoldNum;
         season.HasPermanentBadge |= season.BestColorStars >= Config.Constants.PermanentBadgeColorNum;
         UpdateSupportRecord(season.GroupId, run);
@@ -123,6 +147,8 @@ public partial class ChallengeHorizManager
         }));
         await LeaveNode();
 
+        if (season.HasLimitedBadge != hadLimitedBadge || season.HasPermanentBadge != hadPermanentBadge)
+            await Player.SendPacket(new PacketBadgeInfoScNotify(Player));
         var stars = new ChallengeHorizStarsSettled(season.BestRegularStars, season.BestColorStars);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.HorizCurrentGroupStarCnt, stars);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.StorySuccCntOrHorizGoldStarCnt, stars);
@@ -245,6 +271,8 @@ public partial class ChallengeHorizManager
         if (Config.GetNodes(run.MapId).All(x => x.NodeId != nodeId)) return Retcode.RetReqParaInvalid;
         var team = ToTeam(run, plan);
         if (team == null) return Retcode.RetReqParaInvalid;
+        if (run.Records.TryGetValue(nodeId, out var record) && !SameTeam(record, team))
+            return Retcode.RetChallengeLineupEditForbidden;
 
         if (team.Count == 0) run.Plans.Remove(nodeId);
         else run.Plans[nodeId] = team;
@@ -271,8 +299,36 @@ public partial class ChallengeHorizManager
     public (Retcode, List<int>) CheckNodeStart(int nodeId, NPOEHJHOMMN? plan)
     {
         if (CurrentSeason?.Run is not { } run) return (Retcode.RetChallengeNotDoing, []);
+        var (code, _, conflicts) = ValidateNode(run, nodeId, plan);
+        return (code, conflicts);
+    }
+
+    private static bool SameTeam(ChallengeHorizNodeRecord record, List<ChallengeHorizMember> team) =>
+        record.Lineup.Count == team.Count && record.Lineup.All(slot => team.Any(slot.Member.IsSame));
+
+    private (Retcode Code, List<ChallengeHorizMember> Team, List<int> Conflicts) ValidateNode(
+        ChallengeHorizRunData run, int nodeId, NPOEHJHOMMN? plan)
+    {
+        if (Player.BattleInstance != null || Player.ChallengeManager?.ChallengeInstance is not (null or ChallengeHorizInstance))
+            return (Retcode.RetInBattleNow, [], []);
+        if (plan == null || plan.CDMFHNGEFCN != 0 && plan.CDMFHNGEFCN != nodeId)
+            return (Retcode.RetReqParaInvalid, [], []);
+        var node = Config.GetNodes(run.MapId).Find(row => row.NodeId == nodeId);
+        var challenge = Config.GetChallenge(run.MapId, nodeId);
+        if (node == null || challenge == null) return (Retcode.RetChallengeNotExist, [], []);
+        if (node.PreNodeIdList.Count > 0 && !node.PreNodeIdList.Any(run.Records.ContainsKey))
+            return (Retcode.RetChallengeNotUnlock, [], []);
+
         var team = ToTeam(run, plan);
-        return team == null ? (Retcode.RetReqParaInvalid, []) : (Retcode.RetSucc, FindConflicts(run, nodeId, team));
+        if (team == null) return (Retcode.RetReqParaInvalid, [], []);
+        if (team.Count == 0) return (Retcode.RetChallengeLineupEmpty, [], []);
+        if (run.Records.TryGetValue(nodeId, out var saved) && !SameTeam(saved, team))
+            return (Retcode.RetChallengeLineupEditForbidden, [], []);
+        if (team.Any(member => run.Records.Values.Count(record =>
+                record.NodeId != nodeId && record.Lineup.Any(slot => slot.Member.IsSame(member))) >= Config.Constants.AvatarEnergy))
+            return (Retcode.RetReqParaInvalid, [], []);
+
+        return (Retcode.RetSucc, team, FindConflicts(run, nodeId, team));
     }
 
     private List<int> FindConflicts(ChallengeHorizRunData run, int nodeId, List<ChallengeHorizMember> team)
@@ -308,39 +364,29 @@ public partial class ChallengeHorizManager
     public async ValueTask<Retcode> StartNode(int nodeId, NPOEHJHOMMN? plan)
     {
         if (CurrentSeason?.Run is not { } run) return Retcode.RetChallengeNotDoing;
-        if (Player.BattleInstance != null) return Retcode.RetInBattleNow;
+        var (code, team, conflicts) = ValidateNode(run, nodeId, plan);
+        if (code != Retcode.RetSucc) return code;
+        if (conflicts.Count != 0) return Retcode.RetChallengeLineupEditForbidden;
+        if (run.BuffCandidates.Count != 0 || run.PendingRecord != null) return Retcode.RetReqParaInvalid;
 
-        var node = Config.GetNodes(run.MapId).Find(x => x.NodeId == nodeId);
-        if (node == null || Config.GetChallenge(run.MapId, nodeId) == null) return Retcode.RetChallengeNotExist;
-        // One finished predecessor is enough: that is what makes branch nodes alternatives (IEPLCINMPNC.BDCHNICPCCD).
-        if (node.PreNodeIdList.Count > 0 && !node.PreNodeIdList.Any(run.Records.ContainsKey))
-            return Retcode.RetChallengeNotUnlock;
-
-        var team = ToTeam(run, plan);
-        if (team == null) return Retcode.RetReqParaInvalid;
-        if (team.Count == 0) return Retcode.RetChallengeLineupEmpty;
-        if (team.Any(member => run.Records.Values.Count(x =>
-                x.NodeId != nodeId && x.Lineup.Any(y => y.Member.IsSame(member))) >= Config.Constants.AvatarEnergy))
-            return Retcode.RetReqParaInvalid;
-        if (FindConflicts(run, nodeId, team).Count > 0) return Retcode.RetChallengeLineupEditForbidden;
-
-        // The client warned that another team resets the node's result.
-        if (run.Records.TryGetValue(nodeId, out var record) &&
-            (record.Lineup.Count != team.Count || !record.Lineup.All(x => team.Any(x.Member.IsSame))))
-            await RemoveRecords(run, [nodeId]);
-
-        run.Plans[nodeId] = team;
+        // A failed scene lookup must not delete the earlier record or replace the saved plan.
         run.CurrentNodeId = nodeId;
         run.CurrentTeam = [.. team];
-        run.PendingRecord = null;
-        MarkDirty();
-        return await LoadNodeScene(run);
+        var entered = await LoadNodeScene(run);
+        if (entered == Retcode.RetSucc)
+        {
+            run.Plans[nodeId] = team;
+            MarkDirty();
+        }
+        return entered;
     }
 
     /// <summary>Restart (10839): the current node again with the same team. The caller sends the scene.</summary>
     public async ValueTask<Retcode> RestartNode()
     {
-        if (CurrentSeason?.Run is not { CurrentNodeId: not 0 } run) return Retcode.RetChallengeNotDoing;
+        if (CurrentSeason?.Run is not { CurrentNodeId: not 0 } run ||
+            Player.ChallengeManager?.ChallengeInstance is not ChallengeHorizInstance)
+            return Retcode.RetChallengeNotDoing;
         await Player.ForceQuitBattle();
         run.PendingRecord = null;
         MarkDirty();
@@ -462,7 +508,8 @@ public partial class ChallengeHorizManager
     public async ValueTask SettleNode(ChallengeHorizInstance instance, PVEBattleResultCsReq req)
     {
         if (req.EndStatus is not (BattleEndStatus.BattleEndWin or BattleEndStatus.BattleEndLose)) return;
-        if (CurrentSeason is not { Run: { CurrentNodeId: not 0 } run } season ||
+        if (!ReferenceEquals(Player.ChallengeManager?.ChallengeInstance, instance) ||
+            CurrentSeason is not { Run: { CurrentNodeId: not 0, PendingRecord: null } run } season ||
             Config.GetChallenge(run.MapId, run.CurrentNodeId)?.Id != instance.Config.Id) return;
 
         var won = req.EndStatus == BattleEndStatus.BattleEndWin;
@@ -499,10 +546,20 @@ public partial class ChallengeHorizManager
 
     private static (bool Reached, uint Progress) ReadTarget(PVEBattleResultCsReq req, int targetId, bool won)
     {
-        var reported = req.Stt?.BattleTargetInfo.Values.SelectMany(x => x.BattleTargetList_)
-            .FirstOrDefault(x => x.Id == targetId);
-        if (reported == null) return (false, 0);
-        return (Config.GetTarget(targetId)?.IsReached(reported.Progress, won) == true, reported.Progress);
+        if (req.Stt is not { } stats || Config.GetTarget(targetId) is not { } target) return (false, 0);
+        stats.BattleTargetInfo.TryGetValue(5, out var list);
+        var reported = list?.BattleTargetList_.FirstOrDefault(row => row.Id == targetId);
+        // Challenge targets are in bucket 5. The result has dedicated counters for rounds, cleared
+        // waves and score. Rage has no equivalent there, so a missing rage report cannot earn a star.
+        uint? progress = targetId switch
+        {
+            5001 or 5002 when stats.RoundCnt > 0 => stats.RoundCnt,
+            5003 or 5004 when stats.CocoonDeadWave > 0 => stats.CocoonDeadWave,
+            5005 => won ? 1u : 0u,
+            5007 or 5008 when stats.ChallengeScore > 0 => stats.ChallengeScore,
+            _ => reported?.Progress
+        };
+        return progress is { } value ? (target.IsReached(value, won), value) : (false, 0);
     }
 
     private async ValueTask SaveRecord(int groupId, ChallengeHorizRunData run, ChallengeHorizNodeRecord record)
@@ -544,11 +601,14 @@ public partial class ChallengeHorizManager
     public async ValueTask<Retcode> Rollback(IEnumerable<uint> nodeIds)
     {
         if (CurrentSeason is not { Run: { } run } season) return Retcode.RetChallengeNotDoing;
-        var removed = nodeIds.SelectMany(x => Config.GetNodeAndFollowing(run.MapId, (int)x)).ToHashSet();
-        if (!removed.Any(run.Records.ContainsKey)) return Retcode.RetReqParaInvalid;
+        if (Player.BattleInstance != null || run.PendingRecord != null) return Retcode.RetInBattleNow;
+        var roots = nodeIds.Distinct().ToList();
+        if (roots.Count == 0 || roots.Any(id => id > int.MaxValue || !run.Records.ContainsKey((int)id)))
+            return Retcode.RetReqParaInvalid;
+        var removed = roots.SelectMany(id => Config.GetNodeAndFollowing(run.MapId, (int)id)).ToHashSet();
+        if (run.CurrentNodeId != 0 && removed.Contains(run.CurrentNodeId)) await LeaveNode();
 
         foreach (var nodeId in removed) run.Plans.Remove(nodeId);
-        if (run.PendingRecord != null && removed.Contains(run.PendingRecord.NodeId)) run.PendingRecord = null;
         await RemoveRecords(run, removed);
         UpdateSupportRecord(season.GroupId, run);
         return Retcode.RetSucc;

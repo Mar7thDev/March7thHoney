@@ -249,6 +249,10 @@ public partial class GridFightRunSnapshot
     public uint GoldOwlbertPaidThisNode { get; set; }
     // Appended for old snapshots. Zero keeps the division's base difficulty.
     public uint InitialDifficultyOverride { get; set; }
+    public uint SpotLightSelectionCount { get; set; }
+    // Zero in older saves means no fate decision and no role awaiting a choice.
+    public uint FireflyDecision { get; set; }
+    public uint FireflyCandidateUid { get; set; }
 }
 
 [MemoryPackable]

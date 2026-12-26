@@ -6,12 +6,13 @@ namespace March7thHoney.GameServer.Server.Packet.Send.Scene;
 public class PacketEnterSceneScRsp : BasePacket
 {
     public PacketEnterSceneScRsp(bool overMapTp = false, bool tpByMap = false, int storyLineId = 0,
-        uint floorId = 0, uint teleportId = 0) : base(
+        uint floorId = 0, uint teleportId = 0, uint contentId = 0) : base(
         CmdIds.EnterSceneScRsp)
     {
         var sceneIdentifier = new SceneIdentifier
         {
             FloorId = floorId,
+            ContentId = contentId,
             GameStoryLineId = (uint)storyLineId
         };
         if (teleportId != 0)

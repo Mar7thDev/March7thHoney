@@ -36,6 +36,11 @@ public partial class MemoryChallengeState
     public ChallengeLineupType CurrentExtraLineup { get; set; }
     public uint RoundsLeft { get; set; }
     public uint Stars { get; set; }
+
+    // Appended for phase restarts. Older saves retain their counters and default to half energy.
+    public uint? PhaseStartRounds { get; set; }
+    public uint? PhaseStartDeaths { get; set; }
+    public int? PreparationEnergy { get; set; }
 }
 
 [MemoryPackable]

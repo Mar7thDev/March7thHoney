@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.AetherDivide;
 using March7thHoney.Data;
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Enums;
@@ -26,7 +27,10 @@ public class SceneEntityLoader(SceneInstance scene)
 
     private bool IsRelatedBattleActive(GroupInfo group)
     {
-        if (group.RelatedBattleId.Count == 0) return true;
+        // The mascot's battle is one way to solve it. The physical prop remains while its
+        // follow-up conversation and closing animation run, including after a victory.
+        if (group.RelatedBattleId.Count == 0 || SceneInstance.SoundCatObjective(Scene.FloorId, group.Id) != 0)
+            return true;
         return Scene.Player.MissionManager!.GetRunningSubMissionList().Any(x =>
             (x.FinishType == MissionFinishTypeEnum.StageWin && group.RelatedBattleId.Contains(x.ParamInt1)) ||
             (x.LevelFloorID == Scene.FloorId && x.GroupIDList?.Contains(group.Id) == true));
@@ -144,6 +148,9 @@ public class SceneEntityLoader(SceneInstance scene)
         await Scene.ApplyFinishedStoryLiftUnlocks();
         await Scene.OpenSolvedMapMarkers(false);
         await Scene.ApplyConsoleLinks();
+        await Scene.ApplyFleetPuzzleProgress();
+        await Scene.ApplyAetherGymLinks();
+        await Scene.RestoreSoundCatStates();
         if (Scene.Excel.PlaneType == PlaneTypeEnum.Raid)
             await Scene.ReopenFinishedRaidPortals();
 
@@ -234,6 +241,8 @@ public class SceneEntityLoader(SceneInstance scene)
             await Scene.Player.SendPacket(new PacketSceneGroupRefreshScNotify(Scene, loadedGroups, unloadedGroups));
 
         await Scene.ApplyConsoleLinks();
+        await Scene.ApplyAetherGymLinks();
+        await Scene.RestoreSoundCatStates();
     }
 
     public virtual async ValueTask<List<BaseGameEntity>?> LoadGroup(GroupInfo info, bool forceLoad = false)
@@ -394,7 +403,10 @@ public class SceneEntityLoader(SceneInstance scene)
         bool sendPacket = false)
     {
         if (info.IsClientOnly || info.IsDelete) return null;
-        if (Scene.MonsterStaysDefeated(group, info)) return null;
+        if (Scene.MonsterStaysDefeated(group, info) || Scene.WasDefeatedByHanu(group.Id, info.ID)) return null;
+        if (Scene.Excel.PlaneType == PlaneTypeEnum.AetherDivide &&
+            Scene.Player.GetComponentOrDefault<AetherDivideManager>()?.Defeated(Scene.FloorId, group.Id, info.ID) == true)
+            return null;
 
         GameData.NpcMonsterDataData.TryGetValue(info.NPCMonsterID, out var excel);
         if (excel == null) return null;

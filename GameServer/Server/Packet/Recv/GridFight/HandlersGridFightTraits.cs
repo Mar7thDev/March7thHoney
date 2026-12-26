@@ -26,6 +26,11 @@ public abstract class GridFightHandler<TReq> : Handler<TReq> where TReq : IMessa
                 await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(followUp));
             if (player.GridFightManager?.BuildInterestDisplayRefresh(previousSession, previousInterestCap) is { } refresh)
                 await connection.SendPacket(BasePacket.Create(CmdIds.GridFightGetDataScRsp, refresh));
+            if (player.GridFightManager is { Session: { } current } manager)
+            {
+                await manager.ObserveRun(current);
+                await manager.RecordPreparation(current);
+            }
         }
         finally
         {

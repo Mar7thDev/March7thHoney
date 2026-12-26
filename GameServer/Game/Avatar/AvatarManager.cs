@@ -52,6 +52,7 @@ public partial class AvatarManager(PlayerInstance player) : BasePlayerManager<Av
             CurrentSp = 0
         };
 
+        SetNewAvatarEnhancement(avatar, avatarExcel);
         Data.FormalAvatars.Add(avatar);
         MarkDirty();
 

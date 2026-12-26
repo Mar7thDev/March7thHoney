@@ -98,6 +98,7 @@ public class ChallengeMemoryInstance(PlayerInstance player, ChallengeStateData d
 
     public override async ValueTask OnBattleEnd(BattleInstance battle, PVEBattleResultCsReq req)
     {
+        if (Memory.CurStatus == (uint)ChallengeStatus.ChallengeFinish) return;
         switch (req.EndStatus)
         {
             case BattleEndStatus.BattleEndWin:
@@ -201,6 +202,8 @@ public class ChallengeMemoryInstance(PlayerInstance player, ChallengeStateData d
         else
         {
             Memory.CurrentStage++;
+            Memory.PhaseStartRounds = Memory.RoundsLeft;
+            Memory.PhaseStartDeaths = Memory.DeadAvatarNum;
 
             SetCurrentExtraLineup(ExtraLineupType.LineupChallenge2);
             await Player.LineupManager!.SetExtraLineup((ExtraLineupType)GetCurrentExtraLineupType());

@@ -1,6 +1,8 @@
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
+using March7thHoney.GameServer.Game.Activity.PlayerReturn;
+using March7thHoney.GameServer.Game.Activity.SpaceZoo;
 using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 
@@ -15,6 +17,8 @@ public partial class InventoryManager
         {
             case VirtualItemEnum.Hcoin:
                 Player.Data.Hcoin += count;
+                if (count > 0 && Player.GetComponentOrDefault<PlayerReturnManager>() is { } returning)
+                    await returning.RecordJade(count);
                 break;
             case VirtualItemEnum.Scoin:
                 Player.Data.Scoin += count;
@@ -29,6 +33,12 @@ public partial class InventoryManager
                 Player.Data.Exp += count;
                 Player.OnAddExp();
                 break;
+            case VirtualItemEnum.RogueRewardKey:
+            case VirtualItemEnum.RogueSuperRewardKey:
+                // The bag, not PlayerBasicInfo, holds both kinds of Immersifier.
+                if (count <= 0 || (long)(GetVirtualItemCount(itemId) ?? 0) + count > itemConfig.PileLimit)
+                    return null;
+                return await PutItem(itemId, count);
             case VirtualItemEnum.TalentPoint:
                 Player.Data.TalentPoints += count;
                 break;
@@ -58,6 +68,7 @@ public partial class InventoryManager
     /// <summary>The balance of a player-counter virtual item, or null when the ID is not one.</summary>
     private int? GetVirtualItemCount(int itemId)
     {
+        if (itemId == SpaceZooManager.ResearchItem) return Player.GetComponentOrDefault<SpaceZooManager>()?.Collection.Points;
         return (VirtualItemEnum)itemId switch
         {
             VirtualItemEnum.Hcoin => Player.Data.Hcoin,
@@ -66,6 +77,8 @@ public partial class InventoryManager
             VirtualItemEnum.Stamina => Player.Data.Stamina,
             VirtualItemEnum.PlayerExp => Player.Data.Exp,
             VirtualItemEnum.TalentPoint => Player.Data.TalentPoints,
+            VirtualItemEnum.RogueRewardKey or VirtualItemEnum.RogueSuperRewardKey =>
+                Data.MaterialItems.Find(item => item.ItemId == itemId)?.Count ?? 0,
             VirtualItemEnum.DailyActivePoint => Player.GetComponentOrDefault<DailyActiveManager>()?.Point ?? 0,
             _ => null
         };

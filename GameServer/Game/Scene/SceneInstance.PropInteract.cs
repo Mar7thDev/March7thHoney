@@ -40,14 +40,23 @@ public partial class SceneInstance
     ///     puzzle and console groups, door unlocks, mission progress, plane events and floor saved values. Returns
     ///     null for an unknown entity and the unchanged prop when the interact does not apply to its state.
     /// </summary>
-    public async ValueTask<EntityProp?> InteractProp(int propEntityId, int interactId)
+    public async ValueTask<EntityProp?> InteractProp(int propEntityId, int interactId) =>
+        (await TryInteractProp(propEntityId, interactId)).Prop;
+
+    private async ValueTask<EntityProp?> InteractPropCore(int propEntityId, int interactId)
     {
         Entities.TryGetValue(propEntityId, out var entity);
         if (entity is not EntityProp prop) return null;
         GameData.InteractConfigData.TryGetValue(interactId, out var config);
-        if (config == null || config.SrcState != prop.State) return prop;
+        if (config == null || config.SrcState != prop.State || !CanInteractWithFleetChest(prop, config.TargetState) ||
+            !CanInteractWithSoundCat(prop, interactId)) return prop;
+        using var hold = prop.Excel.ID == 106016 || prop.Excel.PropType == PropTypeEnum.PROP_TREASURE_CHEST
+            ? March7thHoney.Database.DatabaseHelper.HoldFlush(Player.Uid)
+            : null;
         var oldState = prop.State;
         await prop.SetState(config.TargetState);
+        // Runtime copies borrow the group and instance of a real prop. They have no authored interactions.
+        if (prop.IsGmSpawned) return prop;
         var newState = prop.State;
 
         switch (prop.Excel.PropType)
@@ -55,7 +64,6 @@ public partial class SceneInstance
             case PropTypeEnum.PROP_TREASURE_CHEST:
                 if (oldState == PropStateEnum.ChestClosed && newState == PropStateEnum.ChestUsed)
                 {
-                    // TODO: Filter treasure chest
                     var items = DropService.CalculateDropsFromProp(prop.PropInfo.ChestID);
                     items.AddRange(DropService.MissionItemsOfChest(prop.PropInfo.ChestID, Player.Data.WorldLevel));
                     await Player.InventoryManager!.AddItems(items);
@@ -75,6 +83,8 @@ public partial class SceneInstance
 
                     if (notifyMark)
                         await Player.SendPacket(new PacketMarkChestChangedScNotify(Player));
+                    if (items.Any(item => item.ItemId == 150105) && Player.MissionManager is { } missions)
+                        await missions.EnsureGravityBallMission(true);
                 }
 
                 break;
@@ -87,18 +97,18 @@ public partial class SceneInstance
                     case PropStateEnum.Closed:
                     {
                         foreach (var p in GetEntitiesInGroup<EntityProp>(prop.GroupId))
+                        {
+                            if (p.IsGmSpawned || p.Excel.PropType == prop.Excel.PropType) continue;
                             if (p.Excel.PropType == PropTypeEnum.PROP_TREASURE_CHEST)
                             {
-                                await p.SetState(PropStateEnum.ChestClosed);
-                            }
-                            else if (p.Excel.PropType == prop.Excel.PropType)
-                            {
-                                // Skip
+                                if (p.State is PropStateEnum.Hidden or PropStateEnum.ChestLocked)
+                                    await p.SetState(PropStateEnum.ChestClosed);
                             }
                             else
                             {
                                 await p.SetState(PropStateEnum.Open);
                             }
+                        }
 
                         break;
                     }
@@ -149,6 +159,7 @@ public partial class SceneInstance
 
                 break;
             case PropTypeEnum.PROP_ORDINARY:
+                if (prop.Excel.ID == 106016 && interactId == 111120) await CompleteSoundCatPuzzle(prop);
                 if (prop.PropInfo.CommonConsole)
                     // set group
                     foreach (var p in GetEntitiesInGroup<EntityProp>(prop.GroupId))
@@ -211,6 +222,7 @@ public partial class SceneInstance
         await UnlockLinkedConsole(prop);
         await ApplyLiftCallConsoles(prop, interactId);
         await ApplyConsoleLinks();
+        await ApplyAetherGymLinks();
 
         await OpenSolvedMapMarkers(true);
 
@@ -252,8 +264,10 @@ public partial class SceneInstance
             value[key] = 1; // ParamString[2] is the key
             await Player.SendPacket(new PacketUpdateFloorSavedValueNotify(key, 1, Player));
 
-            Player.TaskManager?.SceneTaskTrigger.TriggerFloor(plane, floor, this);
-            Player.MissionManager?.HandleFinishType(MissionFinishTypeEnum.FloorSavedValue);
+            if (Player.TaskManager is { } tasks)
+                await tasks.SceneTaskTrigger.TriggerFloor(plane, floor, this);
+            if (Player.MissionManager is { } missions)
+                await missions.HandleFinishType(MissionFinishTypeEnum.FloorSavedValue);
         }
 
         if (prop.PropInfo.IsLevelBtn) await prop.SetState(PropStateEnum.Closed);
@@ -275,6 +289,9 @@ public partial class SceneInstance
 
             var target = FindProp(link.GroupId, link.InstId);
             if (target == null || target.State == interact.TargetState) continue;
+            // Replaying a reveal graph after looting must not restore the chest's pre-loot state.
+            if (target.Excel.PropType == PropTypeEnum.PROP_TREASURE_CHEST &&
+                target.State == PropStateEnum.ChestUsed) continue;
 
             await target.SetState(interact.TargetState);
             seen.Add(key);

@@ -89,6 +89,7 @@ public partial class RogueTournManager : BasePlayerManager
 
     public async ValueTask<(Retcode Ret, RogueTournRunData? Run)> StartRun(int areaId, List<int> avatarIds)
     {
+        if (Data.Planar != null) return (Retcode.RetRogueStatusNotMatch, null);
         if (RunInstance != null) await ClearRun();
 
         if (!GameData.RogueTournAreaData.TryGetValue(areaId, out var area))
@@ -374,6 +375,7 @@ public partial class RogueTournManager : BasePlayerManager
 
     public async ValueTask LeaveRun()
     {
+        if (Data.Planar != null) return;
         var hadRun = RunInstance != null;
         await ClearRun();
         if (hadRun) await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.RogueFinishCnt);
@@ -382,6 +384,7 @@ public partial class RogueTournManager : BasePlayerManager
     /// <summary>Leaves the run and returns to the rogue lobby; false when the lobby scene fails.</summary>
     public async ValueTask<bool> LeaveRunToLobby()
     {
+        if (Data.Planar != null) return false;
         await LeaveRun();
         var (success, _) = await Player.TryEnterScene(RogueLobby.EntranceId, 0, false);
         return success;
@@ -405,6 +408,7 @@ public partial class RogueTournManager : BasePlayerManager
     /// <summary>Drops the live run (the /du reset escape hatch). Account progress stays.</summary>
     public async ValueTask<bool> ResetRun()
     {
+        if (Data.Planar != null) return await LeavePlanar() == Retcode.RetSucc;
         var hadRun = RunInstance != null || !string.IsNullOrEmpty(Data.RunInstance);
         await ClearRun();
         return hadRun;
@@ -448,6 +452,12 @@ public partial class RogueTournManager : BasePlayerManager
     /// </summary>
     public SceneEntityLoader? CreateEntityLoader(SceneInstance scene)
     {
+        if (Data.Planar is { } state && scene.EntryId == PlanarRules.Entry && ArchivedRun != null &&
+            ValidStage(state.Id, state.Difficulty, out var stage))
+        {
+            scene.GameModeType = GameModeTypeEnum.RelicRogue;
+            return new PlanarEntityLoader(scene, stage);
+        }
         var room = RunInstance?.Status == RogueTournStates.RunDoing ? RunInstance.CurRoom() : null;
         if (room == null || room.PlaneId != scene.PlaneId) return null;
 
@@ -486,8 +496,9 @@ public partial class RogueTournManager : BasePlayerManager
                 Player.Data.Rot = anchor.ToRotationProto();
             }
 
-            foreach (var groupId in loaded)
-                Player.TaskManager?.SceneTaskTrigger.TriggerGroup(scene.PlaneId, scene.FloorId, groupId);
+            if (Player.TaskManager is { } tasks)
+                foreach (var groupId in loaded)
+                    await tasks.SceneTaskTrigger.TriggerGroup(scene.PlaneId, scene.FloorId, groupId);
         }
         else
         {

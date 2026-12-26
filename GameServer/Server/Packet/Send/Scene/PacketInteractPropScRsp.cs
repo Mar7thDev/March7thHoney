@@ -6,9 +6,9 @@ namespace March7thHoney.GameServer.Server.Packet.Send.Scene;
 
 public class PacketInteractPropScRsp : BasePacket
 {
-    public PacketInteractPropScRsp(EntityProp? prop) : base(CmdIds.InteractPropScRsp)
+    public PacketInteractPropScRsp(EntityProp? prop, Retcode status = Retcode.RetSucc) : base(CmdIds.InteractPropScRsp)
     {
-        var proto = new InteractPropScRsp();
+        var proto = new InteractPropScRsp { Retcode = (uint)status };
 
         if (prop != null)
         {

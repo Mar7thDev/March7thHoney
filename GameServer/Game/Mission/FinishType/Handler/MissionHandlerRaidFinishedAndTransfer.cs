@@ -11,8 +11,11 @@ public class MissionHandlerRaidFinishedAndTransfer : MissionFinishTypeHandler
 {
     public override async ValueTask HandleMissionFinishType(PlayerInstance player, SubMissionInfo info, object? arg)
     {
-        if (player.RaidManager!.GetRaidStatus(info.ParamInt1) == RaidStatus.Finish)
-            await player.MissionManager!.FinishSubMission(info.ID);
+        // A heartbeat can see the settled record before LeaveRaid has returned the team to the world.
+        if (player.RaidManager is { Data.CurRaidId: 0 } raid && player.SceneInstance is { } scene &&
+            scene.Excel.PlaneType != Enums.Scene.PlaneTypeEnum.Raid &&
+            raid.GetRaidStatus(info.ParamInt1) == RaidStatus.Finish && player.MissionManager is { } missions)
+            await missions.FinishSubMission(info.ID);
     }
 
     public override async ValueTask HandleQuestFinishType(PlayerInstance player, QuestDataExcel quest,

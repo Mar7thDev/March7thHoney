@@ -176,12 +176,21 @@ internal static class RogueTournRegression
                 .CCFGCCMEFCI.LONFKFCFDND.Count == rooms.Count);
 
         var expBefore = manager.Data.Exp;
-        var archiveSlot = manager.SettleRun("regression", 0);
+        var archiveSlot = await manager.SettleRun("regression", 0);
         var archive = manager.ArchiveOf(archiveSlot);
         check("DU settle writes the archive, grants the season exp and refuses a second settle",
             archiveSlot == 1 && manager.Data.Exp == expBefore + gain && archive != null &&
             RogueTournProtoBuilder.BuildArchive(archive).PHGJIJELKDB?.Basic.LJOBBEFACPG == 20405 &&
-            manager.SettleRun("again", 0) == 0);
+            await manager.SettleRun("again", 0) == 0);
+        if (GameData.QuestDataData.ContainsKey(6014901))
+        {
+            var quests = player.QuestManager ?? throw new InvalidOperationException("Missing quest manager");
+            check("DU experience advances the active ladder once, without crediting a previous season",
+                quests.GetQuestProgress(6014901) == Math.Min(gain, 800) &&
+                quests.GetQuestProgress(6014960) == Math.Min(gain, 48000) && quests.GetQuestProgress(6014962) == 0);
+            check("claiming a retired ladder cannot spend the current season's claim slot",
+                (await manager.TakeExpRewards(1, [1])).Levels.Count == 0 && !manager.Data.TakenLevelRewards.Contains(1));
+        }
 
         var (paid, _) = await manager.TakeExpRewards((int)RogueTournProtoBuilder.CurMainTournId, [999]);
         check("DU exp reward refuses a level the ladder does not have", paid.Count == 0);

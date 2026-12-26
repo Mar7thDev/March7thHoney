@@ -10,7 +10,7 @@ using March7thHoney.Util;
 
 namespace March7thHoney.GameServer.Game.Activity;
 
-public class ActivityManager : BasePlayerManager
+public partial class ActivityManager : BasePlayerManager
 {
     public const int TrialFallbackEntryId = PlayerInstance.DefaultSpawnEntryId;
 

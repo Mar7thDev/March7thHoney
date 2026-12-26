@@ -13,7 +13,7 @@ public class MissionHandlerBattleWinWithCustomValue : MissionFinishTypeHandler
     public override async ValueTask HandleMissionFinishType(PlayerInstance player, SubMissionInfo info, object? arg)
     {
         if (arg is not BattleInstance instance) return;
-        if (!instance.StageId.ToString().StartsWith(info.ParamInt2.ToString())) return; // check stage id
+        if (!MissionManager.IsStoryStage(instance, info, info.ParamInt2)) return;
         if (instance.BattleEndStatus != BattleEndStatus.BattleEndWin) return; // check battle status
         if (instance.BattleResult == null) return; // check battle result
         if (!instance.BattleResult.Stt.CustomValues.TryGetValue(info.ParamStr1, out var dValue))

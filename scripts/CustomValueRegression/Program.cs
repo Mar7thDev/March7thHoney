@@ -10,6 +10,7 @@ using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server;
+using March7thHoney.GameServer.Server.Packet.Recv.Mission;
 using March7thHoney.GameServer.Server.Packet.Send.Mission;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.Internationalization;
@@ -63,12 +64,27 @@ Check("SetCustomValue and AddCustomValue handlers are source-generated",
     MissionManager.ActionHandlers.ContainsKey(FinishActionTypeEnum.AddCustomValue));
 
 const int MainId = 1000001;
+config.ServerOption.EnableQuest = true;
+var quests = new March7thHoney.GameServer.Game.Quest.QuestManager(player);
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.QuestManager))?.SetValue(player, quests);
+GameData.QuestDataData[98001] = new QuestDataExcel
+{
+    QuestID = 98001, FinishWayID = 98001, UnlockType = March7thHoney.Enums.Quest.QuestUnlockTypeEnum.AutoUnlock
+};
+GameData.FinishWayData[98001] = new FinishWayExcel
+{
+    ID = 98001, FinishType = MissionFinishTypeEnum.MainMissionHasCustomValue, ParamInt2 = MainId,
+    ParamStr1 = "Choice", ParamInt1 = 9, Progress = 1, ParamType = March7thHoney.Enums.Quest.QuestParaTypeEnum.Equal
+};
 await mission.SetMainMissionCustomValue(MainId, "Choice", 5, false);
 var entry = mission.GetMainMissionCustomValues(MainId).Single();
 Check("set creates a named entry",
     entry.Key == "Choice" && entry.CustomValue == 5 && entry.Index == 0);
 
+Check("a different choice leaves the branch achievement open", quests.GetQuestStatus(98001) == QuestStatus.QuestDoing);
 await mission.SetMainMissionCustomValue(MainId, "Choice", 9, false);
+Check("a matching named choice awards the branch achievement before the next heartbeat",
+    quests.GetQuestStatus(98001) == QuestStatus.QuestFinish);
 Check("set overwrites the named entry in place",
     mission.GetMainMissionCustomValues(MainId).Count == 1 &&
     mission.GetMainMissionCustomValues(MainId)[0].CustomValue == 9);
@@ -186,7 +202,22 @@ declaredMain.SetMissionInfo(new ConfigMissionInfo
         new CustomValueInfo { Index = 1, Name = "LoadGroup_1" },
         new CustomValueInfo { Index = 3, Name = "LoadGroup_3" }
     ],
-    SubMissionList = [new SubMissionInfo { ID = 123458 }]
+    SubMissionList =
+    [
+        new SubMissionInfo { ID = 123458 },
+        new SubMissionInfo
+        {
+            ID = 123467,
+            TakeType = SubMissionTakeTypeEnum.CustomValue,
+            TakeParamStrList = ["LoadGroup_1", "33", "0"]
+        },
+        new SubMissionInfo
+        {
+            ID = 123468,
+            TakeType = SubMissionTakeTypeEnum.CustomValue,
+            TakeParamStrList = ["LoadGroup_1", "33", "123458"]
+        }
+    ]
 });
 GameData.MainMissionData[DeclaredMainId] = declaredMain;
 mission.Data.SetMainMissionStatus(DeclaredMainId, MissionPhaseEnum.Accept);
@@ -211,6 +242,9 @@ Check("finish-action add increments the client-written record in place",
 
 // A declared slot has one identity whether the client addresses it by index or by name.
 await mission.HandleCustomValue([new MissionCustomValue { Index = 1, CustomValue = 33 }], 123458);
+Check("an index-only choice opens its named gate while respecting any unfinished prerequisite",
+    mission.GetSubMissionStatus(123467) == MissionPhaseEnum.Accept &&
+    mission.GetSubMissionStatus(123468) == MissionPhaseEnum.None);
 Check("an index-only report of a declared slot updates its named record",
     mission.GetMainMissionCustomValues(DeclaredMainId).Count(x => x.Index == 1) == 1 &&
     mission.GetMainMissionCustomValues(DeclaredMainId).Single(x => x.Index == 1) is
@@ -509,6 +543,64 @@ Check("custom values survive a database reload",
     await mission.SetMissionProgress(countedStep, 1);
     Check("setting the progress of a counted step sends it as running", SentHalfDone());
     player.Connection = null;
+}
+
+// A group or a dialogue graph can report ClientFinishMission for a SubMissionMultiFinish step.
+// The request can carry the mission key with a zero numeric sub id.
+{
+    const int owner = 7000010, multi = 700001001, next = 700001002;
+    var actor = new PlayerInstance(71002) { Uid = 71002 };
+    var manager = new MissionManager(actor);
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.MissionManager))?.SetValue(actor, manager);
+    manager.Data.EnableMissionOverride = true;
+    var chapter = new MainMissionExcel { MainMissionID = owner };
+    chapter.SetMissionInfo(new ConfigMissionInfo
+    {
+        MainMissionID = owner,
+        FinishSubMissionList = [next],
+        MissionCustomValueList = [new() { Index = 1, Name = "Result", ValidValueParamList = [0, 1, 2] }],
+        SubMissionList =
+        [
+            new() { ID = multi, MainMissionID = owner, FinishType = MissionFinishTypeEnum.SubMissionMultiFinish,
+                Progress = 1 },
+            new() { ID = next, MainMissionID = owner, TakeType = SubMissionTakeTypeEnum.AnySequence,
+                TakeParamIntList = [multi], FinishType = MissionFinishTypeEnum.Talk, ParamStr1 = "next", Progress = 1 }
+        ]
+    });
+    GameData.MainMissionData[owner] = chapter;
+    manager.Data.SetMainMissionStatus(owner, MissionPhaseEnum.Accept);
+    manager.Data.SetSubMissionStatus(multi, MissionPhaseEnum.Accept);
+    using var conversation = new KcpConversation(new IPEndPoint(IPAddress.Loopback, 1), new DiscardTransport(),
+        new KcpConversationOptions());
+    var connection = new CaptureConnection(conversation) { Player = actor };
+    actor.Connection = connection;
+    async Task Report(string key, uint id, uint value)
+    {
+        connection.Sent.Clear();
+        var req = new FinishTalkMissionCsReq
+        {
+            TalkStr = key, SubMissionId = id,
+            CustomValueList = { new MissionCustomValue { Index = 1, CustomValue = value } }
+        };
+        await new HandlerFinishTalkMissionCsReq().OnHandle(connection, [], req.ToByteArray());
+    }
+
+    await Report("0", multi, 1);
+    Check("an unrelated talk cannot alter a multi-finish choice",
+        connection.Sent.Count == 1 && connection.Sent[0].CmdId == CmdIds.FinishTalkMissionScRsp &&
+        manager.GetSubMissionStatus(multi) == MissionPhaseEnum.Accept && manager.GetMainMissionCustomValues(owner).Count == 0);
+    await Report($"Mission_{multi}", next, 1);
+    Check("a mismatched explicit sub id cannot redirect a multi-finish report",
+        manager.GetSubMissionStatus(multi) == MissionPhaseEnum.Accept && manager.GetMainMissionCustomValues(owner).Count == 0);
+    await Report($"Mission_{multi}", 0, 2);
+    Check("the canonical client key completes the running multi-finish step and keeps its indexed choice",
+        manager.GetSubMissionStatus(multi) == MissionPhaseEnum.Finish &&
+        manager.GetSubMissionStatus(next) == MissionPhaseEnum.Accept &&
+        manager.GetMainMissionCustomValues(owner).SingleOrDefault() is { Key: "Result", Index: 1, CustomValue: 2 });
+    await Report($"Mission_{multi}", multi, 1);
+    Check("a repeated multi-finish report is acknowledged without rewriting the previous choice",
+        connection.Sent.Count == 1 && connection.Sent[0].CmdId == CmdIds.FinishTalkMissionScRsp &&
+        manager.GetMainMissionCustomValues(owner).SingleOrDefault()?.CustomValue == 2);
 }
 
 Console.WriteLine($"CustomValue regression checks: {checks}, failures: {failures.Count}");

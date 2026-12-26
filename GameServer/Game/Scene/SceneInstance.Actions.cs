@@ -28,8 +28,9 @@ public partial class SceneInstance
     /// <param name="deferFollowUp">
     ///     True when the caller runs <see cref="HandleGroupPropertyFollowUp" /> itself, after sending its response.
     /// </param>
+    /// <param name="sendPacket">False when restoring derived state before the initial scene snapshot.</param>
     public async ValueTask<GroupPropertyRefreshData> UpdateGroupProperty(int groupId, string name, int value,
-        bool callEvent = true, bool deferFollowUp = false)
+        bool callEvent = true, bool deferFollowUp = false, bool sendPacket = true)
     {
         // save
         if (!Player.SceneData!.GroupPropertyData.TryGetValue(FloorId, out var groupData))
@@ -55,8 +56,8 @@ public partial class SceneInstance
         March7thHoney.Database.DatabaseHelper.MarkDirty(Player.Uid);
         // notify
         var res = new GroupPropertyRefreshData(groupId, name, oldValue, value);
-        await Player.SendPacket(
-            new PacketSceneGroupRefreshScNotify(this, [res]));
+        if (sendPacket)
+            await Player.SendPacket(new PacketSceneGroupRefreshScNotify(this, [res]));
 
         if (callEvent && GroupPropertyUpdated != null) await GroupPropertyUpdated(res);
 
@@ -92,6 +93,8 @@ public partial class SceneInstance
         if (Player.GetComponentOrDefault<FlyingSaucerManager>() is { } saucer)
             await saucer.OnGroupPropertyChanged(FloorId, data);
 
+        if (IsFleetBoard(FloorId, data.GroupId))
+            await ApplyFleetPuzzleProgress(data.PropertyName == FleetReveal && data.NewValue == 1);
         await SyncLittleGameFloorSavedValue(data.GroupId, data.PropertyName, data.NewValue);
         await ApplyPropertyLinks(data.GroupId, data.PropertyName, data.NewValue);
         await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.GroupPropertyValue);
@@ -195,8 +198,10 @@ public partial class SceneInstance
         var removeAvatar = new List<BaseGameEntity>();
         var avatars = Player.LineupManager?.GetAvatarsFromCurTeam() ?? [];
         foreach (var sceneInfo in oldAvatarInfo)
-            if (avatars.FindIndex(x => x.AvatarInfo.BaseAvatarId == sceneInfo.AvatarInfo.BaseAvatarId) !=
-                -1) // avatar still in team
+            // A return trial and the owned version share a base ID but use different scene actors.
+            if (avatars.Any(x => x.AvatarInfo.BaseAvatarId == sceneInfo.AvatarInfo.BaseAvatarId &&
+                    (x.AvatarType == AvatarType.AvatarReturnAssistType) ==
+                    (sceneInfo.AvatarType == AvatarType.AvatarReturnAssistType)))
             {
                 AvatarInfo.Add(sceneInfo.EntityId, sceneInfo);
             }

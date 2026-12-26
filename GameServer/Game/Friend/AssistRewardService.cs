@@ -33,13 +33,13 @@ public static class AssistRewardService
     public static async ValueTask CreditBattle(PlayerInstance borrower, PVEBattleResultCsReq req,
         IEnumerable<int> lineupAssistOwners)
     {
+        // A return trial is server-provided and has no friend owner, even if a result includes a UID.
         var owners = req.Stt.BattleAvatarList
-            .Where(avatar => avatar.AvatarType is AvatarType.AvatarAssistType or AvatarType.AvatarReturnAssistType)
+            .Where(avatar => avatar.AvatarType == AvatarType.AvatarAssistType)
             .Select(avatar => (int)avatar.AssistUid)
             .Where(uid => uid != 0)
             .ToHashSet();
-        if (owners.Count == 0 && req.Stt.BattleAvatarList.Any(avatar =>
-                avatar.AvatarType is AvatarType.AvatarAssistType or AvatarType.AvatarReturnAssistType))
+        if (owners.Count == 0 && req.Stt.BattleAvatarList.Any(avatar => avatar.AvatarType == AvatarType.AvatarAssistType))
             owners.UnionWith(lineupAssistOwners);
         owners.Remove(borrower.Uid);
 

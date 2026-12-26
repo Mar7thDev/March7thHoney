@@ -70,6 +70,11 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
             StageId = Stages[0].StageID;
     }
 
+    // Finishing a battle can change scenes before the mission callback runs. Keep the encounter's
+    // original location so an objective on the destination floor cannot consume the same victory.
+    internal int OriginPlaneId { get; } = player.SceneInstance?.PlaneId ?? player.Data.PlaneId;
+    internal int OriginFloorId { get; } = player.SceneInstance?.FloorId ?? player.Data.FloorId;
+
     public int BattleId { get; set; } = ++player.NextBattleId;
     public int StaminaCost { get; set; }
     public int WorldLevel { get; set; }
@@ -111,6 +116,7 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     public BattleCollegeConfigExcel? CollegeConfigExcel { get; set; }
     public PVEBattleResultCsReq? BattleResult { get; set; }
     public bool IsTournRogue { get; set; }
+    internal March7thHoney.Database.RogueTourn.PlanarRun? Planar { get; set; }
     public bool IsTrialActivityBattle { get; set; }
     public GridFightSession? GridFightContext { get; set; }
     public CalyxOverrideContext? CalyxOverride { get; set; }
@@ -118,9 +124,15 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     public RealityShowBattleContext? RealityShowContext { get; set; }
     public ChallengeChiefBattleContext? ChallengeChiefContext { get; set; }
 
+    // An isolated activity roster must be echoed on settlement as well as on entry. The optional check
+    // runs before the active battle is released so a bad report cannot discard a valid attempt.
+    public List<AvatarLineupData>? ActivityLineupOverride { get; set; }
+    public Func<PVEBattleResultCsReq, bool>? ActivityResultValidator { get; set; }
+
     /// <summary>An activity battle fought with its own team: the result must not touch the player's lineups.</summary>
     public bool HasActivityLineup =>
-        FinalityContext != null || RealityShowContext != null || ChallengeChiefContext != null;
+        ActivityLineupOverride != null || FinalityContext != null || RealityShowContext != null ||
+        ChallengeChiefContext != null;
 
     public delegate ValueTask OnBattleEndDelegate(BattleInstance battle, PVEBattleResultCsReq req);
 
@@ -128,9 +140,14 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
 
     public async ValueTask TriggerOnBattleEnd()
     {
-        if (OnBattleEnd != null)
-            await OnBattleEnd(this, BattleResult!);
+        if (OnBattleEnd == null || BattleResult is not { } result) return;
+        // Invoking a multicast delegate directly only returns the last ValueTask. Activity settlement must
+        // finish recording its wave objectives before mission aggregation and the result response.
+        foreach (var handler in Delegate.EnumerateInvocationList(OnBattleEnd))
+            await handler(this, result);
     }
+
+    public ItemList BonusDrops { get; } = new();
 
     public async Task<ItemList> GetDropItemListAsync()
     {
@@ -138,9 +155,25 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
         var list = new ItemList();
 
         foreach (var item in MonsterDropItems) list.ItemList_.Add(item.ToProto());
+        if (Planar != null) return list;
 
-        foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))
-            list.ItemList_.Add(item.ToProto());
+        var runs = 1;
+        CocoonConfigExcel? paid = null;
+        if (CocoonId > 0 && CalyxOverride == null &&
+            GameData.CocoonConfigData.TryGetValue(CocoonId * 100 + WorldLevel, out var config) &&
+            config.MappingInfoID == MappingInfoId && config.StaminaCost > 0 && CocoonWave > 0 &&
+            (long)config.StaminaCost * CocoonWave == StaminaCost)
+        {
+            runs = CocoonWave;
+            paid = config;
+        }
+        for (var i = 0; i < runs; i++)
+            foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))
+                list.ItemList_.Add(item.ToProto());
+
+        if (paid != null && Player.ActivityManager is { } activities)
+            foreach (var item in await activities.GrantCocoonBonus(paid, runs))
+                BonusDrops.ItemList_.Add(item.ToProto());
 
         if (CollegeConfigExcel == null ||
             Player.BattleCollegeData?.FinishedCollegeIdList.Contains(CollegeConfigExcel.ID) != false)
@@ -230,7 +263,8 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
                     {
                         specialAvatar.CheckLevel(Player.Data.WorldLevel);
                         avatarInstance = specialAvatar;
-                        avatarType = AvatarType.AvatarTrialType;
+                        avatarType = Lineup.GetIndex() == LineupInfo.ReturnTeamIndex
+                            ? AvatarType.AvatarReturnAssistType : AvatarType.AvatarTrialType;
                     }
                 }
                 else
@@ -258,7 +292,7 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
         var result = new List<BattleAvatar>();
         var collection = new PlayerDataCollection(Player.Data, Player.InventoryManager!.Data, Lineup);
 
-        if (CalyxOverride?.LineupOverride is { Count: > 0 } lineupOverride)
+        if ((CalyxOverride?.LineupOverride ?? ActivityLineupOverride) is { Count: > 0 } lineupOverride)
         {
             for (var index = 0; index < lineupOverride.Count; index++)
             {
@@ -386,7 +420,7 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
                 proto);
         }
         else if ((CalyxOverride?.LineupOverride ?? FinalityContext?.LineupOverride ??
-                  RealityShowContext?.LineupOverride) is { Count: > 0 } lineupOverride)
+                  RealityShowContext?.LineupOverride ?? ActivityLineupOverride) is { Count: > 0 } lineupOverride)
         {
             avatars = [.. lineupOverride];
             var collection = new PlayerDataCollection(Player.Data, Player.InventoryManager!.Data, Lineup);

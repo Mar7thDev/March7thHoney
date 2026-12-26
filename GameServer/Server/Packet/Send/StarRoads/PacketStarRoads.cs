@@ -24,9 +24,9 @@ public class PacketStarRoadsEnterGalaxyScRsp : BasePacket
 /// <summary>Leave reply (NOCPMHPDIPL): retcode only.</summary>
 public class PacketStarRoadsLeaveGalaxyScRsp : BasePacket
 {
-    public PacketStarRoadsLeaveGalaxyScRsp() : base(CmdIds.NOCPMHPDIPL)
+    public PacketStarRoadsLeaveGalaxyScRsp(Retcode result) : base(CmdIds.NOCPMHPDIPL)
     {
-        SetData(new NOCPMHPDIPL());
+        SetData(new NOCPMHPDIPL { JKCOAIGJMMM = (uint)result });
     }
 }
 
@@ -108,9 +108,9 @@ public class PacketStarRoadsSyncStateScRsp : BasePacket
 /// <summary>Region report reply (DMCDBDEEPOA): retcode only.</summary>
 public class PacketStarRoadsReportRegionsScRsp : BasePacket
 {
-    public PacketStarRoadsReportRegionsScRsp() : base(CmdIds.DMCDBDEEPOA)
+    public PacketStarRoadsReportRegionsScRsp(Retcode result) : base(CmdIds.DMCDBDEEPOA)
     {
-        SetData(new DMCDBDEEPOA());
+        SetData(new DMCDBDEEPOA { JKCOAIGJMMM = (uint)result });
     }
 }
 
@@ -153,9 +153,12 @@ public class PacketStarRoadsActivateTechScRsp : BasePacket
 /// <summary>Fiction progress reply (GBKLLIGAOOP): the chapter and the sequence, which the client compares.</summary>
 public class PacketStarRoadsFictionCheckpointScRsp : BasePacket
 {
-    public PacketStarRoadsFictionCheckpointScRsp(OKDJDLGIJPO request) : base(CmdIds.GBKLLIGAOOP)
+    public PacketStarRoadsFictionCheckpointScRsp(OKDJDLGIJPO request, Retcode result) : base(CmdIds.GBKLLIGAOOP)
     {
-        SetData(new GBKLLIGAOOP { KMLMHJHDMCN = request.KMLMHJHDMCN, EMIAIOMOLPO = request.EMIAIOMOLPO });
+        SetData(new GBKLLIGAOOP
+        {
+            JKCOAIGJMMM = (uint)result, KMLMHJHDMCN = request.KMLMHJHDMCN, EMIAIOMOLPO = request.EMIAIOMOLPO
+        });
     }
 }
 

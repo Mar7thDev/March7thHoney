@@ -40,6 +40,12 @@ public class ChallengeHorizInstance(
     public override void OnBattleStart(BattleInstance battle)
     {
         base.OnBattleStart(battle);
+        var helper = battle.Lineup.BaseAvatars?.Find(slot => slot.AssistUid != 0)?.AssistUid ?? 0;
+        battle.ActivityResultValidator = request =>
+            ReferenceEquals(Player.ChallengeManager?.ChallengeInstance, this) &&
+            (request.EndStatus == BattleEndStatus.BattleEndQuit ||
+             request.EndStatus is BattleEndStatus.BattleEndWin or BattleEndStatus.BattleEndLose &&
+             request.Stt is { } stats && ChallengeSupport.Matches(stats, helper));
 
         foreach (var targetId in new[] { Config.ChallengeTargetId, Config.ChallengeColorTargetId })
             if (GameData.ChallengeHorizConfig.GetTarget(targetId) is { } target)

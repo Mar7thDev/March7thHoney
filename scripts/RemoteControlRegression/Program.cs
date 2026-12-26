@@ -80,7 +80,7 @@ var subMission = new SubMissionData(105441811)
 {
     SubMissionInfo = new SubMissionInfo { ID = 105441811 }
 };
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [config] }, subMission);
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [config] }, subMission);
 Check("graph dispatch records SpecialNPCID", state.RemoteControlledNpcId == 37002);
 Check("graph dispatch records originating sub-mission", state.RemoteControlSubMissionId == 105441811);
 
@@ -89,7 +89,7 @@ var invalid = new PlayerRemoteControlOtherEntity
     Type = "RPG.GameCore.PlayerRemoteControlOtherEntity",
     SpecialNPCID = 0
 };
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [invalid] }, subMission);
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [invalid] }, subMission);
 Check("invalid SpecialNPCID does not overwrite active state", state.RemoteControlledNpcId == 37002);
 
 state.ClearRemoteControl();
@@ -121,17 +121,17 @@ PredicateTaskList Branch(GenderTypeEnum gender, bool inverse) => new()
 
 var manBranch = Branch(GenderTypeEnum.GENDER_MAN, false);
 player.Data.CurrentGender = Gender.Man;
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [manBranch] }, subMission);
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [manBranch] }, subMission);
 Check("GENDER_MAN predicate selects the male-branch FakePlayer", state.RemoteControlledNpcId == 16002);
 
 state.ClearRemoteControl();
 player.Data.CurrentGender = Gender.Woman;
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [manBranch] }, subMission);
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [manBranch] }, subMission);
 Check("GENDER_WOMAN predicate selects the female-branch FakePlayer", state.RemoteControlledNpcId == 16003);
 
 state.ClearRemoteControl();
 player.Data.CurrentGender = Gender.Man;
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo
 {
     TaskList = [Branch(GenderTypeEnum.GENDER_WOMAN, true)]
 }, subMission);
@@ -157,7 +157,7 @@ static SubMissionData Sub(int id, int main = 0) => new(id)
 
 var bare = new PlayerInstance(new PlayerData { Uid = 80002 });
 Check("component is absent before player wiring", bare.GetComponentOrDefault<RemoteControlComponent>() is null);
-new LevelTask(bare).TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(1));
+await new LevelTask(bare).TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(1));
 Check("handover without a component is a safe no-op", bare.GetComponentOrDefault<RemoteControlComponent>() is null);
 
 var p2 = new PlayerInstance(new PlayerData { Uid = 80003 });
@@ -165,22 +165,22 @@ var s2 = new RemoteControlComponent(p2);
 p2.Components.Add(s2);
 var t2 = new LevelTask(p2);
 
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(0), Rc(-1)] }, Sub(2));
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(0), Rc(-1)] }, Sub(2));
 Check("invalid targets leave a clean state empty",
     s2.RemoteControlledNpcId == 0 && s2.RemoteControlSubMissionId == 0 && s2.RemoteControlMainMissionId == 0);
 
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(2, 1043714));
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(3, 1043714));
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(2, 1043714));
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(3, 1043714));
 Check("repeated activation keeps one handover with the latest scope",
     s2.RemoteControlledNpcId == 16002 && s2.RemoteControlSubMissionId == 3 &&
     s2.RemoteControlMainMissionId == 1043714);
 
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16003)] }, Sub(4, 1054418));
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16003)] }, Sub(4, 1054418));
 Check("changing entity replaces target and scope",
     s2.RemoteControlledNpcId == 16003 && s2.RemoteControlSubMissionId == 4 &&
     s2.RemoteControlMainMissionId == 1054418);
 
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16004)] }, null!);
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16004)] }, null!);
 Check("scene/group graph records a zero mission scope",
     s2.RemoteControlledNpcId == 16004 && s2.RemoteControlSubMissionId == 0 &&
     s2.RemoteControlMainMissionId == 0);
@@ -190,7 +190,7 @@ Check("an unrelated mission clear preserves the handover", s2.RemoteControlledNp
 s2.ClearRemoteControl(1043714);
 Check("a mission-scoped clear preserves a group-origin handover", s2.RemoteControlledNpcId == 16004);
 
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(5, 1043714));
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [Rc(16002)] }, Sub(5, 1043714));
 s2.ClearRemoteControl(1043714);
 Check("the owning mission clear releases the handover",
     s2.RemoteControlledNpcId == 0 && s2.RemoteControlSubMissionId == 0 &&
@@ -203,7 +203,7 @@ Check("repeated cleanup is idempotent",
     s2.RemoteControlMainMissionId == 0);
 
 // 8. Predicate values not present in the shipped graphs.
-t2.TriggerInitAct(new LevelInitSequeceConfigInfo
+await t2.TriggerInitAct(new LevelInitSequeceConfigInfo
 {
     TaskList =
     [
@@ -234,7 +234,7 @@ foreach (var gender in new[] { Gender.Man, Gender.Woman })
 {
     s2.ClearRemoteControl();
     p2.Data.CurrentGender = gender;
-    t2.TriggerInitAct(new LevelInitSequeceConfigInfo
+    await t2.TriggerInitAct(new LevelInitSequeceConfigInfo
     {
         TaskList =
         [

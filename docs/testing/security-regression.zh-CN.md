@@ -36,6 +36,10 @@ python3 scripts/verify-security.py
 
 测试只使用临时数据库、内存资源和各回归程序自己的隔离配置，不部署任何服务。
 
+### 场景状态与探索
+
+单独运行 `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` 可检查场景交互。回归使用合成场景组和临时 SQLite 数据库，覆盖击败记录、掉落表缺行、可重复挑战的资源点、GM 复制实体、按组或列表计数的击杀、限定玩法的任务、事件关卡目标、拼图宝箱和场景物件收集，并从磁盘回读保存后的场景。回归不运行游戏客户端，无法验证镜头或战斗动画时序。
+
 ### UDP 会话边界
 
 KCP conversation ID 只用于路由，其他来源 IP 或端口不能再向既有会话注入数据。两种通道都在解析和入队前核对创建时记录的 endpoint。测试只向内存接收队列注入合成数据，不发出网络流量。客户端 IP 或端口变化后必须重新握手，这与通道固定的发送目的地址一致。

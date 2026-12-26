@@ -9,22 +9,16 @@ public class MissionTaskTrigger(PlayerInstance player)
 {
     public PlayerInstance Player { get; } = player;
 
-    public void TriggerMissionTask(int missionId)
+    public ValueTask TriggerMissionTask(int missionId)
     {
-        GameData.SubMissionInfoData.TryGetValue(missionId, out var subMission);
-        if (subMission != null)
-            TriggerMissionTask(subMission.SubMissionTaskInfo ?? new LevelGraphConfigInfo(), subMission);
+        if (!GameData.SubMissionInfoData.TryGetValue(missionId, out var subMission) ||
+            subMission.SubMissionTaskInfo is not { } graph) return ValueTask.CompletedTask;
+        return TriggerMissionTask(graph, subMission);
     }
 
-    public void TriggerMissionTask(LevelGraphConfigInfo subMissionTaskInfo, SubMissionData subMission)
+    public ValueTask TriggerMissionTask(LevelGraphConfigInfo graph, SubMissionData subMission)
     {
-        LevelTask.RunMissionGraph(() =>
-        {
-            foreach (var task in subMissionTaskInfo.OnInitSequece)
-                Player.TaskManager?.LevelTask.TriggerInitAct(task, subMission);
-
-            foreach (var task in subMissionTaskInfo.OnStartSequece)
-                Player.TaskManager?.LevelTask.TriggerStartAct(task, subMission);
-        });
+        if (Player.TaskManager?.LevelTask is not { } levelTask) return ValueTask.CompletedTask;
+        return LevelTask.RunMissionGraph(() => levelTask.TriggerGraph(graph, subMission));
     }
 }

@@ -63,7 +63,7 @@ public sealed partial class GridFightSession
         if (candidates.Count == 0) return;
         var (selected, roles) = candidates[_catalog.NextRandom(0, candidates.Count)];
         var replacement = roles[_catalog.NextRandom(0, roles.Count)];
-        selected.RoleId = replacement.ID;
+        selected.RoleId = RoleForThisRun(replacement.ID);
         selected.Price = _catalog.GetBuyPrice(replacement.ID, selected.Star);
     }
 

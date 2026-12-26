@@ -21,6 +21,7 @@ public sealed partial class GridFightManager : BasePlayerManager
     private static readonly Logger Logger = new("GridFight");
 
     private uint _nextSessionUniqueId = 1;
+    private uint _lastRecordedRun;
     private readonly Lazy<GridFightResourceCatalog> _catalog;
     private readonly GridFightData? _data;
     private GridFightDamageSttInfo _lastBattleDamageStatistics = new();
@@ -140,9 +141,16 @@ public sealed partial class GridFightManager : BasePlayerManager
     ///     Raises GridFightFinishGamePlay for a settled run (Param 1 standard, 2 overclock). Runs settle by victory or
     ///     by a quit settle, which is also how a lost run leaves its settle page.
     /// </summary>
-    public async ValueTask RecordGameFinished(GridFightSession session)
+    public async ValueTask RecordGameFinished(GridFightSession session, bool victory = false)
     {
         if (Player.MissionManager == null || Player.QuestManager == null) return;
+        lock (_startGate)
+        {
+            if (session.UniqueId == _lastRecordedRun || session.UniqueId != _nextSessionUniqueId - 1) return;
+            _lastRecordedRun = session.UniqueId;
+        }
+        if (victory) await RecordVictory(session);
+        else await ObserveRun(session);
         await Player.MissionManager.TriggerCountEvent(MissionFinishTypeEnum.GridFightFinishGamePlay, 1,
             session.IsOverlock ? 2 : 1);
     }
@@ -191,14 +199,19 @@ public sealed partial class GridFightManager : BasePlayerManager
         handbook.EquipInfo.GridFightItemList.Add(GridFightSeasonScope.Equipment(Catalog.CurrentSeason)
             .Select(row => row.ID)
             .Order());
-        // Spotlight handbook (主角光环图鉴): the only 4.7 handbook addition with two id lists (seen/unlocked, like
-        // augments and portals); the single-list LLBMKOILIDN/ODKODPBCDKD remain unidentified (likely the PetPal pages).
+        // The 4.8.51 client dispatches GNIIDINFPDO to _HandleSpotLight and ODKODPBCDKD to _HandlePetPal.
+        // Partner completion uses the distinct handbook group IDs, not the partner's character ID.
         if (Catalog.CurrentSeason >= 2)
         {
             var spotLightIds = GridFightSeasonTwoTables.SpotLights.Select(row => row.Id).Order().ToList();
             handbook.KJIJEGAHLGB = new GNIIDINFPDO();
             handbook.KJIJEGAHLGB.JHGCJKCHNCO.Add(spotLightIds);
             handbook.KJIJEGAHLGB.MOOIOOBHGKB.Add(spotLightIds);
+            if (SeasonProgress?.PetPalGroups is { Count: > 0 } groups)
+            {
+                handbook.NNIJIFGJJJA = new ODKODPBCDKD();
+                handbook.NNIJIFGJJJA.FLMPNGCJCAI.Add(groups.Order());
+            }
         }
 
         var seasonTalent = new GridFightTalentInfo();
@@ -209,15 +222,15 @@ public sealed partial class GridFightManager : BasePlayerManager
         var permanentTalent = new GridFightTalentInfo();
         permanentTalent.TalentIdList.Add(GameData.GridFightTalentData.Keys.Order());
         var permanentInfo = new GridFightPermanentGameInfo { Talent = permanentTalent };
-        // Season entry requires FBJMBJKMAJA progress per tutorial division, not tutorial_completion alone.
-        // 4.8 dropped the last completed stage (ENECKKGPKHI) and GridFightLastTutorialFinishScNotify.
-        // Leave the new bool PMFHAPIFFPO unset; its meaning is unknown.
-        foreach (var (divisionId, completion, tutorialTask) in Catalog.CompletedTutorialStages)
+        // _SyncMetaInfo indexes field 2 by season and reads the completed stage from value field 1.
+        // Both the original tutorial and 4.8.51 GridFightSeasonTutorial end at stage 2. Individual
+        // UnlockTutorialTask IDs (e.g. 33 and 72) belong to the level graph, not this counter.
+        foreach (var (divisionId, completion, _) in Catalog.CompletedTutorialStages)
             permanentInfo.FBJMBJKMAJA[divisionId] = new GLHCHCJMFGA
             {
                 EABKMELHIML = divisionId,
                 GDAKCOICIDA = completion,
-                MPJPLKKJNGE = tutorialTask,
+                MPJPLKKJNGE = LastTutorialStage(divisionId),
             };
 
         return new GridFightSystemInfo
@@ -302,10 +315,10 @@ public sealed partial class GridFightManager : BasePlayerManager
         context.InitialEquipmentIdList.Add(Catalog.InitialEquipmentIds);
 
         var avatars = new GridFightSettleAvatarInfo();
-        avatars.GridFightAvatarList.Add(session.Roles
-            .Select(role => role.RoleId)
-            .Distinct()
-            .Order());
+        // GridFightSettleRecord.Create takes this list as ExceptedRoleIDs when rebuilding sub-traits.
+        avatars.GridFightAvatarList.Add(session.HasFireflyRules
+            ? session.ExceptedRoleIds()
+            : session.Roles.Select(role => role.RoleId).Distinct().Order());
 
         var bosses = new GridFightBossInfo();
         bosses.MonsterList.Add(session.Bosses.Select(monster => new GridFightMonsterInfo
@@ -1778,7 +1791,8 @@ public sealed partial class GridFightManager : BasePlayerManager
     public async ValueTask EndBattle(BattleInstance battle, PVEBattleResultCsReq request)
     {
         var session = Session;
-        if (session == null) return;
+        if (session == null || !ReferenceEquals(session, battle.GridFightContext) ||
+            session.Phase != GridFightSessionPhase.InBattle) return;
         var reported = request.Stt?.GridFightStatistics?.ODMCMPIDJNH.ToList() ?? [];
         // No capture shows this list yet; log it so the next real one can confirm what it carries.
         if (reported.Count > 0)
@@ -1804,6 +1818,8 @@ public sealed partial class GridFightManager : BasePlayerManager
         var previousLevel = session.PlayerLevel;
         var previousExp = session.PlayerExp;
         var previousMaxExp = Catalog.GetPlayerLevel(previousLevel).LevelUpExp;
+        // ResolveBattle can install the next encounter and its difficulty immediately.
+        var difficulty = session.EffectiveEnemyDifficultyLevel;
         var settlement = session.ResolveBattle(battleEndedNormally, statistics, reportedDrops);
         if (!settlement.Success)
         {
@@ -1897,9 +1913,10 @@ public sealed partial class GridFightManager : BasePlayerManager
         };
         endNotify.HpModifyList.Add(settlement.HpChanges.Select(BuildHpModifyInfo));
         await Player.SendPacket(new PacketGridFightEndBattleStageNotify(endNotify));
-        if (settlement.Defeated)
+        var won = battleEndedNormally && settlement.IsPerfectFinish && !settlement.Defeated;
+        if (settlement.Defeated || !settlement.RouteAdvanced && !won)
         {
-            // Squad HP reached 0: the run is over (same packet order as the victory settle).
+            // A lost final battle cannot qualify for a victory even if the team still has HP.
             var settle = BuildSettleNotify(GridFightSettleReason.Defeat);
             await Player.SendPacket(new PacketGridFightSyncKeepWinCntNotify(session.KeepWinCount));
             await Player.SendPacket(new PacketGridFightSettleNotify(settle));
@@ -1915,8 +1932,9 @@ public sealed partial class GridFightManager : BasePlayerManager
             await Player.SendPacket(new PacketGridFightSettleNotify(settle));
             var finished = Session!;
             ClearSession(settled: true);
-            await RecordGameFinished(finished);
+            await RecordGameFinished(finished, victory: true);
         }
+        await RecordBattleGoals(session, settlement, difficulty, won);
     }
 
     private static GridFightSyncResultData BuildBattleUnlockResult()
@@ -2186,7 +2204,9 @@ public sealed partial class GridFightManager : BasePlayerManager
             RefreshCost = session.CurrentRefreshCost,
             RarityWeightInfo = BuildRarityWeights(),
         };
-        info.RolePoolList.Add(Catalog.RolePool.Select(role => role.ID));
+        // In 4.8.51 _SyncRoleShopInfo passes field 12 to GridFightTeam.UpdateExcpetedRoleIDs.
+        info.RolePoolList.Add(session.HasFireflyRules
+            ? session.ExceptedRoleIds() : Catalog.RolePool.Select(role => role.ID));
         info.GoodsList.Add(session.Shop.Select(BuildShopGoods));
         return info;
     }

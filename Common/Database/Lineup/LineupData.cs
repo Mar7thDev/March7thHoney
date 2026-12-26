@@ -24,6 +24,9 @@ public class LineupData : BaseDatabaseDataHelper
 [MemoryPackable]
 public partial class LineupInfo
 {
+    // The 4.8.51 return trial team provider falls back to index 1000 when no override row exists.
+    public const int ReturnTeamIndex = 1000;
+
     public string? Name { get; set; }
     public int LineupType { get; set; }
     public int LeaderAvatarId { get; set; }
@@ -187,7 +190,8 @@ public partial class LineupInfo
                 {
                     var lineupAvatar = AvatarData?.TrialAvatars
                         ?.Find(item => item.SpecialAvatarId == avatar.SpecialAvatarId)
-                        ?.ToLineupInfo(BaseAvatars.IndexOf(avatar), this, AvatarType.AvatarTrialType);
+                        ?.ToLineupInfo(BaseAvatars.IndexOf(avatar), this,
+                            info.Index == ReturnTeamIndex ? AvatarType.AvatarReturnAssistType : AvatarType.AvatarTrialType);
                     if (lineupAvatar != null) info.AvatarList.Add(lineupAvatar);
                 }
                 else // normal avatar

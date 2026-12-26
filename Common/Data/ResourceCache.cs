@@ -3,6 +3,7 @@ using MemoryPack;
 using March7thHoney.Data.Avatar;
 using March7thHoney.Data.Challenge;
 using March7thHoney.Data.Excel;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Internationalization;
 using March7thHoney.Util;
 
@@ -71,6 +72,24 @@ public static class ResourceCache
         if (snapshot == null) return false;
 
         GameData.ApplySnapshot(snapshot);
+
+        // Older 4.8.51 snapshots read the unknown MultiMessagePerformSectionFinish name as zero.
+        // MissionInfo_1054506.partial.json confirms this exact gate. The snapshot holds independent
+        // copies for the parent graph and the sub-mission lookup.
+        if (GameData.SubMissionInfoData.TryGetValue(105450606, out var chat) && chat.MainMissionId == 1054506)
+        {
+            static void RestoreChatGate(Config.SubMissionInfo? sub)
+            {
+                if (sub is { ID: 105450606, FinishType: MissionFinishTypeEnum.Unknown, Progress: 3 } &&
+                    sub.ParamIntList is [1506601, 1506701, 1506801])
+                    sub.FinishType = MissionFinishTypeEnum.MultiMessagePerformSectionFinish;
+            }
+
+            RestoreChatGate(chat.SubMissionInfo);
+            RestoreChatGate(chat.MainMissionInfo?.SubMissionList.Find(s => s.ID == 105450606));
+            RestoreChatGate(GameData.MainMissionData.GetValueOrDefault(1054506)?.MissionInfo.SubMissionList
+                .Find(s => s.ID == 105450606));
+        }
 
         // Loaded()/AfterAllDone() post-load hooks are skipped on the cache path, and the get-only
         // `ChallengeMonsters` dictionaries they populate can't round-trip through MemoryPack — re-derive

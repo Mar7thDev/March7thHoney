@@ -211,6 +211,7 @@ public partial class StarRoadsManager
                 RefreshCraftsmen();
                 break;
             case StarRoadsTheme.Pollution:
+                RefreshPurification();
                 RefreshWaterSupply(flows);
                 break;
         }
@@ -233,6 +234,35 @@ public partial class StarRoadsManager
 
             project.HCOFMFKFMDK = true;
             AddChange(new LFPJEHMINAN { HJPIEGMKHKE = project.Clone() });
+        }
+    }
+
+    /// <summary>
+    ///     KNCMIALLNFJ.JLACLJEPJHE reads the presence of DGGFGAGCEAB as RequiresPurification and
+    ///     JJINDJJAJFG reads its runtime id as InitialPurificationSource. The client walks neighbouring
+    ///     link ports to find a source. The sector circles delimit the affected planets on Lushaka.
+    /// </summary>
+    private void RefreshPurification()
+    {
+        if (_galaxy == null) return;
+        var zones = _galaxy.Sectors.Where(zone => zone.Pollution).ToList();
+        if (zones.Count == 0) return;
+        var purifiers = _state.FAJOJDFNGIB.Where(body => IsOwned(body) &&
+                Config.GetSatellite(body.NKLDHONMBMP)?.Type == StarRoadsSatelliteType.PollutionAbsorber)
+            .Select(body => body.LOBPHAPPNNP).ToHashSet();
+        foreach (var planet in _state.OHJNMOFKFDN)
+        {
+            if (planet.PECPBEOHOJC is not { } pos || !zones.Any(zone => zone.Contains(pos.GAOAMKBNDPN, pos.EBJKJAGJGPK)))
+                continue;
+            var id = planet.LOBPHAPPNNP;
+            var source = _state.BKMFGDPMOBO
+                .Where(edge => edge.CJJNMMNOOGO == id || edge.DGIKKNNLMLL == id)
+                .Select(edge => edge.CJJNMMNOOGO == id ? edge.DGIKKNNLMLL : edge.CJJNMMNOOGO)
+                .FirstOrDefault(purifiers.Contains);
+            planet.PGDMPAIIIFJ ??= new OHOHFLLGFGP();
+            if (planet.PGDMPAIIIFJ.DGGFGAGCEAB?.ALNHBIOJODI == source) continue;
+            planet.PGDMPAIIIFJ.DGGFGAGCEAB = new NBHCMBBIMNK { ALNHBIOJODI = source };
+            AddChange(new LFPJEHMINAN { FLJMNKNIBMD = planet.Clone() });
         }
     }
 

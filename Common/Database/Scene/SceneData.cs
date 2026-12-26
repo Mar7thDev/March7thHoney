@@ -66,6 +66,11 @@ public class SceneData : BaseDatabaseDataHelper
 
     public int TrainWorldFloorId { get; set; }
 
+    /// <summary>Saved group state by floor and instance. Older databases start with an empty column.</summary>
+    public Dictionary<int, Dictionary<int, uint>> GroupStates { get; set; } = [];
+
+    public Dictionary<uint, WolfBroGame> WolfBroGames { get; set; } = [];
+
     public int GetFloorSavedValue(int floorId, string key)
     {
         if (FloorSavedData.TryGetValue(floorId, out var data) && data.TryGetValue(key, out var value)) return value;

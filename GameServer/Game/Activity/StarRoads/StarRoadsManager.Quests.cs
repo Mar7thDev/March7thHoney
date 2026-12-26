@@ -51,6 +51,11 @@ public partial class StarRoadsManager
     {
         var stage = _galaxy!.Stages.FirstOrDefault(x => x.Quests.Contains(quest.Id));
         if (stage != null) return stage.Index <= _record!.FinishedStage + 1;
+        // A construction prerequisite can also be a commission. It still counts without the
+        // officer: the Mingdi map starts with 100517 and 100519, while the command ship needs
+        // condition 100511, which reads 100518's first quest 8000521. Only the officer pays
+        // the commission effect, in AdvanceOfficers.
+        if (Config.Conditions.Any(c => c.Type == "QuestFinished" && c.List.Contains(quest.Id))) return true;
         if (Config.Officers.All(x => x.Quest != quest.Id)) return true;
         return _record!.Officers.Any(x => Config.GetOfficer(x.Key, x.Value)?.Quest == quest.Id);
     }
@@ -131,7 +136,7 @@ public partial class StarRoadsManager
         }
     }
 
-    /// <summary>Only the condition types the galaxy unlocks and the story branches use.</summary>
+    /// <summary>Global unlocks and story branches can consult progress across galaxies.</summary>
     private bool IsConditionMet(uint conditionId)
     {
         if (Config.GetCondition(conditionId) is not { } condition) return false;
@@ -140,7 +145,45 @@ public partial class StarRoadsManager
             "QuestFinished" => condition.List.All(IsQuestFinished),
             "StageFinished" => Data.Galaxies.GetValueOrDefault(condition.Param1)?.FinishedStage >= condition.Param2,
             "TechResearched" => Data.Techs.Contains(condition.Param1),
+            "InTheme" => _galaxy != null && condition.List.Contains(_galaxy.ThemeId),
             _ => false
+        };
+    }
+
+    private bool IsSatelliteBuildable(StarRoadsSatelliteConfig satellite)
+    {
+        if (satellite.DefaultUnlock) return true;
+        var themes = satellite.Unlock.Where(id => Config.GetCondition(id)?.Type == "InTheme").ToHashSet();
+        return (themes.Count == 0 || themes.Any(IsConditionMet)) &&
+               satellite.Unlock.Where(id => !themes.Contains(id)).All(IsConditionMet);
+    }
+
+    private bool CanBuildFacility(StarRoadsFacilityConfig facility, StarRoadsBaseLevelConfig level)
+    {
+        if (!facility.Unlock.All(IsConditionMet)) return false;
+        return facility.BuildCondition switch
+        {
+            "" => true,
+            "StarInputResource" => facility.Resources.Any(level.Inputs.ContainsKey),
+            "StarOutputResource" => facility.Resources.Any(level.Outputs.ContainsKey),
+            _ => false
+        };
+    }
+
+    private bool MeetsBaseCondition(ONAMNGOBEOO planet, uint conditionId)
+    {
+        if (Config.GetCondition(conditionId) is not { } condition) return false;
+        var id = planet.LOBPHAPPNNP;
+        return condition.Type switch
+        {
+            "BaseInputSatisfied" => GetBase(planet) is { Inputs.Count: 0 } || IsDemandMet(planet, GetTradeFlows()),
+            "TradeRouteCount" => GetTradeFlows().Count(flow => flow.Source == id || flow.Target == id) >= condition.Param1,
+            "LinkedStarCountByLevel" => _state.BKMFGDPMOBO
+                .Where(link => link.CJJNMMNOOGO == id || link.DGIKKNNLMLL == id)
+                .Select(link => link.CJJNMMNOOGO == id ? link.DGIKKNNLMLL : link.CJJNMMNOOGO)
+                .Distinct().Count(other => FindPlanet(other) is { } target && GetLevel(target) >= condition.Param1)
+                >= condition.Param2,
+            _ => IsConditionMet(conditionId)
         };
     }
 
@@ -365,9 +408,9 @@ public partial class StarRoadsManager
     ///     Reports the totals the activity's own quests count. Their rewards are claimed like any quest's, so each is given
     ///     once.
     /// </summary>
-    private async ValueTask UpdateActivityQuests()
+    internal async ValueTask UpdateActivityQuests()
     {
-        var quests = Player.QuestManager!;
+        if (!IsAvailable || Player.QuestManager is not { } quests) return;
         var isAnyFinished = false;
         foreach (var quest in Config.ActivityQuests)
         {
@@ -378,7 +421,22 @@ public partial class StarRoadsManager
         }
 
         // The milestone rewards count finished quests of this list.
-        if (isAnyFinished) await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.FinishQuest);
+        if (isAnyFinished && Player.MissionManager is { } missions)
+            await missions.HandleFinishType(MissionFinishTypeEnum.FinishQuest);
+    }
+
+    // Current FinishWay rows use the client's QuestFinishType numbers. A cache that predates the
+    // enum values still receives the same progress through the activity's own table on a map refresh.
+    internal int ObjectiveProgress(MissionFinishTypeEnum type, int param, List<int>? targets, int limit)
+    {
+        if (!IsAvailable || limit <= 0) return 0;
+        var query = new StarRoadsQuestConfig
+        {
+            Type = (StarRoadsFinishType)type,
+            Param1 = (uint)Math.Max(0, param),
+            List = targets?.Where(id => id > 0).Select(id => (uint)id).ToList() ?? []
+        };
+        return (int)Math.Clamp(GetTotal(query), 0, limit);
     }
 
     private long GetTotal(StarRoadsQuestConfig quest)
@@ -393,12 +451,15 @@ public partial class StarRoadsManager
                 Data.BuiltSatellites.Where(x => InList(x.Key)).Sum(x => (long)x.Value),
             StarRoadsFinishType.StarRoadOuterBuildFacilityTypeNumsInList =>
                 Data.BuiltFacilities.Where(x => InList(x.Key)).Sum(x => (long)x.Value),
-            StarRoadsFinishType.StarRoadOuterResearchSkillNumsInGalaxyList => Data.Techs.Count,
+            StarRoadsFinishType.StarRoadOuterResearchSkillNumsInGalaxyList =>
+                Data.Techs.Count(id => Config.GetTech(id) is { } tech && InList(tech.UnlockGalaxy)),
+            StarRoadsFinishType.StarRoadOuterFinishFictionStoryNums => Data.FictionEndings.Keys.Count(InList),
             StarRoadsFinishType.StarRoadOuterAcquireMoneyInGalaxyList => Data.CoinsEarned,
             StarRoadsFinishType.StarRoadOuterMaxRoundIncomeInGalaxyList =>
-                Data.Galaxies.Values.Select(x => x.HighestIncome).DefaultIfEmpty().Max(),
+                Data.Galaxies.Values.Where(row => InList(row.GalaxyId)).Select(x => x.HighestIncome).DefaultIfEmpty().Max(),
             StarRoadsFinishType.StarRoadOuterStarReachBaseLevelNumsInGalaxyList =>
-                Data.Galaxies.Values.Sum(x => GetStarLevels(x).Count(level => level >= quest.Param1)),
+                Data.Galaxies.Values.Where(row => InList(row.GalaxyId))
+                    .Sum(x => GetStarLevels(x).Count(level => level >= quest.Param1)),
             _ => 0
         };
     }

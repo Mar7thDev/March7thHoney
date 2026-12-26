@@ -16,6 +16,8 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 
 选项：
 
+- `--resources <客户端导出目录>` 选择与缓存同版本的原始资源。传入目录时必须存在 `GachaBasicInfo.json`。未传目录时使用默认资源目录，缺表会明确跳过卡池兼容性检查。
+- `--resource-version 4.8.51` 指定导出版本，配合 `--resource-cache` 使用。
 - `--legacy-cache <升级前的 Resource.bin>`：额外验证升级前缓存的反序列化和过期检查。
 - `--resource-cache <新生成的 Resource.bin>`：使用从原始资源重新生成的缓存代替 `Config/Resource.bin`，例如在替换该文件之前。缓存只复制到临时目录，不改写源文件。
 
@@ -38,7 +40,7 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 ### 协议细节
 
 - 数值标签：`SceneMapInfo.floor_id=14`、`retcode=6`。失败返回码独立编码；强制字段映射优先于旧版本推断；同时合并原始名与语义名作用域。
-- `CommonRogueQueryScRsp`：查询类型即 `CCKJAEDDDCL` oneof 分支的字段号，按当前生成的协议代码读取。功能解锁分支 `CCKJAEDDDCL.BBEKBJPHEJKFieldNumber` 在 4.5 为 `15`、4.6 为 `1`、4.7 为 `10`、4.8 为 `15`。只有该分支带解锁集合，保持请求顺序与重复项；其余三类查询保持无分支，不臆造状态。
+- `CommonRogueQueryScRsp`：查询类型即 `CCKJAEDDDCL` oneof 分支的字段号，按当前生成的协议代码读取。功能解锁分支 `CCKJAEDDDCL.BBEKBJPHEJKFieldNumber` 在 4.5 为 `15`、4.6 为 `1`、4.7 为 `10`、4.8 为 `15`、4.8.51 为 `12`。只有该分支带解锁集合，保持请求顺序与重复项；其余三类查询保持无分支，不臆造状态。
 - `SocialPlayGetDataCsReq`、`PetMarbleGetDataCsReq`、`PetMarbleGetCycleTrialPetsCsReq` 有处理器，经源生成的 opcode 表注册。回包中所有单值子消息（递归 5 层，oneof 与列表除外）都以空消息下发，而不是未处理请求的空包体，避免客户端收到 null。补齐时不选择 oneof、不添加列表项。
 - 社交玩法房主（`MainFixRegression.cs` 中的 `SocialPlayRoomOwner`）：`SocialPlayPreCheckEnterRoomCsReq` 与社交玩法 `EnterSceneCsReq` 指定无账号的 uid 时返回 `RET_FRIEND_PLAYER_NOT_FOUND`，不留下待进入或当前房间，也不为该 uid 保存 `TrainCakeCatchData` 行或添加 `UidInstanceMap` 条目。对已存在的离线账号预检成功，使用未保存的默认房间视图。
 
@@ -141,6 +143,9 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 
 代码：`scripts/LoginSceneRegression/ChallengeRegression.cs`。
 
+- `ForgottenHallRegression.cs` 使用 4.8.51 的 1039 组。从帕姆短信和「流光忆彩」进入观景车厢，核对镜子地图组、对话上报、旧存档的隐藏解锁、首战及返回。检查常驻关卡、混沌回忆 5801–5812 和三节点 5813。开局和重试都从响应本身取场景，换半使用服务器传送通知。把回包里实际收到的队长和敌人实体号发给 `SceneCastSkill`，检查战斗关卡与怪物波次。还会重放上一节点的命中事件，并检查战斗中、结束后和未开局的重试。实机需另看模型、碰撞、切换与重试画面。
+
+- 4.8.0 缓存需要包含异相仲裁第 12 期（楼层 `30148001`，组 19 和 20）和虚构叙事 20294（楼层 `30148002`）的场景。骰子活动检查通过入口 `2058105` 进入楼层 `20581001`，核对玩家是否到达组 159 的 1 号锚点。原始资源要求见[楼层文件缺失说明](resource-regression.zh-CN.md#480-导出缺少楼层文件)。
 - 虚构叙事、混沌回忆、末日幻影、异相仲裁的结算。虚构叙事取缓存中 ID 最大的两关挑战，直接喂入战斗结果而不打真实战斗。
   - 虚构叙事：战斗的目标列表 1 携带 `10003` 分数容器，列表 5 携带该关自己的目标，初值都是本次运行的分数。场景内仍有怪时，胜利会记分并留在第 1 关。退出不改写分数（旧逻辑会把负差值转成约 42 亿）。重打时客户端回报的累计分只减去另一关的分数，第 1 关保留先前得分；第 2 关只减第 1 关得分。最终结算把完成状态和第 2 关分数写入挑战存档，历史记录拆分总分和两关得分。
   - 混沌回忆：两关胜利后存档为完成状态，剩余轮数与内存一致；失败结算存档为失败状态。最后一场战斗的轮数计入星数和记录。初期忘却之庭的单节点关卡无需第二队即可开始，并允许一名角色倒下。
@@ -158,14 +163,16 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 
 ### 活动
 
-- 角色试用（TrialActivity）：`Config/Custom/ActivityConfig.json` 包含官服 4.6 排期中全部 19 个试用模块（面板 20011/20064/20087/20091/20092/20093）；`Config/Custom/Banners.json` 完整加载 4.6 的 15 个卡池，UP 与展示物品都存在于资源缓存中。原始 `AvatarDemoConfig.json` 存在而缓存缺少 `StageType` 时拒绝该缓存；只有缓存的部署不受影响。通过真实请求处理器与内存 KCP 验证：
+- [活动入口与开放条件](../development/activity-access.zh-CN.md)覆盖旅情事记、常时传略、指南以及世界内的交互入口。检查排期、提前体验、引导追踪、正常开放后的地图状态、首次会面记录与重登恢复。版本奖励和双倍掉落会检查重置边界、战斗与扫荡的共享额度和重复请求。
+- 4.8.51 测试版通过 `GachaBasicInfo.json` 核对每个配置池的 ID 和类型。常驻、新手、角色、光锥面板按客户端表配置，限定四星组合沿用仓库中相同池号的历史配置。服务端没有把该版本的池号写成硬限制。检查配置行是否丢失或重复、角色是否误用了试用或开拓者路径，以及展示物品是否存在。
+- 角色试用（TrialActivity）按 4.8.51 的 `ActivityModuleDemo` 与面板关联检查试用入口，逐一尝试进入新增的试用关卡，核对阵容、敌人和战斗关卡，退出后确认没有误记通关。原始 `AvatarDemoConfig.json` 存在而缓存缺少 `StageType` 时拒绝该缓存；只有缓存的部署不受影响。通过真实请求处理器与内存 KCP 验证：
   - `SpecialDisplay` 和未知关卡返回 `RetReqParaInvalid`，不影响正在进行的试用。
   - 开始 `315130` 使用 `2001381–2001384` 特殊角色、初始能量 `6500/6500/7500/7000` 和关卡自身的怪物事件；世界 `999` 解析为返回点所在的世界。进入场景失败时回滚到原试用；切换试用保留最初的返回点。
   - `315120` 战斗由怪物事件解析为 `315121`；没有 StageConfig 的 `380060` 解析为 `380050`。
   - 战败不结算。胜利按 `TrialActivityDataChangeScNotify → 场景切换 → CurTrialActivityScNotify → PVEBattleResultScRsp` 的顺序下发，只记录一次，回到返回点并移除试用队伍。离开时回显关卡号且不记录通关。
   - 领奖回包的首项为物品 `1`（星琼）。重复领取、未通关和非试用关卡都被拒绝，不再发放。
   - 试用中重新登录会放弃试用、移除试用队伍并回到返回点。
-- 邦布联动活动 Planarcadia Reverie（ActivityBangboo，`scripts/LoginSceneRegression/ActivityBangbooRegression.cs`，说明见 [ActivityBangboo](../development/activity-bangboo.zh-CN.md)）：经真实处理器与内存 KCP 走完 4.8 命令组 `MFNJLCNMBON` 的流程。覆盖配置与排期（`5014701/5014702` → 面板 `50147`）；七个请求处理器与八个 FinishType（480500–480507）的注册；新账号数据；拒绝锁定关卡、未知关卡和未解锁的邦布；拒绝 GameTransNo 或关卡不符以及重复结算；离开不通关；首次通关发放 RewardData，并在回包之后发送新关卡 / 新邦布通知，重玩无奖励；故事链通关到 304 开放无尽模式并通知；无尽第 1 波存档、第 2 波带同一存档开始、离开保留、失败结束、三波通关更新最佳成绩并完成第 3 波任务、`FFPHBNAGJNP` 结束一局；帖子阅读 / 点赞、演出组与未知 ID；结算统计推进部署、击杀、能量与同场邦布任务；存档表 `PlayerActivityBangboo` 写入 SQLite 后读回。
+- 邦布联动活动 Planarcadia Reverie（ActivityBangboo，`scripts/LoginSceneRegression/ActivityBangbooRegression.cs`，说明见 [ActivityBangboo](../development/activity-bangboo.zh-CN.md)）：经真实处理器与内存 KCP 走完 4.8 命令组 `MFNJLCNMBON` 的流程。覆盖配置与排期（`5014701/5014702` → 面板 `50147`）；七个请求处理器与八个 FinishType（480500–480507）的注册；新账号数据；拒绝锁定关卡、未知关卡和未解锁的邦布；拒绝 GameTransNo 或关卡不符以及重复结算；离开不通关；首次通关逐项核对 RewardData 的物品 ID 和数量（含独立的 Hcoin 字段），并在回包之后发送新关卡 / 新邦布通知，重玩无奖励且星琼余额不变；故事链通关到 304 开放无尽模式并通知；无尽第 1 波存档、第 2 波带同一存档开始、离开保留、失败结束、三波通关更新最佳成绩并完成第 3 波任务、`FFPHBNAGJNP` 结束一局；帖子阅读 / 点赞、演出组与未知 ID；结算统计推进部署、击杀、能量与同场邦布任务；存档表 `PlayerActivityBangboo` 写入 SQLite 后读回。
 - 星际和平盛典：成名之路（RealityShow，`scripts/LoginSceneRegression/RealityShowRegression.cs`，说明见 [RealityShow](../development/reality-show.zh-CN.md)）：经真实处理器与 `BattleManager.EndBattle` 走完命令组 10785–10799。覆盖配置（五个挑战、门槛、评级、决赛 BOSS 与增益都在缓存中）与排期（`5014301`–`5014305` → 面板 `50143`）；四个请求处理器与两个 FinishType（470011/470012）的注册；新账号数据；拒绝先于预热的决赛、空阵容、超员、未知挑战、其他挑战的试用角色、支援角色、重复与未拥有的角色，以及排期外的请求；重放客户端实际发送的预热请求开战（StageID 4320036、四名自有角色），战斗中再次开战被拒绝；预热结算 16 盾 → 2 档，在战斗结果之前通知，不改玩家阵容并完成增益任务；决赛（4320136）携带前两档增益，以 650 条结算，完成 B/A/S 而非 SS 任务；更差的成绩保留最佳，同条数下行动值更少则替换，失败不结算；GetData 返回记录与阵容；重置预热保留决赛最佳；好友排行回包；存档表 `PlayerRealityShow` 写入 SQLite 后读回。
 - 两个活动都存在仓库的 `Resource.bin` 早于新 FinishType 的问题，回归在内存中为相关 FinishWay 行设置类型，并在结束时恢复。
 
@@ -212,6 +219,10 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 - 部署前停止服务端，备份当前配置所指定的玩家数据库。SQLite 应在服务停止后备份，包括仍存在的 `.db-wal`、`.db-shm` 文件，并保留旧程序。旧程序不能保证读取新的六成员队伍数据，因此回滚时要同时恢复旧程序和数据库备份。
 - 新程序启动时自动补充上文的 Mission 列，符合条件的玩家在加载时恢复教学，无需更换资源缓存或清空账号。
 - 需要撤回自动恢复的任务状态时，停止服务，把程序与操作前的数据库备份一起恢复。只换回旧程序不会撤回已经保存的任务状态或奖励标记；恢复备份会撤回备份之后产生的进度，需要安排在部署窗口内。
+
+## 5.0 活动回放
+
+按[入口指南](../development/activity-access.zh-CN.md)核对登录排期、提前体验的等级条件、目标楼层和客户端组。回归通过内存 KCP 从活动请求进入摄影、音律、星芒、故事书、新闻、学剑、飞碟、匣中银河和挑战玩法。版本奖励覆盖每日重置、跨周累计、重复领取及回读。双倍掉落覆盖扫荡、胜负结算和剩余次数。关卡战斗结果由回归输入，客户端界面和操作仍需实测。
 
 ## 预期结果
 
