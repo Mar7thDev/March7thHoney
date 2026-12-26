@@ -3,7 +3,10 @@ using March7thHoney.Data.Custom;
 using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
 using March7thHoney.Database.ChallengeChief;
+using March7thHoney.Database.Inventory;
 using March7thHoney.Database.Lineup;
+using March7thHoney.GameServer.Game.Activity.Badge;
+using March7thHoney.GameServer.Server.Packet.Send.Badge;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Player.Components;
@@ -19,6 +22,8 @@ public sealed class ChallengeChiefBattleContext(ChallengeChiefRow challenge, Lis
 {
     public ChallengeChiefRow Challenge { get; } = challenge;
     public List<ChallengeChiefTeamMember> Team { get; } = team;
+    private int _settled;
+    public bool TrySettle() => Interlocked.Exchange(ref _settled, 1) == 0;
 }
 
 /// <summary>
@@ -88,34 +93,40 @@ public class ChallengeChiefManager(PlayerInstance player) : BasePlayerComponent(
             return (Retcode.RetChallengeNotExist, null);
         }
 
-        // The client starts a challenge from its menus only, so a challenge battle still open here was abandoned.
-        if (Player.BattleInstance != null && Player.BattleInstance.ChallengeChiefContext == null)
+        if (Player.BattleInstance != null || Player.ChallengeManager?.ChallengeInstance != null)
             return (Retcode.RetInBattleNow, null);
+        if (Player.QuestManager?.FuncUnlockChecker.GetUnlockStatus(1206) != true)
+            return (Retcode.RetChallengeNotUnlock, null);
+        if (Player.AvatarManager is not { } avatars || Player.QuestManager is not { } quests)
+            return (Retcode.RetFail, null);
         if (!BattleManager.TryResolveStartStage(challenge.EventId, Player.Data.WorldLevel, out var stage) ||
-            stage == null)
+            stage == null || stage.MonsterList.Count == 0 || challenge.BattleTargetList.Count == 0 ||
+            challenge.BattleTargetList.Any(id => Config.GetTarget(id) == null))
             return (Retcode.RetStageConfigNotExist, null);
 
-        var members = team.Select(x => new ChallengeChiefTeamMember
-        {
-            AvatarType = (int)x.AvatarType,
-            Id = (int)x.Id,
-            AssistUid = (int)x.AssistUid
-        }).ToList();
-        if (members.Count == 0) return (Retcode.RetChallengeLineupEmpty, null);
-        if (members.Count > GameConstants.MAX_LINEUP_AVATAR_COUNT) return (Retcode.RetReqParaInvalid, null);
+        var requested = team.ToList();
+        if (requested.Count == 0) return (Retcode.RetChallengeLineupEmpty, null);
+        if (requested.Count > GameConstants.MAX_LINEUP_AVATAR_COUNT || requested.Count(row => row.AssistUid != 0) > 1)
+            return (Retcode.RetReqParaInvalid, null);
 
         var slots = new List<LineupAvatarInfo>();
+        var members = new List<ChallengeChiefTeamMember>();
         var ownAvatars = new List<FormalAvatarInfo>();
-        foreach (var member in members)
+        foreach (var member in requested)
         {
-            var avatar = member.AssistUid != 0
-                ? DatabaseHelper.Instance!.GetInstance<AvatarData>(member.AssistUid)?.FindByAnyId(member.Id)
-                : Player.AvatarManager!.GetFormalAvatar(member.Id);
-            if (avatar == null) return (Retcode.RetAvatarNotExist, null);
+            if (member.Id is 0 or > int.MaxValue || member.AssistUid > int.MaxValue)
+                return (Retcode.RetReqParaInvalid, null);
+            var type = member.AssistUid == 0 ? AvatarType.AvatarFormalType : AvatarType.AvatarAssistType;
+            if (member.AvatarType != type) return (Retcode.RetChallengeLineupAvatarTypeInvalid, null);
+            var id = (int)member.Id;
+            var owner = (int)member.AssistUid;
+            var avatar = owner == 0 ? avatars.GetFormalAvatar(id) : ChallengeSupport.Resolve(Player, owner, id);
+            if (avatar == null || id != avatar.AvatarId && id != avatar.BaseAvatarId)
+                return (Retcode.RetAvatarNotExist, null);
             if (slots.Any(x => x.BaseAvatarId == avatar.BaseAvatarId)) return (Retcode.RetLineupAvatarAlreadyIn, null);
-
-            slots.Add(new LineupAvatarInfo { BaseAvatarId = avatar.BaseAvatarId, AssistUid = member.AssistUid });
-            if (member.AssistUid == 0) ownAvatars.Add(avatar);
+            slots.Add(new LineupAvatarInfo { BaseAvatarId = avatar.BaseAvatarId, AssistUid = owner });
+            members.Add(new ChallengeChiefTeamMember { AvatarType = (int)type, Id = avatar.AvatarId, AssistUid = owner });
+            if (owner == 0) ownAvatars.Add(avatar);
         }
 
         // An extra lineup fights with its own HP and energy, so the overworld team is left as it is.
@@ -130,20 +141,25 @@ public class ChallengeChiefManager(PlayerInstance player) : BasePlayerComponent(
             LineupType = (int)ExtraLineupType.LineupActivity,
             LeaderAvatarId = slots[0].BaseAvatarId,
             BaseAvatars = slots,
-            AvatarData = Player.AvatarManager!.Data
+            AvatarData = avatars.Data
         };
         var battle = new BattleInstance(Player, lineup, [stage])
         {
             WorldLevel = Player.Data.WorldLevel,
             EventId = challenge.EventId,
             LeaderIndexOverride = 0,
-            ChallengeChiefContext = new ChallengeChiefBattleContext(challenge, members)
+            ChallengeChiefContext = new ChallengeChiefBattleContext(challenge, members),
+            ActivityResultValidator = request => request.EndStatus == BattleEndStatus.BattleEndQuit ||
+                request.EndStatus is BattleEndStatus.BattleEndWin or BattleEndStatus.BattleEndLose &&
+                request.Stt is { RoundCnt: <= int.MaxValue } stats &&
+                double.IsFinite(stats.TotalDelayCumulate) && stats.TotalDelayCumulate >= 0 &&
+                ChallengeSupport.Matches(stats, members.Find(member => member.AssistUid != 0)?.AssistUid ?? 0)
         };
         foreach (var targetId in challenge.BattleTargetList)
             battle.AddBattleTarget(BattleTargetListKey, targetId, 0, Config.GetTarget(targetId)?.TargetParam ?? 0);
 
         battle.OnBattleEnd += OnBattleEnd;
-        Player.QuestManager!.OnBattleStart(battle);
+        quests.OnBattleStart(battle);
         Player.BattleInstance = battle;
         CurrentChallengeId = challengeId;
         return (Retcode.RetSucc, battle);
@@ -158,70 +174,99 @@ public class ChallengeChiefManager(PlayerInstance player) : BasePlayerComponent(
 
     private async ValueTask OnBattleEnd(BattleInstance battle, PVEBattleResultCsReq req)
     {
-        var context = battle.ChallengeChiefContext;
-        // Quitting shows no result page; the client leaves the challenge by itself.
-        if (context == null || req.EndStatus is not (BattleEndStatus.BattleEndWin or BattleEndStatus.BattleEndLose))
+        if (battle.ChallengeChiefContext is not { } context || !context.TrySettle()) return;
+        if (req.EndStatus == BattleEndStatus.BattleEndQuit)
+        {
+            CurrentChallengeId = 0;
             return;
+        }
 
         var challenge = context.Challenge;
-        if (req.EndStatus == BattleEndStatus.BattleEndLose)
+        if (req.EndStatus != BattleEndStatus.BattleEndWin)
         {
             await Player.SendPacket(new PacketChallengeChiefSettleScNotify(challenge.ChallengeId));
             return;
         }
 
-        if (!Data.Challenges.TryGetValue(challenge.ChallengeId, out var record))
-            Data.Challenges[challenge.ChallengeId] =
-                record = new ChallengeChiefRecord { ChallengeId = challenge.ChallengeId };
-
-        var reached = GetReachedTargets(challenge, req);
-        record.AchievedTargets.AddRange(reached.Except(record.AchievedTargets).ToList());
-
-        // The record keeps the quickest clear and the team that made it.
-        var actionValue = req.Stt?.TotalDelayCumulate ?? 0;
-        if (record.Team.Count == 0 || actionValue < record.ConsumedActionValue)
+        if (Player.InventoryManager is not { } inventory) return;
+        List<ItemData> granted = [];
+        ChallengeChiefRecord record;
+        bool badge;
+        lock (Data)
         {
-            record.Team = context.Team;
-            record.ConsumedActionValue = actionValue;
-            record.ConsumedRoundCount = (int)(req.Stt?.RoundCnt ?? 0);
+            var before = ChallengeBadges.ChiefStars(this);
+            var previous = Data.Challenges;
+            var previousDiscovery = Data.DiscoveredMonsterGroups;
+            var old = previous.GetValueOrDefault(challenge.ChallengeId) ?? new ChallengeChiefRecord();
+            var reached = GetReachedTargets(challenge, req);
+            var quicker = old.Team.Count == 0 || req.Stt.TotalDelayCumulate < old.ConsumedActionValue;
+            record = new ChallengeChiefRecord
+            {
+                ChallengeId = challenge.ChallengeId,
+                AchievedTargets = old.AchievedTargets.Union(reached).ToList(),
+                RewardedTargets = [.. old.RewardedTargets],
+                Team = quicker ? context.Team : old.Team,
+                ConsumedActionValue = quicker ? req.Stt.TotalDelayCumulate : old.ConsumedActionValue,
+                ConsumedRoundCount = quicker ? (int)req.Stt.RoundCnt : old.ConsumedRoundCount
+            };
+            var updated = new Dictionary<int, ChallengeChiefRecord>(previous) { [record.ChallengeId] = record };
+            var discoveries = challenge.MonsterGroupId > 0 && !previousDiscovery.Contains(challenge.MonsterGroupId)
+                ? new List<int>(previousDiscovery) { challenge.MonsterGroupId }
+                : previousDiscovery;
+            var unpaid = challenge.BattleTargetList.Where(id => record.AchievedTargets.Contains(id) &&
+                !record.RewardedTargets.Contains(id)).Distinct().ToList();
+            var rewards = unpaid.Select(id => challenge.TargetRewardList
+                .ElementAtOrDefault(challenge.BattleTargetList.IndexOf(id))).ToList();
+
+            void SaveResult()
+            {
+                Data.Challenges = updated;
+                Data.DiscoveredMonsterGroups = discoveries;
+            }
+
+            // A missing row or a failed inventory transaction must leave every unpaid star retryable.
+            // Keep the earned result in either case. The next clear retries it, even if the new time is slower.
+            var paid = unpaid.Count > 0 && rewards.All(id => id > 0) &&
+                       inventory.CommitFixedRewards(rewards, Data, () =>
+                       {
+                           record.RewardedTargets = [.. old.RewardedTargets, .. unpaid];
+                           SaveResult();
+                       }, () =>
+                       {
+                           record.RewardedTargets = [.. old.RewardedTargets];
+                           Data.Challenges = previous;
+                           Data.DiscoveredMonsterGroups = previousDiscovery;
+                       }, out granted) == Retcode.RetSucc;
+            if (!paid)
+            {
+                SaveResult();
+                MarkDirty();
+            }
+            badge = ChallengeBadges.EarnedChiefBadge(before, ChallengeBadges.ChiefStars(this));
         }
 
-        if (challenge.MonsterGroupId != 0 && !Data.DiscoveredMonsterGroups.Contains(challenge.MonsterGroupId))
-            Data.DiscoveredMonsterGroups.Add(challenge.MonsterGroupId);
-
-        // Marked as paid before the first await, so nothing can pay them twice.
-        var rewardIds = new List<int>();
-        for (var i = 0; i < challenge.BattleTargetList.Count; i++)
-        {
-            var targetId = challenge.BattleTargetList[i];
-            var rewardId = challenge.TargetRewardList.ElementAtOrDefault(i);
-            if (rewardId == 0 || !record.AchievedTargets.Contains(targetId) ||
-                record.RewardedTargets.Contains(targetId)) continue;
-            record.RewardedTargets.Add(targetId);
-            rewardIds.Add(rewardId);
-        }
-
-        MarkDirty();
-
-        var rewards = new ItemList();
-        foreach (var rewardId in rewardIds)
-            rewards.ItemList_.AddRange(
-                (await Player.InventoryManager!.HandleReward(rewardId)).Select(x => x.ToProto()));
-        await Player.SendPacket(new PacketChallengeChiefSettleScNotify(record, rewards));
+        if (granted.Count > 0) await inventory.NotifyFixedRewards(granted);
+        var items = new ItemList();
+        items.ItemList_.AddRange(granted.Select(item => item.ToProto()));
+        await Player.SendPacket(new PacketChallengeChiefSettleScNotify(record, items));
+        if (badge) await Player.SendPacket(new PacketBadgeInfoScNotify(Player));
     }
 
-    private static List<int> GetReachedTargets(ChallengeChiefRow challenge, PVEBattleResultCsReq req)
+    private static IEnumerable<int> GetReachedTargets(ChallengeChiefRow challenge, PVEBattleResultCsReq request)
     {
-        var reached = new List<int>();
-        foreach (var target in req.Stt?.BattleTargetInfo.Values.SelectMany(x => x.BattleTargetList_) ?? [])
+        var stats = request.Stt;
+        stats.BattleTargetInfo.TryGetValue(BattleTargetListKey, out var reports);
+        foreach (var id in challenge.BattleTargetList)
         {
-            var targetId = (int)target.Id;
-            if (challenge.BattleTargetList.Contains(targetId) && !reached.Contains(targetId) &&
-                Config.GetTarget(targetId)?.IsReached(target.Progress) == true)
-                reached.Add(targetId);
+            var target = Config.GetTarget(id);
+            if (target == null) continue;
+            // Both 4.8.51 bosses have a defeat objective and a round ceiling. BattleTargetConfig marks
+            // all three rows GreaterEqual, but the third objective explicitly requires at most three rounds.
+            if (id is 6006011 or 6006021 ||
+                (id is 6006013 or 6006023 ? stats.RoundCnt > 0 && stats.RoundCnt <= target.TargetParam
+                    : reports?.BattleTargetList_.Any(report => report.Id == id && target.IsReached(report.Progress)) == true))
+                yield return id;
         }
-
-        return reached;
     }
 
     #endregion

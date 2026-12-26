@@ -15,6 +15,9 @@ public class RaidData : BaseDatabaseDataHelper
 
     public int CurRaidId { get; set; }
     public int CurRaidWorldLevel { get; set; }
+
+    // Replaying an activity can replace its scene record. First-clear receipts outlive that record.
+    public List<long> ActivityFirstClears { get; set; } = [];
 }
 
 [MemoryPackable]

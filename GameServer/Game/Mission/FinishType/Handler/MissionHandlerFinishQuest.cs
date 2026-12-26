@@ -9,23 +9,23 @@ namespace March7thHoney.GameServer.Game.Mission.FinishType.Handler;
 [MissionFinishType(MissionFinishTypeEnum.FinishQuest)]
 public class MissionHandlerFinishQuest : MissionFinishTypeHandler
 {
-    public override async ValueTask HandleMissionFinishType(PlayerInstance player, SubMissionInfo info, object? arg)
-    {
-        // this type wont be used in mission
-        await ValueTask.CompletedTask;
-    }
+    public override ValueTask HandleMissionFinishType(PlayerInstance player, SubMissionInfo info, object? arg) =>
+        ValueTask.CompletedTask;
 
     public override async ValueTask HandleQuestFinishType(PlayerInstance player, QuestDataExcel quest,
         FinishWayExcel excel, object? arg)
     {
-        var questCount = 0;
-        foreach (var qid in excel.ParamIntList)
+        if (player.QuestManager is not { } quests) return;
+        var requireClaim = excel.FinishType == MissionFinishTypeEnum.FinishQuestListAndTakeReward;
+        var progress = 0;
+        foreach (var id in excel.ParamIntList.Distinct())
         {
-            var status = player.QuestManager?.GetQuestStatus(qid);
-            if (status == QuestStatus.QuestFinish || status == QuestStatus.QuestClose)
-                questCount++;
+            var status = quests.GetQuestStatus(id);
+            if (status == QuestStatus.QuestClose || (!requireClaim && status == QuestStatus.QuestFinish)) progress++;
         }
-
-        await player.QuestManager!.UpdateQuestProgress(quest.QuestID, questCount);
+        await quests.UpdateQuestProgress(quest.QuestID, progress);
     }
 }
+
+[MissionFinishType(MissionFinishTypeEnum.FinishQuestListAndTakeReward)]
+public sealed class MissionHandlerFinishQuestListAndTakeReward : MissionHandlerFinishQuest { }

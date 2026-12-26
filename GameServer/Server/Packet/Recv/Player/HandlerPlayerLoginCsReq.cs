@@ -23,6 +23,7 @@ public class HandlerPlayerLoginCsReq : Handler<PlayerLoginCsReq>
         connection.State = SessionStateEnum.ACTIVE;
         await player.OnLogin();
         await connection.SendPacket(new PacketPlayerLoginScRsp(connection));
-        await connection.SendPacket(new PacketContentPackageSyncDataScNotify());
+        if (player.ActivityManager is { } activities)
+            await connection.SendPacket(new PacketContentPackageSyncDataScNotify(activities.ContentPackages()));
     }
 }

@@ -18,11 +18,14 @@ public sealed class HandlerGridFightGetFormationCsReq : PlayerHandler
 }
 
 [Opcode(CmdIds.GridFightFinishTutorialCsReq)]
-public sealed class HandlerGridFightFinishTutorialCsReq : PlayerHandler
+public sealed class HandlerGridFightFinishTutorialCsReq : Handler<GridFightFinishTutorialCsReq>
 {
-    protected override Task OnHandle(Connection connection, PlayerInstance player)
+    protected override async Task OnHandle(Connection connection, PlayerInstance player, GridFightFinishTutorialCsReq req)
     {
-        return Task.CompletedTask;
+        var manager = player.GridFightManager;
+        if (manager != null) await manager.SyncTutorialMission();
+        await connection.SendPacket(BasePacket.Create(CmdIds.GridFightFinishTutorialScRsp,
+            new GridFightFinishTutorialScRsp { Retcode = manager == null ? (uint)Retcode.RetFail : 0 }));
     }
 }
 

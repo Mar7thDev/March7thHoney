@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.ClockPark;
 using March7thHoney.Data;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Database;
@@ -14,7 +15,7 @@ using RaidData = March7thHoney.Database.Scene.RaidData;
 
 namespace March7thHoney.GameServer.Game.Raid;
 
-public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(player)
+public partial class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(player)
 {
     private static readonly Logger Logger = new("Raid");
 
@@ -58,7 +59,9 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
             // Login loads the saved scene directly. A missing run must not leave a stale raid location
             // to be loaded again; active story lines own their location and are handled separately.
             if (Player.StoryLineManager?.StoryLineData.CurStoryLineId is not > 0 &&
-                GameData.MazePlaneData.GetValueOrDefault(Player.Data.PlaneId)?.PlaneType == PlaneTypeEnum.Raid)
+                GameData.MazePlaneData.GetValueOrDefault(Player.Data.PlaneId)?.PlaneType == PlaneTypeEnum.Raid &&
+                Player.MissionManager?.IsFleetStoryLocation(Player.Data.PlaneId, Player.Data.FloorId,
+                    Player.Data.EntryId) != true)
             {
                 await ReleaseRaidLineup(Player.Data.PlaneId);
                 Player.TryPlaceAtEntrance(PlayerInstance.DefaultSpawnEntryId);
@@ -110,10 +113,17 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
         if (Data.CurRaidId != 0) return null;
 
         GameData.RaidConfigData.TryGetValue(raidId * 100 + worldLevel, out var excel);
-        if (excel == null) return null; // not exist
+        if (excel == null || excel.RaidID != raidId || excel.HardLevel != worldLevel) return null;
+        if (raidId == 4400101 && !CanStartInvestigation(worldLevel)) return null;
+        if (excel.RaidID == 40606 && excel.MainMissionIDList.Contains(2065009) &&
+            Player.MissionManager?.CanEnterExpedition() != true) return null;
+        if (raidId is >= 44305001 and <= 44305003 && (Player.BattleInstance != null ||
+            Player.GetComponentOrDefault<ClockParkManager>()?.CanStartChallenge(raidId, worldLevel) != true)) return null;
 
         Data.RaidRecordDatas.TryGetValue(raidId, out var dict);
         dict ??= [];
+        if (enterSaved && IsActivityRaid(raidId) &&
+            (!dict.TryGetValue(worldLevel, out var pending) || pending.Status != RaidStatus.Doing)) return null;
         if (dict.ContainsKey(worldLevel) && !enterSaved)
             // clear old record
             await ClearRaid(raidId, worldLevel);
@@ -242,6 +252,12 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
         GameData.RaidConfigData.TryGetValue(record.RaidId * 100 + record.WorldLevel, out var config);
         if (config == null) return;
 
+        if (record.Status == RaidStatus.Finish) return;
+        if (IsActivityRaid(record.RaidId))
+        {
+            await FinishActivityRaid(record, config.RewardList ?? []);
+            return;
+        }
         record.Status = RaidStatus.Finish;
         record.FinishTimeStamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         MarkDirty();
@@ -385,6 +401,9 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
                 floorIds.Add(i);
         }
 
+        // An older save may have paid a first clear before the separate receipt column existed.
+        if (IsActivityRaid(raidId) && record.Status == RaidStatus.Finish)
+            RememberActivityClear(raidId, worldLevel);
         dict.Remove(worldLevel);
 
         if (dict.Count == 0) Data.RaidRecordDatas.Remove(raidId);
@@ -395,6 +414,9 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
         {
             Player.SceneData!.PropTimelineData.Remove(floorId);
             Player.SceneData!.GroupPropertyData.Remove(floorId);
+            Player.SceneData.GroupStates.Remove(floorId);
+            foreach (var (id, board) in Player.SceneData.WolfBroGames.ToList())
+                if (board.Floor == floorId) Player.SceneData.WolfBroGames.Remove(id);
             Player.SceneData!.FloorTargetPuzzleGroupData.Remove(floorId);
             Player.SceneData!.FloorSavedData.Remove(floorId);
             Player.SceneData!.ScenePropData.Remove(floorId);

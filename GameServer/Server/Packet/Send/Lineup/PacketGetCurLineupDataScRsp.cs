@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.TrackPhoto;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
@@ -9,7 +10,9 @@ public class PacketGetCurLineupDataScRsp : BasePacket
     public PacketGetCurLineupDataScRsp(PlayerInstance player) : base(CmdIds.GetCurLineupDataScRsp)
     {
         player.LineupManager?.RecalculateExtraMpCount();
-        var lineupProto = player.B51RacingManager?.GetRaidLineup() ?? player.LineupManager?.GetCurLineup()?.ToProto() ?? new LineupInfo();
+        var lineupProto = player.GetComponentOrDefault<TrackPhotoManager>()?.GetRaidLineup() ??
+                          player.B51RacingManager?.GetRaidLineup() ??
+                          player.LineupManager?.GetCurLineup()?.ToProto() ?? new LineupInfo();
         var maxMp = (uint)(player.LineupManager?.GetMaxMp() ?? 5);
         lineupProto.MaxMp = maxMp;
         if (lineupProto.Mp > maxMp)

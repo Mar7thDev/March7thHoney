@@ -6,6 +6,16 @@ English | [简体中文](grid-fight-regression.zh-CN.md)
 
 Project: [`scripts/GridFightRegression/`](../../scripts/GridFightRegression/)
 
+## Finding Currency Wars in the client
+
+1. At Trailblaze level 21, open **Travel Log → Currency Wars**. The normal guide follows Penacony mission `1034109`. Before reaching that mission, the client may offer early access through content package `171002`.
+2. Follow the Currency Wars guide to the **Astral Express → Parlor Car** and speak to Jade. Continue in **Penacony → Dewlight Pavilion**. Talk to Jade again and interact with the project console.
+3. Follow the two initial tutorial prompts and the intervening conversations. In the season 2 guide, return to that console and finish the closing conversation. The event-page shortcut then opens the season 2 entry.
+
+The 4.8.51 activity panel `71101` uses guide destination `6417` for `8037100` and `8047206`. Destination `6418` requires unlock `9975`. The first talk starts at floor `10000000`, group `272`. The second sets `FSV_370GridFight` on floor `20322001`, enabling console `372/300001` with mapping `2517`. The same console serves the season 2 guide.
+
+[LoginSceneRegression](login-scene-regression.md) exercises this entrance in `GridFightEntranceRegression.cs`. The existing server reports completed tutorials to the client. On the console floor, a data query or the tutorial-finish request `8746` reconciles only the matching active, backtrackable mission gate. This also works when an earlier cache stored the type as Unknown. The completion response is `8738` and progress notify `8728` carries season in field 3 and the furthest completed stage in field 2. No mission or reward is selected from the opaque request field 15. The client reads permanent progress by season and completed stage, independently of level-graph task IDs. This compatibility path does not simulate the tutorial battles.
+
 ## How to run
 
 From the repository root:
@@ -28,7 +38,7 @@ dotnet build March7thHoney.sln -c Release --no-restore
 
 - A resource cache with GridFight tables. The season comes from `GridFight_Season_ID` in the cache, and the test roles come from that season's role pool.
 - Season-specific checks run only with a matching cache: the Silver Wolf / Fate Diviner selection queues and the damage-over-time contract only in season 1; the season 2 trait checks only in season 2. When the cache uses the new native skill layout, `BetaTableRegression` runs first, followed by the full regression; older caches still run the original equipment, wealth diamond, investment and selection queue tests.
-- The regression uses no player database and never writes the resource cache back. Test state and extra test equipment live only in the process. The run-save checks at the end create a SQLite database in the system temporary directory (`m7h-gridfight-regression-*`) and delete it afterwards.
+- The regression never opens the live player database or writes the resource cache back. The run-save and quest checks use an isolated SQLite database under the system temporary directory (`m7h-gridfight-regression-*`).
 - **Battle buff rows.** `MazeBuffExcel` also loads `GridFightTraitMazebuffS2.json` and `GridFightSpotLightMazebuff.json` (both optional). Caches built before these tables were registered lack 93 battle buff records used by Black Hole Gravity and the Clara modules. Upgrade such a cache offline into a file that does not exist yet:
 
   ```powershell
@@ -39,6 +49,25 @@ dotnet build March7thHoney.sln -c Release --no-restore
 - **Building a cache.** When missing tables and rows are filled from an older cache, GridFight tables always come from the new dump and are never filled from the old cache (an older cache contained 14 season 1 affixes that must not be mixed in). The `PetConfig.json` of 4.6.52 has obfuscated field names, so the 4.6.51 version was used when building that cache. See [Rebuilding the resource cache from a client export](../operations/resource-cache-from-client-export.md).
 
 ## What it covers
+
+### Season 2 Firefly choice
+
+In Currency Wars, merge three copies of Firefly (`131002`) into the first two-star copy. When the 4.8.51 season includes group `1310021`, choose **维持现状** (`26`) to keep it or **更改命运** (`27`) to replace it with a one-star 流萤·末光 (`160102`). The second choice keeps the unit's position, equipment and instance ID. New offers use the unlocked form for the rest of the run, even after selling it.
+
+- `GridFightFireflyRegression` checks the pending choice before and after a save, blocks a battle while the choice is open, and rejects an old queue number, an unrelated option and a second answer. The shop, role exclusions and combat message must agree after reloading.
+- To earn `7310146`, win with both the active Stellaron Hunters trait (`100802`) and the transformed Break sub-trait (`2005022`). The battle message uses the sub-trait's own layer. An ordinary craft cannot earn `7310153`. The supplied export lacks `GridFightFireflyEffectConfig` and `GridFightVirtualCraftConfig`, so the separate effect selection and double-affix reward remain unavailable.
+- The snapshot appends the decision and pending role ID. Both default to zero for earlier snapshots. Back up the database and server together before deploying. Restore both to roll back. The in-client prompt, shop refresh and battle presentation still need a matching client check.
+
+### Account quests and progression
+
+`GridFightQuestRegression` uses the 4.8.51 season 2 quest rows, the real request handlers, outgoing protobuf messages and a temporary database. It skips that fixture when the required season or quest data is absent.
+
+- The tutorial nodes reported in permanent info unlock the guide on the first query. Repeated queries leave completed quests alone. A rejected purchase gives no experience-purchase credit.
+- A run records distinct acquired investments, selected portals, spotlights and partner handbook groups by account and season. The preview still exposes the full catalogue. Only actual discoveries contribute to quests. Partner effect groups and the minimum gold trait layers follow the 4.8.51 tables omitted by the cache. Recheck those lookups when updating resources.
+- A completed boss battle uses the division played, the run mode and the deployed team. The fixture covers the difference between four and six members of trait `200402`, two extra roles on the bench, the standard-mode threshold at division `20701`, and the higher-level and three-star objectives. A quit, a defeat, an old battle result and a lower-ranked run cannot award the ranked objective.
+- Only the matching season's rows receive credit. The server treats a victory in a division as evidence of reaching it and its lower ranks. The highest division displayed by the lobby does not grant the rewards. Claims still go through the quest manager.
+- Startup adds the nullable `GridFight.ProgressBySeason` column automatically. The fixture starts from the earlier table, keeps the next run ID, reloads the discoveries and checks a second account. No live data is migrated during the regression. Stop the server and back up the database and program before deployment. To roll back, stop the server and restore both from the same backup. Restoring the backup also restores the earlier quest and inventory state.
+- Client presentation, team movements and the partner handbook display still need verification in a matching client.
 
 ### Core run flow
 
@@ -139,6 +168,8 @@ Investment strategies are augments (投资策略); investment environments are p
 - Trailblaze property goods: the purchase counts of the 22 `Property` goods apply to preparation and battle attributes, stack across repeated purchases and are saved. The battle goods 110000021–110000027 have their resource rows, so purchased battle goods pass the existing checks and are sent to battle.
 
 ### Spotlights
+
+- The 4.8.51 victory objectives 7310156–7310158 check fielded spotlight rarity, successful selections in the run and different fielded roles wearing the same advanced equipment. Replacements and saves preserve selection counts. Benched roles and losses do not count.
 
 Spotlights (主角光环) are implemented in `GridFightSeasonTwoSpotLight.cs` and `GridFightSpotLightEffects.cs`; the spotlight table is one of the 4.6.51 tables hard-coded in `GridFightSeasonTwoTables.cs`.
 

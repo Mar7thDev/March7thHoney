@@ -6,6 +6,8 @@ using March7thHoney.Database.Quests;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Quest;
+using March7thHoney.GameServer.Game.Activity.BoxingClub;
+using March7thHoney.GameServer.Game.Activity.PlayerReturn;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
@@ -21,6 +23,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
 
     public FuncUnlockChecker FuncUnlockChecker { get; } = new(player);
     public List<QuestInfo> WaitToSync { get; } = [];
+    internal int AcceptanceVersion { get; private set; }
 
     private QuestInfo? GetActivityQuest(int questId) => Player.B51RacingManager?.GetQuestInfo(questId) ?? Player.MechCraftManager?.GetQuestInfo(questId);
     private bool IsActivityQuest(int questId) => GetActivityQuest(questId) != null;
@@ -44,6 +47,29 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
     #endregion
 
     #region Actions
+
+    /// <summary>
+    ///     Resolve story prerequisites before gameplay can report its first event. In particular, the
+    ///     achievement tree depends on quest 4000001 (finish 1000201), even on mission-disabled servers.
+    ///     Waiting for the first heartbeat would discard any one-shot event received before then.
+    /// </summary>
+    public async ValueTask ReconcileStoryPrerequisites()
+    {
+        if (!ConfigManager.Config.ServerOption.EnableQuest || Player.MissionManager is not { } missions) return;
+        var required = GameData.QuestDataData.Values
+            .Where(q => q.UnlockType == QuestUnlockTypeEnum.FinishQuest)
+            .SelectMany(q => q.UnlockParamList).Distinct();
+        foreach (var id in required)
+        {
+            if (!GameData.QuestDataData.TryGetValue(id, out var quest) ||
+                !GameData.FinishWayData.TryGetValue(quest.FinishWayID, out var way) ||
+                way.FinishType != MissionFinishTypeEnum.FinishMission || way.Progress <= 0 ||
+                GetQuestStatus(id) != QuestStatus.QuestDoing) continue;
+            var completed = way.ParamIntList.Distinct().Count(main =>
+                missions.GetMainMissionStatus(main) == MissionPhaseEnum.Finish);
+            if (completed >= way.Progress) await FinishQuest(id);
+        }
+    }
 
     public async ValueTask AcceptQuestByCondition()
     {
@@ -115,6 +141,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         questInfo.QuestStatus = status;
         if (status == QuestStatus.QuestDoing)
         {
+            AcceptanceVersion++;
             questInfo.Progress = 0;
             questInfo.FinishTime = 0;
         }
@@ -146,6 +173,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         };
 
         if (!Data.Quests.TryAdd(questId, questInfo)) return null; // accepted concurrently
+        AcceptanceVersion++;
         MarkQuestDataDirty();
 
         if (sync) await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
@@ -176,8 +204,8 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         else
             WaitToSync.SafeAdd(questInfo);
 
-        // accept next quest
         await AcceptQuestByCondition();
+        await UpdateMilestones(questId, false, push);
     }
 
     public async ValueTask<Retcode> FinishQuestByClient(int questId)
@@ -203,14 +231,19 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         MarkQuestDataDirty();
         await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
 
-        // accept next quest
         await AcceptQuestByCondition();
+        await UpdateMilestones(questId, false);
 
         return Retcode.RetSucc;
     }
 
+    private bool ExpiredReturnQuest(int questId) => PlayerReturnRules.MatchesQuest(questId) &&
+        Player.GetComponentOrDefault<PlayerReturnManager>()?.IsOpen != true;
+
     public async ValueTask<(Retcode, List<ItemData>?)> TakeQuestReward(int questId)
     {
+        if (!BoxingClubRules.QuestEnabled(Player, questId)) return (Retcode.RetBoxingClubChallengeNotOpen, null);
+        if (ExpiredReturnQuest(questId)) return (Retcode.RetPlayerReturnNotOpen, null);
         if (Player.B51RacingManager?.ManagesQuest(questId) == true)
             return await Player.B51RacingManager.TakeQuestReward(questId);
         if (Player.MechCraftManager?.ManagesQuest(questId) == true)
@@ -231,15 +264,24 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         MarkQuestDataDirty();
 
         // handle reward
-        var items = await Player.InventoryManager!.HandleReward(questExcel.RewardID);
+        var items = await GrantQuestReward(questExcel);
+        if (items == null)
+        {
+            questInfo.QuestStatus = QuestStatus.QuestFinish;
+            MarkQuestDataDirty();
+            return (Retcode.RetFail, null);
+        }
 
         await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
+        await UpdateMilestones(questId, true);
 
         return (Retcode.RetSucc, items);
     }
 
     public async ValueTask<(Retcode, List<ItemData>)> TakeQuestOptionalReward(int questId, int optionalRewardId)
     {
+        if (!BoxingClubRules.QuestEnabled(Player, questId)) return (Retcode.RetBoxingClubChallengeNotOpen, []);
+        if (ExpiredReturnQuest(questId)) return (Retcode.RetPlayerReturnNotOpen, []);
         if (Player.B51RacingManager?.ManagesQuest(questId) == true)
         {
             if (optionalRewardId != 0) return (Retcode.RetReqParaInvalid, []);
@@ -275,23 +317,64 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
 
         if (questExcel.RewardID != 0)
         {
-            await AppendGrantedRewardForRsp(questExcel.RewardID, rewards);
+            var granted = await GrantQuestReward(questExcel);
+            if (granted == null)
+            {
+                questInfo.QuestStatus = QuestStatus.QuestFinish;
+                MarkQuestDataDirty();
+                return (Retcode.RetFail, []);
+            }
+            if (granted.Count > 0) rewards.AddRange(granted);
+            else AppendRewardPreview(questExcel.RewardID, rewards);
         }
 
         await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
+        await UpdateMilestones(questId, true);
 
         return (Retcode.RetSucc, rewards);
     }
 
-    private async ValueTask AppendGrantedRewardForRsp(int rewardId, List<ItemData> rewards)
+    // A checkpoint can itself finish another checkpoint. Status is committed before propagation,
+    // so completed nodes cannot re-enter the chain or earn duplicate credit.
+    private async ValueTask UpdateMilestones(int changedId, bool claimed, bool push = true)
     {
-        var granted = await Player.InventoryManager!.HandleReward(rewardId);
-        if (granted.Count > 0)
+        if (!ConfigManager.Config.ServerOption.EnableQuest) return;
+        var type = claimed ? MissionFinishTypeEnum.FinishQuestListAndTakeReward : MissionFinishTypeEnum.FinishQuest;
+        if (!Mission.MissionManager.FinishTypeHandlers.TryGetValue(type, out var handler)) return;
+        foreach (var row in GameData.QuestDataData.Values)
         {
-            rewards.AddRange(granted);
-            return;
+            if (!GameData.FinishWayData.TryGetValue(row.FinishWayID, out var way) ||
+                way.FinishType != type || !way.ParamIntList.Contains(changedId) ||
+                GetQuestStatus(row.QuestID) != QuestStatus.QuestDoing) continue;
+            await handler.HandleQuestFinishType(Player, row, way, null);
         }
+        // Preserve HandleAllFinishType's single batch. Flushing inside each nested completion
+        // floods the transport with individual notifications during a player's first battle.
+        if (push) await SyncQuest();
+    }
 
+    // Both normal and optional quest claims use this path. Only Nameless Honor quests paying
+    // pure pass EXP receive the boost. Direct item grants and other events keep their normal rates.
+    private async ValueTask<List<ItemData>?> GrantQuestReward(QuestDataExcel quest)
+    {
+        if (Player.InventoryManager is not { } inventory) return null;
+        if (quest.QuestType == 3 && ConfigManager.Config.ServerOption.EnableQuest &&
+            Player.GetComponentOrDefault<PlayerReturnManager>() is { } returning &&
+            GameData.RewardDataData.GetValueOrDefault(quest.RewardID) is { Hcoin: 0 } reward &&
+            reward.GetItems() is [(var itemId, var amount)] && itemId == (int)VirtualItemEnum.BattlePassExp)
+        {
+            var boosted = returning.AdjustPassExperience(amount);
+            if (boosted > amount)
+            {
+                var result = await inventory.AddItem((int)VirtualItemEnum.BattlePassExp, boosted, false);
+                return result == null ? null : [result];
+            }
+        }
+        return await inventory.HandleReward(quest.RewardID);
+    }
+
+    private static void AppendRewardPreview(int rewardId, List<ItemData> rewards)
+    {
         // Fallback: still fill rsp from resource config when runtime grant list is empty.
         if (!GameData.RewardDataData.TryGetValue(rewardId, out var rewardData) || rewardData == null) return;
 
@@ -305,7 +388,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
 
     public async ValueTask AddQuestProgress(int questId, int progress, bool push = false)
     {
-        if (IsActivityQuest(questId)) return;
+        if (IsActivityQuest(questId) || ExpiredReturnQuest(questId)) return;
         GameData.QuestDataData.TryGetValue(questId, out var questExcel);
         if (questExcel == null) return;
         GameData.FinishWayData.TryGetValue(questExcel.FinishWayID, out var finishWayExcel);

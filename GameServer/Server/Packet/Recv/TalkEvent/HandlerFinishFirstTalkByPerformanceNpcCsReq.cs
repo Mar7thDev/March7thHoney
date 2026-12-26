@@ -9,6 +9,8 @@ public class HandlerFinishFirstTalkByPerformanceNpcCsReq : Handler<FinishFirstTa
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, FinishFirstTalkByPerformanceNpcCsReq req)
     {
-        await connection.SendPacket(new PacketFinishFirstTalkByPerformanceNpcScRsp(req.PerformanceId));
+        var result = player.MissionManager is { } missions
+            ? await missions.FinishFirstTalk(req.PerformanceId) : Retcode.RetFail;
+        await connection.SendPacket(new PacketFinishFirstTalkByPerformanceNpcScRsp(req.PerformanceId, result));
     }
 }

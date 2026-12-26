@@ -1,12 +1,13 @@
+using March7thHoney.GameServer.Game.Activity.TreasureDungeon;
 using March7thHoney.Kcp;
+using March7thHoney.Proto;
 
 namespace March7thHoney.GameServer.Server.Packet.Recv.TreasureDungeon;
 
 [Opcode(CmdIds.GetTreasureDungeonActivityDataCsReq)]
-public class HandlerGetTreasureDungeonActivityDataCsReq : Handler
+public sealed class HandlerGetTreasureDungeonActivityDataCsReq : TreasureDungeonHandler<GetTreasureDungeonActivityDataCsReq>
 {
-    public override async Task OnHandle(Connection connection, byte[] header, byte[] data)
-    {
-        await connection.SendPacket(CmdIds.GetTreasureDungeonActivityDataScRsp);
-    }
+    protected override Task Handle(Connection connection, TreasureDungeonManager manager,
+        GetTreasureDungeonActivityDataCsReq request) =>
+        connection.SendPacket(BasePacket.Create(CmdIds.GetTreasureDungeonActivityDataScRsp, manager.Info()));
 }

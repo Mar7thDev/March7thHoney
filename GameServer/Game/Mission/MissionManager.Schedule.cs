@@ -21,6 +21,10 @@ public partial class MissionManager
         if (!GameData.MainMissionScheduleData.TryGetValue(mainId, out var row) || row.ActivityModuleID == 0)
             return true;
 
+        // The permanent Underground Treasure Hunt keeps a single module while its story rows
+        // still name the five dated stages. Do not advertise those old limited rewards.
+        if (mainId is >= 8012101 and <= 8012107 && row.ActivityModuleID is >= 5000401 and <= 5000405 &&
+            IsActivityModuleScheduled(5000408)) return true;
         return IsActivityModuleScheduled(row.ActivityModuleID);
     }
 
@@ -37,6 +41,23 @@ public partial class MissionManager
     }
 
     /// <summary>
+    ///     The photographer's manual hub owns the marker and repeat dialogue. Its opener waits for the
+    ///     first conversation, before the camera sub can be reached. Also repair old saves at login.
+    /// </summary>
+    private async ValueTask EnsureTrackPhotoEntrance(bool sendPacket, MissionSync? sync = null)
+    {
+        if (!Enabled || Data.GetSubMissionStatus(802430101) != MissionPhaseEnum.Finish ||
+            Data.GetMainMissionStatus(8024307) != MissionPhaseEnum.None ||
+            !GameData.ContentPackageConfigData.TryGetValue(150017, out var package) ||
+            !package.TryGetStandingEntrance(out _, out _, out var hub) || hub != 8024307 ||
+            !IsActivityModuleScheduled(package.ActivityModuleID)) return;
+
+        foreach (var accepted in await AcceptMainMission(hub, sendPacket))
+            if (sync != null) MissionSyncBuilder.Merge(sync, accepted);
+        MarkDirty();
+    }
+
+    /// <summary>
     ///     An activity's standing entrance (see <see cref="ContentPackageConfigExcel.TryGetStandingEntrance" />)
     ///     that this player can use: the activity is inside its schedule and the hidden hub mission owning the
     ///     entrance group has been reached. The official server keeps that mission in progress for as long as
@@ -46,9 +67,15 @@ public partial class MissionManager
     /// </summary>
     private IEnumerable<(int FloorId, int GroupId, int MainMissionId)> OpenStandingEntrances()
     {
+        // This early activity has a permanent module but no ContentPackage entry. Without the
+        // story system Aksay still needs his real doing sub-mission for the menu to be available.
+        if (!Enabled && Player.Data.Level >= 21 && IsActivityModuleScheduled(5000408))
+            yield return (20121001, 118, 8012106);
+
         foreach (var package in GameData.ContentPackageConfigData.Values)
         {
             if (!package.TryGetStandingEntrance(out var floorId, out var groupId, out var mainMissionId)) continue;
+            if (mainMissionId == 8024307 && GetSubMissionStatus(802430101) != MissionPhaseEnum.Finish) continue;
             if (GetMainMissionStatus(mainMissionId) is not (MissionPhaseEnum.Accept or MissionPhaseEnum.Finish))
                 continue;
             if (!IsActivityModuleScheduled(package.ActivityModuleID)) continue;
@@ -76,7 +103,8 @@ public partial class MissionManager
     /// </summary>
     public MissionStatus? GetStandingEntranceSubMissionStatus(int subMissionId)
     {
-        if (Enabled && GameData.SubMissionInfoData.ContainsKey(subMissionId)) return null;
+        if (Enabled && subMissionId is not (802430701 or 802430702) &&
+            GameData.SubMissionInfoData.ContainsKey(subMissionId)) return null;
 
         foreach (var entrance in OpenStandingEntrances())
         {
@@ -96,7 +124,18 @@ public partial class MissionManager
     /// </summary>
     public bool IsGroupOwnerMissionActive(int floorId, GroupInfo group)
     {
-        if (group.OwnerMainMissionID == 0) return true;
+        if (group.OwnerMainMissionID == 0) return IsInvestigationAvailable(floorId, group.Id);
+        if (IsTreasureHuntGroup(floorId, group))
+            return Player.Data.Level >= 21 && IsActivityModuleScheduled(5000408) &&
+                   (!Enabled || GetSubMissionStatus(801210601) == MissionPhaseEnum.Accept);
+        if (floorId == 10202001 && group.OwnerMainMissionID == 8050101 && group.Id is 217 or 219)
+            return Enabled && IsMainMissionScheduled(8050101) &&
+                   GetSubMissionStatus(group.Id == 217 ? 805010101 : 805010103) == MissionPhaseEnum.Accept;
+        if (floorId == NewsFloor && group.Id == NewsGroup && group.OwnerMainMissionID == NewsMain)
+            return IsNewsInteractionAvailable();
+        if (floorId == 10201001 && group.Id == 253 && group.OwnerMainMissionID == 8024307 &&
+            (GetSubMissionStatus(802430101) != MissionPhaseEnum.Finish || !IsActivityModuleScheduled(5001701)))
+            return false;
         if (GetMainMissionStatus(group.OwnerMainMissionID) == MissionPhaseEnum.Accept) return true;
 
         foreach (var entrance in OpenStandingEntrances())
@@ -124,7 +163,14 @@ public partial class MissionManager
             if (!GameData.MainMissionData.TryGetValue(entrance.MainMissionId, out var main)) continue;
             foreach (var subId in main.MissionInfo.StartSubMissionList.Concat(main.MissionInfo.FinishSubMissionList))
             {
-                if (GetStandingEntranceSubMissionStatus(subId) is not { } status || !subIds.Add(subId)) continue;
+                if (GetStandingEntranceSubMissionStatus(subId) is not { } status) continue;
+                if (!subIds.Add(subId))
+                {
+                    // The client group's load predicate can already have added this step as finished.
+                    var row = missionInfo.SubMissionStatusList.FirstOrDefault(step => step.Id == subId);
+                    if (row != null) row.Status = status;
+                    continue;
+                }
                 missionInfo.SubMissionStatusList.Add(new Proto.Mission { Id = (uint)subId, Status = status });
             }
         }

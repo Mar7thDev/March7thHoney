@@ -19,32 +19,41 @@ public partial class StarRoadsManager
     /// </summary>
     public Retcode OperateLink(EKBCHDHEBPK req)
     {
-        if (!EnsureGalaxy() || req.AGAJIPJKBFF is not { } link) return InvalidRequest;
+        if (!EnsureGalaxy() || _record is not { } record || req.AGAJIPJKBFF is not { } link ||
+            req.NCKLLHBKJCE is not (EABKHOGPIPF.Egfcfcbhjjp or EABKHOGPIPF.Ajnhjbnlkaj) ||
+            link.CJJNMMNOOGO == link.DGIKKNNLMLL || GetPosition(link.CJJNMMNOOGO) == null ||
+            GetPosition(link.DGIKKNNLMLL) == null || !TryReadMap(req.JBMJPJEKNGN, out var candidate))
+            return InvalidRequest;
 
-        var isNew = !_state.BKMFGDPMOBO.Any(x => IsSameLink(x, link));
-        // CJJNMMNOOGO is the source of the client's link and DGIKKNNLMLL its target (NJENGECLGHG.LGBNJBEIMBM), so the
-        // star reached for the first time is normally the latter. Either end at level 0 counts.
-        var reached = new[] { link.DGIKKNNLMLL, link.CJJNMMNOOGO }
-            .FirstOrDefault(x => FindPlanet(x) is { } planet && GetLevel(planet) == 0);
-        AcceptState(req.JBMJPJEKNGN);
-
+        var existing = candidate.BKMFGDPMOBO.FirstOrDefault(row => IsSameLink(row, link));
+        var cost = 0;
         if (req.NCKLLHBKJCE == EABKHOGPIPF.Egfcfcbhjjp)
         {
-            if (!_state.BKMFGDPMOBO.Any(x => IsSameLink(x, link))) _state.BKMFGDPMOBO.Add(link.Clone());
-            var explored = FindPlanet(reached);
-            if (explored != null && GetLevel(explored) == 0)
+            if (existing == null)
             {
-                explored.CJEDDGANILI ??= new HODLNFBHGCM();
-                explored.CJEDDGANILI.AAGKEBFHLMC = 1;
+                var from = candidate.OHJNMOFKFDN.FirstOrDefault(p => p.LOBPHAPPNNP == link.CJJNMMNOOGO);
+                var to = candidate.OHJNMOFKFDN.FirstOrDefault(p => p.LOBPHAPPNNP == link.DGIKKNNLMLL);
+                if (from != null && to != null && GetLevel(from) == 0 && GetLevel(to) == 0) return InvalidRequest;
+                var explored = to != null && GetLevel(to) == 0 ? to :
+                    from != null && GetLevel(from) == 0 ? from : null;
+                if (Config.LinkUnitLength <= 0 || Config.LinkUnitCost < 0) return InvalidRequest;
+                cost = GetLinkCost(link, explored);
+                if (cost < 0 || cost > record.Coins) return InvalidRequest;
+                candidate.BKMFGDPMOBO.Add(link.Clone());
+                if (explored != null)
+                {
+                    explored.CJEDDGANILI ??= new HODLNFBHGCM();
+                    explored.CJEDDGANILI.AAGKEBFHLMC = 1;
+                }
             }
-
-            if (isNew) SpendCoins(GetLinkCost(link, explored));
         }
-        else
+        else if (existing != null)
         {
-            RemoveLinks(x => IsSameLink(x, link));
+            candidate.BKMFGDPMOBO.Remove(existing);
         }
 
+        if (!TryCommitMap(candidate)) return InvalidRequest;
+        SpendCoins(cost);
         Settle();
         RequestState();
         return Retcode.RetSucc;
@@ -53,13 +62,6 @@ public partial class StarRoadsManager
     private static bool IsSameLink(IEHCMOANOPB a, IEHCMOANOPB b) =>
         (a.CJJNMMNOOGO == b.CJJNMMNOOGO && a.DGIKKNNLMLL == b.DGIKKNNLMLL) ||
         (a.CJJNMMNOOGO == b.DGIKKNNLMLL && a.DGIKKNNLMLL == b.CJJNMMNOOGO);
-
-    private void RemoveLinks(Func<IEHCMOANOPB, bool> match)
-    {
-        for (var i = _state.BKMFGDPMOBO.Count - 1; i >= 0; i--)
-            if (match(_state.BKMFGDPMOBO[i]))
-                _state.BKMFGDPMOBO.RemoveAt(i);
-    }
 
     private int GetLinkCost(IEHCMOANOPB link, ONAMNGOBEOO? explored)
     {
@@ -72,14 +74,33 @@ public partial class StarRoadsManager
     /// <summary>Picks the base a planet develops into (action 1) or raises its level (action 2).</summary>
     public (Retcode, HODLNFBHGCM?) OperateBase(JHBFGEBAEEA req)
     {
-        if (!EnsureGalaxy()) return (InvalidRequest, null);
-        AcceptState(req.JBMJPJEKNGN);
-        if (FindPlanet(req.LOBPHAPPNNP) is not { } planet) return (InvalidRequest, null);
+        if (!EnsureGalaxy() || _record is not { } record ||
+            req.NCKLLHBKJCE is not (PONMLMCGLOP.Oopjcbaikma or PONMLMCGLOP.Kmcbbkihbkf) ||
+            FindPlanet(req.LOBPHAPPNNP) is not { } current || GetLevel(current) == 0 ||
+            Config.GetStarType(current.NKLDHONMBMP) is not { } type ||
+            !type.Developments.Contains(req.NIGOLPFEKHB) || !TryReadMap(req.JBMJPJEKNGN, out var candidate))
+            return (InvalidRequest, null);
+        var planet = candidate.OHJNMOFKFDN.First(p => p.LOBPHAPPNNP == req.LOBPHAPPNNP);
+        var level = GetLevel(current);
+        var reported = req.JBMJPJEKNGN?.OHJNMOFKFDN.FirstOrDefault(p => p.LOBPHAPPNNP == req.LOBPHAPPNNP)
+            ?.CJEDDGANILI;
+        if (reported == null || reported.GCIDABGHIHN != req.NIGOLPFEKHB) return (InvalidRequest, null);
+        if (reported.AAGKEBFHLMC == level && current.CJEDDGANILI.GCIDABGHIHN == req.NIGOLPFEKHB)
+            return (Retcode.RetSucc, current.CJEDDGANILI.Clone());
 
-        // The client raises the level before it takes the snapshot, so the uploaded level is the one that is paid for.
-        if (req.NCKLLHBKJCE == PONMLMCGLOP.Kmcbbkihbkf)
-            SpendCoins(Config.GetBaseLevel(req.NIGOLPFEKHB, GetLevel(planet))?.Cost ?? 0);
-
+        // FJLDAAMAPEP applies the chosen development at level 2 and uploads each later upgrade
+        // at its new level. Require exactly one level change and keep the selected branch thereafter.
+        var choose = req.NCKLLHBKJCE == PONMLMCGLOP.Oopjcbaikma;
+        if (reported.AAGKEBFHLMC != level + 1 || (choose && level != 1) ||
+            (level > 1 && current.CJEDDGANILI.GCIDABGHIHN != req.NIGOLPFEKHB) ||
+            Config.GetBaseLevel(req.NIGOLPFEKHB, level + 1) is not { } target ||
+            !target.Conditions.All(id => MeetsBaseCondition(current, id))) return (InvalidRequest, null);
+        var cost = choose ? 0 : target.Cost;
+        if (cost < 0 || cost > record.Coins) return (InvalidRequest, null);
+        planet.CJEDDGANILI.AAGKEBFHLMC = level + 1;
+        planet.CJEDDGANILI.GCIDABGHIHN = req.NIGOLPFEKHB;
+        if (!TryCommitMap(candidate)) return (InvalidRequest, null);
+        SpendCoins(cost);
         Settle();
         RequestState();
         return (Retcode.RetSucc, planet.CJEDDGANILI);
@@ -91,24 +112,37 @@ public partial class StarRoadsManager
     /// </summary>
     public (Retcode, NBAKFPNDKFK?) OperateSlot(EOGDFDDOMFB req)
     {
-        if (!EnsureGalaxy()) return (InvalidRequest, null);
-        AcceptState(req.JBMJPJEKNGN);
+        if (!EnsureGalaxy() || _record is not { } record ||
+            req.NCKLLHBKJCE is not (EMHKNAACFKC.Akjabinegdj or EMHKNAACFKC.Ajnhjbnlkaj) ||
+            FindPlanet(req.LOBPHAPPNNP) is not { } current || GetBase(current) is not { } row ||
+            req.NPHAJEKCBKF >= row.Slots || !TryReadMap(req.JBMJPJEKNGN, out var candidate))
+            return (InvalidRequest, null);
+
         var isBuild = req.NCKLLHBKJCE == EMHKNAACFKC.Akjabinegdj;
         var facility = Config.GetFacility(req.OMFGAABELHE);
-        if (FindPlanet(req.LOBPHAPPNNP) is not { } planet || (isBuild && facility == null)) return (InvalidRequest, null);
-
+        var planet = candidate.OHJNMOFKFDN.First(p => p.LOBPHAPPNNP == req.LOBPHAPPNNP);
         planet.PGDMPAIIIFJ ??= new OHOHFLLGFGP();
         var slots = planet.PGDMPAIIIFJ.KDMPDCEPELF ??= new NBAKFPNDKFK();
-        for (var i = slots.JJHMEHGELNO.Count - 1; i >= 0; i--)
-            if (slots.JJHMEHGELNO[i].NPHAJEKCBKF == req.NPHAJEKCBKF)
-                slots.JJHMEHGELNO.RemoveAt(i);
-        RemoveEffects(x => x.NFMKOFNEKLA == SlotEffectSource && x.BNEFLBPCPOI == req.LOBPHAPPNNP &&
-                           x.GMPNLIFPGEO == req.NPHAJEKCBKF);
-
+        var previous = slots.JJHMEHGELNO.FirstOrDefault(s => s.NPHAJEKCBKF == req.NPHAJEKCBKF);
         if (isBuild)
         {
+            if (facility == null || !CanBuildFacility(facility, row)) return (InvalidRequest, null);
+            if (previous?.OMFGAABELHE == req.OMFGAABELHE) return (Retcode.RetSucc, slots.Clone());
+            if (facility.Cost < 0 || facility.Cost > record.Coins) return (InvalidRequest, null);
+        }
+        else if (previous == null || req.OMFGAABELHE != 0 && req.OMFGAABELHE != previous.OMFGAABELHE)
+        {
+            return (InvalidRequest, null);
+        }
+
+        if (previous != null) slots.JJHMEHGELNO.Remove(previous);
+        if (!TryCommitMap(candidate)) return (InvalidRequest, null);
+        RemoveEffects(x => x.NFMKOFNEKLA == SlotEffectSource && x.BNEFLBPCPOI == req.LOBPHAPPNNP &&
+                           x.GMPNLIFPGEO == req.NPHAJEKCBKF);
+        if (isBuild && facility != null)
+        {
             slots.JJHMEHGELNO.Add(new KINAKEJFGPM { NPHAJEKCBKF = req.NPHAJEKCBKF, OMFGAABELHE = req.OMFGAABELHE });
-            foreach (var effect in facility!.Effects)
+            foreach (var effect in facility.Effects)
                 AddEffect(effect, SlotEffectSource, req.LOBPHAPPNNP, req.NPHAJEKCBKF);
             SpendCoins(facility.Cost);
             Data.BuiltFacilities[facility.Id] = Data.BuiltFacilities.GetValueOrDefault(facility.Id) + 1;
@@ -123,35 +157,72 @@ public partial class StarRoadsManager
     public (Retcode, GACPIDOGGLB) OperateFacility(EGBMDHNPKFC req)
     {
         var reply = new GACPIDOGGLB { LOBPHAPPNNP = req.LOBPHAPPNNP };
-        if (!EnsureGalaxy()) return (InvalidRequest, reply);
-        AcceptState(req.JBMJPJEKNGN);
+        if (!EnsureGalaxy() || _record is not { } record ||
+            req.NCKLLHBKJCE is not (BABBPHKLEAF.Akjabinegdj or BABBPHKLEAF.Ajnhjbnlkaj) ||
+            !TryReadMap(req.JBMJPJEKNGN, out var candidate)) return (InvalidRequest, reply);
 
         if (req.NCKLLHBKJCE == BABBPHKLEAF.Akjabinegdj)
         {
-            if (Config.GetSatellite(req.NKLDHONMBMP) is not { } satellite) return (InvalidRequest, reply);
+            if (Config.GetSatellite(req.NKLDHONMBMP) is not { } satellite ||
+                !IsSatelliteBuildable(satellite)) return (InvalidRequest, reply);
+            var attachedId = req.PGOOCHNOKBH?.DJBFBNGBGAK ?? 0;
+            var attached = FindPlanet(attachedId);
+            if (attachedId != 0 && (attached == null || GetLevel(attached) == 0)) return (InvalidRequest, reply);
+            var position = req.PECPBEOHOJC ?? attached?.PECPBEOHOJC;
+            if (position == null || _galaxy is not { } galaxy ||
+                position.GAOAMKBNDPN < 0 || position.EBJKJAGJGPK < 0 ||
+                galaxy.Width > 0 && position.GAOAMKBNDPN > galaxy.Width ||
+                galaxy.Height > 0 && position.EBJKJAGJGPK > galaxy.Height) return (InvalidRequest, reply);
+            if (satellite.Type == StarRoadsSatelliteType.FleetPort &&
+                galaxy.Sectors.Any(area => area.FleetPortBuildArea) &&
+                !galaxy.Sectors.Any(area => area.FleetPortBuildArea &&
+                    area.Contains(position.GAOAMKBNDPN, position.EBJKJAGJGPK))) return (InvalidRequest, reply);
+            var old = candidate.FAJOJDFNGIB.FirstOrDefault(body => body.PECPBEOHOJC?.Equals(position) == true);
+            if (old != null) return old.EGLCHOIEGII == 0 && old.NKLDHONMBMP == satellite.StarType &&
+                                    (old.FBPMGFINPCA?.FOOFEAKNBGA?.DJBFBNGBGAK ?? 0) == attachedId
+                ? (Retcode.RetSucc, old.Clone()) : (InvalidRequest, reply);
+
+            var limit = satellite.BuildLimit + ActiveEffects(StarRoadsEffectType.SatelliteIncreaseBuildLimit)
+                .Where(x => x.List.Contains(satellite.StarType)).Sum(x => (int)x.Param1);
+            if (candidate.FAJOJDFNGIB.Count(body => body.EGLCHOIEGII == 0 && body.NKLDHONMBMP == satellite.StarType)
+                >= limit) return (InvalidRequest, reply);
+            var free = HasFreeBuild(satellite);
+            var cost = free ? 0 : SatelliteCost(satellite);
+            if (cost < 0 || cost > record.Coins || record.NextFacilityId == uint.MaxValue)
+                return (InvalidRequest, reply);
             var facility = new GACPIDOGGLB
             {
-                LOBPHAPPNNP = _record!.NextFacilityId++,
+                LOBPHAPPNNP = record.NextFacilityId,
                 NKLDHONMBMP = req.NKLDHONMBMP,
-                PECPBEOHOJC = req.PECPBEOHOJC?.Clone(),
+                PECPBEOHOJC = position.Clone(),
                 CJEDDGANILI = new HODLNFBHGCM()
             };
-            // The attached planet and the camp share one oneof; an attached satellite counts as the player's.
-            if (req.PGOOCHNOKBH is { DJBFBNGBGAK: > 0 } extra)
-                facility.FBPMGFINPCA = new NFKFDKEMJKN { FOOFEAKNBGA = new AEIFOOLEJFM { DJBFBNGBGAK = extra.DJBFBNGBGAK } };
+            if (attachedId != 0)
+                facility.FBPMGFINPCA = new NFKFDKEMJKN { FOOFEAKNBGA = new AEIFOOLEJFM { DJBFBNGBGAK = attachedId } };
             else if (satellite.Type == StarRoadsSatelliteType.Broadcaster)
                 SetCamp(facility, PlayerCamp);
 
-            _state.FAJOJDFNGIB.Add(facility);
-            PayForSatellite(satellite);
+            candidate.FAJOJDFNGIB.Add(facility);
+            if (!HasUniqueBodies(candidate) || !TryCommitMap(candidate)) return (InvalidRequest, reply);
+            record.NextFacilityId++;
+            if (free) UseFreeBuild(satellite);
+            else SpendCoins(cost);
             Data.BuiltSatellites[satellite.StarType] = Data.BuiltSatellites.GetValueOrDefault(satellite.StarType) + 1;
             reply = facility.Clone();
         }
         else
         {
-            if (FindFacility(req.LOBPHAPPNNP) is not { } facility) return (InvalidRequest, reply);
-            _state.FAJOJDFNGIB.Remove(facility);
-            RemoveLinks(x => x.CJJNMMNOOGO == req.LOBPHAPPNNP || x.DGIKKNNLMLL == req.LOBPHAPPNNP);
+            var facility = candidate.FAJOJDFNGIB.FirstOrDefault(body => body.LOBPHAPPNNP == req.LOBPHAPPNNP);
+            if (facility == null || facility.EGLCHOIEGII != 0) return (InvalidRequest, reply);
+            candidate.FAJOJDFNGIB.Remove(facility);
+            for (var i = candidate.BKMFGDPMOBO.Count - 1; i >= 0; i--)
+            {
+                var edge = candidate.BKMFGDPMOBO[i];
+                if (edge.CJJNMMNOOGO == req.LOBPHAPPNNP || edge.DGIKKNNLMLL == req.LOBPHAPPNNP)
+                    candidate.BKMFGDPMOBO.RemoveAt(i);
+            }
+
+            if (!TryCommitMap(candidate)) return (InvalidRequest, reply);
         }
 
         Settle();
@@ -162,27 +233,33 @@ public partial class StarRoadsManager
     /// <summary>
     ///     Charges a satellite, unless one granted for free is left. CIMBGKBDDHI holds how many of those are used up.
     /// </summary>
-    private void PayForSatellite(StarRoadsSatelliteConfig satellite)
+    private bool HasFreeBuild(StarRoadsSatelliteConfig satellite)
     {
         var granted = ActiveEffects(StarRoadsEffectType.GrantSatelliteFreeBuildCount)
             .Where(x => x.Param1 == satellite.StarType).Sum(x => (long)x.Param2);
+        var used = _state.CIMBGKBDDHI?.OMJIPANLOCM.FirstOrDefault(x => x.NKLDHONMBMP == satellite.StarType);
+        return granted > (used?.DLMBCCCPCKJ ?? 0);
+    }
+
+    private void UseFreeBuild(StarRoadsSatelliteConfig satellite)
+    {
         _state.CIMBGKBDDHI ??= new IBPNCEIILFC();
         var used = _state.CIMBGKBDDHI.OMJIPANLOCM.FirstOrDefault(x => x.NKLDHONMBMP == satellite.StarType);
-        if (granted > (used?.DLMBCCCPCKJ ?? 0))
+        if (used == null)
         {
-            if (used == null)
-            {
-                used = new NAAMAIAEPBE { NKLDHONMBMP = satellite.StarType };
-                _state.CIMBGKBDDHI.OMJIPANLOCM.Add(used);
-            }
-
-            used.DLMBCCCPCKJ++;
-            AddChange(new LFPJEHMINAN { OLLCJMMNLGJ = used.Clone() });
-            return;
+            used = new NAAMAIAEPBE { NKLDHONMBMP = satellite.StarType };
+            _state.CIMBGKBDDHI.OMJIPANLOCM.Add(used);
         }
 
+        used.DLMBCCCPCKJ++;
+        AddChange(new LFPJEHMINAN { OLLCJMMNLGJ = used.Clone() });
+    }
+
+    private int SatelliteCost(StarRoadsSatelliteConfig satellite)
+    {
+        if (Config.GetBase(satellite.StarType, 0, 0) is not { } row) return -1;
         var reduction = ActiveEffects(StarRoadsEffectType.SatelliteBuildCostReduce).Sum(x => (int)x.Param1);
-        SpendCoins((Config.GetBase(satellite.StarType, 0, 0)?.Cost ?? 0) * Math.Max(0, 100 - reduction) / 100);
+        return row.Cost * Math.Max(0, 100 - reduction) / 100;
     }
 
     /// <summary>
@@ -190,8 +267,11 @@ public partial class StarRoadsManager
     /// </summary>
     public Retcode BuySatellite(uint id)
     {
-        if (!EnsureGalaxy() || FindFacility(id) is not { } facility) return InvalidRequest;
+        if (!EnsureGalaxy() || FindFacility(id) is not { EGLCHOIEGII: > 0 } facility ||
+            Config.GetSatellite(facility.NKLDHONMBMP) is not { BuyCost: > 0 } satellite) return InvalidRequest;
         if (facility.IFIGFODOPBB) return Retcode.RetSucc;
+        if (_record == null || satellite.BuyCost > _record.Coins ||
+            !satellite.BuyConditions.All(IsConditionMet)) return InvalidRequest;
 
         facility.IFIGFODOPBB = true;
         if (GetCamp(facility) == EnemyCamp)
@@ -200,7 +280,7 @@ public partial class StarRoadsManager
             _record!.ConvertedBroadcasters.Add(id);
         }
 
-        SpendCoins(Config.GetSatellite(facility.NKLDHONMBMP)?.BuyCost ?? 0);
+        SpendCoins(satellite.BuyCost);
         _record!.BoughtSatellites[facility.NKLDHONMBMP] =
             _record.BoughtSatellites.GetValueOrDefault(facility.NKLDHONMBMP) + 1;
         AddChange(new LFPJEHMINAN { NKNDFPILPMI = facility.Clone() });
@@ -246,8 +326,8 @@ public partial class StarRoadsManager
     /// <summary>The settled map the client sends when asked for it (<see cref="RequestState" />).</summary>
     public Retcode SyncState(KECBBHAAKPE? state)
     {
-        if (!EnsureGalaxy()) return InvalidRequest;
-        AcceptState(state);
+        if (!EnsureGalaxy() || state == null || !TryReadMap(state, out var candidate) || !TryCommitMap(candidate))
+            return InvalidRequest;
         Settle();
         return Retcode.RetSucc;
     }
@@ -277,86 +357,24 @@ public partial class StarRoadsManager
         return Retcode.RetSucc;
     }
 
-    /// <summary>
-    ///     The client offers only what the player can pay (LinkFailReason.InsufficientCoin and the like), so this does not
-    ///     refuse an operation.
-    /// </summary>
+    /// <summary>Applies a cost checked before committing the updated map.</summary>
     private void SpendCoins(int cost)
     {
         if (cost <= 0) return;
-        var total = Math.Max(0, _record!.Coins - cost);
+        var total = _record!.Coins - cost;
         AddResourceChange(CoinResourceId, total - _record.Coins, total);
         _record.Coins = total;
     }
 
     #endregion
 
-    #region Stories, guides, tech
-
-    /// <summary>
-    ///     A story was read to its end. <paramref name="options" /> are the option indexes picked on the way, which decide
-    ///     the result and with it the effects. They are granted once.
-    /// </summary>
-    public Retcode CompleteStory(uint storyId, IReadOnlyList<uint> options)
-    {
-        if (!EnsureGalaxy()) return InvalidRequest;
-        var story = Config.GetStory(storyId);
-        if (story == null || story.Galaxy != _record!.GalaxyId) return InvalidRequest;
-        if (_record.Stories.GetValueOrDefault(storyId)) return Retcode.RetSucc;
-
-        _record.Stories[storyId] = true;
-        var result = GetStoryResult(story, options);
-        foreach (var effect in Config.StoryResults.FirstOrDefault(x => x.Id == result)?.Effects ?? [])
-            GrantEffect(effect, storyId);
-        Settle();
-        return Retcode.RetSucc;
-    }
-
-    private uint GetStoryResult(StarRoadsStoryConfig story, IReadOnlyList<uint> options)
-    {
-        var sequenceId = story.Sequence;
-        var picked = 0;
-        var visited = new HashSet<uint>();
-        while (sequenceId != 0 && visited.Add(sequenceId))
-        {
-            var sequence = Config.Sequences.FirstOrDefault(x => x.Id == sequenceId);
-            if (sequence == null) return 0;
-            if (sequence.Branches.Count > 0)
-            {
-                sequenceId = sequence.Branches.FirstOrDefault(x => x.Condition == 0 || IsConditionMet(x.Condition))?.Next ?? 0;
-                continue;
-            }
-
-            if (sequence.Options.Count > 0)
-            {
-                var index = picked < options.Count ? options[picked++] : 0;
-                var option = sequence.Options.FirstOrDefault(x => x.Index == index) ?? sequence.Options[0];
-                if (option.Result != 0) return option.Result;
-                sequenceId = option.Next;
-                continue;
-            }
-
-            if (sequence.Result != 0) return sequence.Result;
-            sequenceId = sequence.Next;
-        }
-
-        return 0;
-    }
-
-    /// <summary>A guide (StarRoadGuide or StarRoadNewGuide) was finished. The client decides itself when to start one.</summary>
-    public Retcode FinishGuide(uint guideId)
-    {
-        if (!EnsureGalaxy()) return InvalidRequest;
-        if (!_record!.FinishedGuides.Contains(guideId)) _record.FinishedGuides.Add(guideId);
-        Settle();
-        return Retcode.RetSucc;
-    }
+    #region Tech
 
     /// <summary>Unlocks a tech with inspiration. Its effects apply to every galaxy.</summary>
     public Retcode ActivateTech(uint techId)
     {
         var tech = Config.GetTech(techId);
-        if (tech == null) return InvalidRequest;
+        if (!IsAvailable || tech == null) return InvalidRequest;
         if (Data.Techs.Contains(techId)) return Retcode.RetSucc;
         if (Data.SkillPoints < tech.Cost || Data.Galaxies.GetValueOrDefault(tech.UnlockGalaxy)?.IsFinished != true)
             return InvalidRequest;
@@ -372,13 +390,6 @@ public partial class StarRoadsManager
 
         MarkDirty();
         return Retcode.RetSucc;
-    }
-
-    /// <summary>Remembers how far the player read a fiction chapter.</summary>
-    public void SaveFictionCheckpoint(uint chapterId, uint sequenceId)
-    {
-        Data.FictionCheckpoints[chapterId] = sequenceId;
-        MarkDirty();
     }
 
     #endregion

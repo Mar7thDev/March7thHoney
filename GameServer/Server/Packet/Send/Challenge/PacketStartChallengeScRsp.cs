@@ -33,7 +33,11 @@ public class PacketStartChallengeScRsp : BasePacket
             foreach (var type in new[] { ExtraLineupType.LineupChallenge, ExtraLineupType.LineupChallenge2 })
                 if (player.LineupManager!.GetExtraLineup(type) is { } lineup)
                     proto.LineupList.Add(lineup.ToProto());
-            if (sendScene) proto.Scene = player.SceneInstance!.ToProto();
+            if (sendScene && player.SceneInstance is { } scene)
+            {
+                proto.Scene = scene.ToProto();
+                scene.MarkClientSceneSnapshotSynced();
+            }
         }
         else
         {

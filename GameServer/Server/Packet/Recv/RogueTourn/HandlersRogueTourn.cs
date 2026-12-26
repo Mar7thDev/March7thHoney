@@ -275,31 +275,6 @@ public sealed class HandlerRogueTournGetMiscRealTimeDataCsReq : PlayerHandler
     }
 }
 
-// The official answers {} when the player has no cocoon run.
-[Opcode(CmdIds.RogueTournGetCurRogueCocoonInfoCsReq)]
-public sealed class HandlerRogueTournGetCurRogueCocoonInfoCsReq : PlayerHandler
-{
-    protected override async Task OnHandle(Connection connection, PlayerInstance player)
-    {
-        await connection.SendPacket(BasePacket.Create(CmdIds.RogueTournGetCurRogueCocoonInfoScRsp,
-            new RogueTournGetCurRogueCocoonInfoScRsp()));
-    }
-}
-
-/// <summary>
-///     Boss Rush entry. No cocoon run is modelled, so it must answer a FAILURE: an empty response is success with no
-///     scene, which the client waits on forever. A refused entry releases its UI instead.
-/// </summary>
-[Opcode(CmdIds.RogueTournEnterRogueCocoonSceneCsReq)]
-public sealed class HandlerRogueTournEnterRogueCocoonSceneCsReq : PlayerHandler
-{
-    protected override async Task OnHandle(Connection connection, PlayerInstance player)
-    {
-        await connection.SendPacket(BasePacket.Create(CmdIds.RogueTournEnterRogueCocoonSceneScRsp,
-            new RogueTournEnterRogueCocoonSceneScRsp { Retcode = (uint)Retcode.RetRogueStatusNotMatch }));
-    }
-}
-
 // The settle page, asked after the run was marked Finished: live counters, score/exp and the run snapshot.
 [Opcode(CmdIds.RogueTournGetSettleInfoCsReq)]
 public sealed class HandlerRogueTournGetSettleInfoCsReq : PlayerHandler
@@ -363,7 +338,7 @@ public sealed class HandlerRogueTournConfirmSettleCsReq : Handler<RogueTournConf
         RogueTournConfirmSettleCsReq req)
     {
         var manager = player.RogueTournManager!;
-        var slot = manager.SettleRun(req.Name, (int)req.NPHAJEKCBKF);
+        var slot = await manager.SettleRun(req.Name, (int)req.NPHAJEKCBKF);
         if (slot == 0)
         {
             await connection.SendPacket(BasePacket.Create(CmdIds.RogueTournConfirmSettleScRsp,

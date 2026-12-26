@@ -131,6 +131,117 @@ Check("ReAccept leaves another mission's progress untouched",
         mission.GetMainMissionStatus(branchMain) == MissionPhaseEnum.Finish);
 }
 
+// A campaign can wait for several perform messages, leave a branch until the next reset,
+// then offer a follow-up quest without requiring a reconnect.
+{
+    March7thHoney.GameServer.Server.ServerUtils.InitializeHandlers();
+    var messages = new March7thHoney.GameServer.Game.Message.MessageManager(player);
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.MessageManager))?.SetValue(player, messages);
+    config.ServerOption.EnableQuest = true;
+    const int story = 911000, chat = 911001, wait = 911002, sequel = 911010, intro = 911011;
+    var parent = new MainMissionExcel { MainMissionID = story };
+    parent.SetMissionInfo(new MissionInfo
+    {
+        MainMissionID = story, StartSubMissionList = [chat], FinishSubMissionList = [wait],
+        SubMissionList =
+        [
+            new SubMissionInfo { ID = chat, MainMissionID = story, FinishType = MissionFinishTypeEnum.MultiMessagePerformSectionFinish,
+                ParamIntList = [301, 302, 303], Progress = 3 },
+            new SubMissionInfo { ID = wait, MainMissionID = story, TakeType = SubMissionTakeTypeEnum.AnySequence,
+                TakeParamIntList = [chat], FinishType = MissionFinishTypeEnum.WaitDays, ParamInt1 = 1, Progress = 1 }
+        ]
+    });
+    GameData.MainMissionData[story] = parent;
+    Register(sequel, intro);
+    GameData.MainMissionData[sequel].TakeParam = [new MissionParam { Type = MissionTakeTypeEnum.SequenceNextDay, Value = story }];
+    foreach (var section in new[] { 301, 302, 303, 304 })
+        GameData.MessageSectionConfigData[section] = new MessageSectionConfigExcel { ID = section, IsPerformMessage = true };
+    GameData.QuestDataData[911099] = new QuestDataExcel
+    {
+        QuestID = 911099, UnlockType = March7thHoney.Enums.Quest.QuestUnlockTypeEnum.FinishMission,
+        UnlockParamList = [story], FinishWayID = 911099
+    };
+    GameData.FinishWayData[911099] = new FinishWayExcel
+    {
+        ID = 911099, FinishType = MissionFinishTypeEnum.FinishMission, ParamIntList = [story], Progress = 1
+    };
+
+    player.Data.FakeTimeDate = 20261231;
+    await mission.AcceptMainMission(story);
+    await messages.FinishPerformSection(302);
+    await messages.FinishPerformSection(304);
+    await messages.FinishPerformSection(302);
+    Check("a repeated or unrelated performance cannot complete a multi-message objective",
+        mission.GetMissionProgress(chat) == 1 && mission.GetSubMissionStatus(wait) == MissionPhaseEnum.None);
+    await messages.FinishPerformSection(303);
+    await messages.FinishPerformSection(301);
+    Check("all required conversations continue the story into a timed wait",
+        mission.GetSubMissionStatus(chat) == MissionPhaseEnum.Finish && mission.GetSubMissionStatus(wait) == MissionPhaseEnum.Accept);
+    await mission.HandleFinishType(MissionFinishTypeEnum.WaitDays);
+    Check("the same daily window cannot advance the wait", mission.GetMainMissionStatus(story) == MissionPhaseEnum.Accept);
+    player.Data.FakeTimeDate = 20270101;
+    await mission.HandleFinishType(MissionFinishTypeEnum.WaitDays);
+    Check("a later reset completes the wait and refreshes the linked quest immediately",
+        mission.GetMainMissionStatus(story) == MissionPhaseEnum.Finish &&
+        player.QuestManager?.GetQuestStatus(911099) == March7thHoney.Proto.QuestStatus.QuestFinish);
+    Check("the sequel stays closed on its predecessor's completion day",
+        mission.GetMainMissionStatus(sequel) == MissionPhaseEnum.None);
+    player.Data.FakeTimeDate = 20270102;
+    await mission.AcceptMainMissionByCondition();
+    Check("SequenceNextDay grants the sequel after the next reset", mission.GetSubMissionStatus(intro) == MissionPhaseEnum.Accept);
+}
+
+// Sword Training uses the same list of endings with increasing progress requirements.
+{
+    const int root = 912000, gate = 912001;
+    Register(root, gate);
+    var step = GameData.SubMissionInfoData[gate].SubMissionInfo ?? throw new InvalidOperationException();
+    step.FinishType = MissionFinishTypeEnum.FinishMission;
+    step.ParamIntList = [912010, 912020, 912030];
+    step.Progress = 2;
+    mission.Data.SetMainMissionStatus(912010, MissionPhaseEnum.Finish);
+    await mission.AcceptMainMission(root);
+    Check("a partial set of endings shows the actual count without closing the gate",
+        mission.GetSubMissionStatus(gate) == MissionPhaseEnum.Accept && mission.GetMissionProgress(gate) == 1);
+    mission.Data.SetMainMissionStatus(912030, MissionPhaseEnum.Finish);
+    await mission.HandleFinishType(MissionFinishTypeEnum.FinishMission);
+    Check("any two distinct endings satisfy a two-of-three gate", mission.GetMainMissionStatus(root) == MissionPhaseEnum.Finish);
+}
+
+// Activity objectives open their milestones during play, including on the request that finishes a chain.
+{
+    var quests = player.QuestManager ?? throw new InvalidOperationException();
+    void Quest(int id, MissionFinishTypeEnum type, int goal, params int[] ids)
+    {
+        GameData.QuestDataData[id] = new QuestDataExcel
+        {
+            QuestID = id, FinishWayID = id, UnlockType = March7thHoney.Enums.Quest.QuestUnlockTypeEnum.AutoUnlock
+        };
+        GameData.FinishWayData[id] = new FinishWayExcel
+        {
+            ID = id, FinishType = type, Progress = goal, ParamIntList = [.. ids]
+        };
+    }
+    Quest(913001, MissionFinishTypeEnum.FinishQuestByClient, 1);
+    Quest(913002, MissionFinishTypeEnum.FinishQuestByClient, 1);
+    Quest(913003, MissionFinishTypeEnum.FinishQuest, 2, 913001, 913002);
+    Quest(913004, MissionFinishTypeEnum.FinishQuest, 1, 913003);
+    Quest(913005, MissionFinishTypeEnum.FinishQuestListAndTakeReward, 2, 913001, 913002);
+    await quests.FinishQuestByClient(913001);
+    await quests.FinishQuestByClient(913001);
+    Check("an event updates the aggregate once and a duplicate adds nothing",
+        quests.GetQuestProgress(913003) == 1 && quests.GetQuestProgress(913005) == 0);
+    await quests.FinishQuest(913002);
+    Check("the event and its nested milestone settle without waiting for a heartbeat",
+        quests.GetQuestStatus(913004) == March7thHoney.Proto.QuestStatus.QuestFinish);
+    await quests.TakeQuestReward(913001);
+    await quests.TakeQuestReward(913001);
+    Check("a claim milestone requires an actual claim", quests.GetQuestProgress(913005) == 1);
+    await quests.TakeQuestOptionalReward(913002, 0);
+    Check("normal and optional claims feed the same total",
+        quests.GetQuestStatus(913005) == March7thHoney.Proto.QuestStatus.QuestFinish);
+}
+
 Console.WriteLine($"Reaccept regression checks: {checks}, failures: {failures.Count}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }
 return failures.Count == 0 ? 0 : 1;

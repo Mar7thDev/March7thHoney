@@ -1,6 +1,7 @@
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Scene;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
 using March7thHoney.Proto;
@@ -78,6 +79,7 @@ public class EntityProp(SceneInstance scene, MazePropExcel excel, GroupInfo grou
 
     public async ValueTask SetState(PropStateEnum state, bool sendPacket)
     {
+        var changed = State != state;
         State = state;
         if (sendPacket)
             await Scene.Player.SendPacket(new PacketSceneGroupRefreshScNotify(Scene.Player, this, null,
@@ -93,6 +95,12 @@ public class EntityProp(SceneInstance scene, MazePropExcel excel, GroupInfo grou
         // ChangePropState) is a newly unlocked map waypoint: official SceneGroupRefresh → UnlockTeleportNotify.
         if (state == PropStateEnum.CheckPointEnable && PropInfo.MappingInfoID != 0)
             await Scene.Player.RecordTeleportUnlock(Scene.FloorId, PropInfo.MappingInfoID, sendPacket);
+
+        // Only live transitions count. Building a scene, restoring saved values and repeating a refresh
+        // of an already collected prop must not advance collection achievements.
+        if (changed && sendPacket && Scene.IsLoaded && Scene.Entities.GetValueOrDefault(EntityId) == this &&
+            Scene.Player.MissionManager is { } missions && Scene.Player.QuestManager != null)
+            await missions.HandleFinishType(MissionFinishTypeEnum.PropStateChangeWithSpecificPropId, this);
     }
 }
 

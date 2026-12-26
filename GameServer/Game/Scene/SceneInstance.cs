@@ -153,9 +153,10 @@ public partial class SceneInstance
 
         await EntityLoader.LoadEntity();
 
-        Player.TaskManager?.SceneTaskTrigger.TriggerFloor(PlaneId, FloorId, this);
+        if (Player.TaskManager is { } tasks)
+            await tasks.SceneTaskTrigger.TriggerFloor(PlaneId, FloorId, this);
 
-        _ = InitializeComponents();
+        await InitializeComponents();
     }
 
     #endregion

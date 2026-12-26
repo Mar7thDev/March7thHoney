@@ -10,7 +10,7 @@ Run it from the repository root:
 dotnet run --project scripts/ReacceptRegression/ReacceptRegression.csproj -c Release
 ```
 
-Expect `Reaccept regression checks: 7, failures: 0`. The suite is part of `scripts/verify-security.py`, so CI runs it with the other resource-free regressions.
+Expect exit code 0 and no failures. The suite is included in `scripts/verify-security.py`.
 
 ## Covered behaviour
 
@@ -19,6 +19,8 @@ Expect `Reaccept regression checks: 7, failures: 0`. The suite is part of `scrip
 - Progress belonging to another mission is left untouched.
 - Deleting a finished submission leaves it finished, deleting a running one cancels it, and deleting one that was never accepted does nothing.
 - A cancelled submission listed in the finish gate does not keep its main mission from finishing.
+
+- Perform messages can finish out of order. Duplicate and unrelated reports do not count. Timed waits and next-day sequels advance across year boundaries. Multiple ending gates honor the configured threshold.
 
 ## Not covered
 

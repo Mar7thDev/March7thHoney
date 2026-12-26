@@ -4,7 +4,10 @@ using March7thHoney.Data.Custom;
 using March7thHoney.Database;
 using March7thHoney.Database.VersionReward;
 using March7thHoney.GameServer.Game.DailyActive;
-using March7thHoney.GameServer.Game.Mission;
+using March7thHoney.Database.Inventory;
+using March7thHoney.Enums.Item;
+using March7thHoney.Kcp;
+using March7thHoney.Util;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Player.Components;
 using March7thHoney.Proto;
@@ -27,17 +30,57 @@ public class VersionRewardManager(PlayerInstance player) : BasePlayerComponent(p
 
     private static ActivityVersionRewardConfig Config => GameData.ActivityVersionRewardConfig;
 
-    /// <summary>The running term; null tells the client that there is none.</summary>
-    public static ActivityVersionRewardTerm? CurrentTerm =>
-        Config.Terms.FirstOrDefault(x => MissionManager.IsActivityModuleScheduled(x.ModuleId));
+    private readonly Lock _gate = new();
+    private bool _online;
+
+    private ActivityVersionRewardTerm? CurrentTerm()
+    {
+        var now = ServerTimeProvider.GetServerUnixSec(Player.Data);
+        return Config.Terms.FirstOrDefault(term => term.Id > 0 && GameData.ActivityConfig.ScheduleData.Any(row =>
+            row.ActivityId == term.ModuleId && row.BeginTime <= now && now <= row.EndTime));
+    }
 
     private void MarkDirty() => DatabaseHelper.MarkDirty(Player.Uid);
 
-    /// <summary>Counts today for the running term and returns that term.</summary>
     public ActivityVersionRewardTerm? Refresh()
     {
-        var term = CurrentTerm;
-        if (term == null) return null;
+        lock (_gate) return RefreshCore();
+    }
+
+    public void OnLogin()
+    {
+        lock (_gate)
+        {
+            _online = RefreshCore() != null;
+        }
+    }
+
+    // A client that stays connected over reset must see its new active day without reopening the shop.
+    public async ValueTask RefreshIfChanged()
+    {
+        DataScNotify notify;
+        lock (_gate)
+        {
+            var last = (Data.TermId, Data.LastActiveDay);
+            var term = RefreshCore();
+            if (_online == (term != null) && last == (Data.TermId, Data.LastActiveDay)) return;
+            _online = term != null;
+            notify = new DataScNotify();
+            if (term != null)
+            {
+                notify.MJBHFCPNLKP = (uint)term.Id;
+                notify.KFLMINKOCEB = (uint)Data.WeekActiveDays;
+                notify.CEEEPJHENGF = (uint)Data.FinishedWeeks;
+                notify.MAJAALIIMFK.AddRange(Data.TakenIndexes.Select(i => (uint)i));
+            }
+        }
+        await Player.SendPacket(BasePacket.Create(CmdIds.DataScNotify, notify));
+    }
+
+    private ActivityVersionRewardTerm? RefreshCore()
+    {
+        var term = CurrentTerm();
+        if (term == null || Config.WeekCondition is < 1 or > 7) return null;
 
         if (Data.TermId != term.Id)
         {
@@ -51,7 +94,7 @@ public class VersionRewardManager(PlayerInstance player) : BasePlayerComponent(p
         }
 
         var today = DailyResetClock.Today(Player.Data);
-        if (Data.LastActiveDay == today) return term;
+        if (Data.LastActiveDay >= today) return term;
 
         var week = GetWeekKey(today);
         if (Data.WeekKey != week)
@@ -81,26 +124,40 @@ public class VersionRewardManager(PlayerInstance player) : BasePlayerComponent(p
     /// </summary>
     public async ValueTask<(Retcode, List<JFOAEPIMCCP>)> TakeRewards(bool repeat)
     {
-        var term = Refresh();
-        if (term == null) return (Retcode.RetFail, []);
-
-        var first = repeat ? term.RewardIdList.Count + 1 : 1;
-        var last = repeat ? Data.FinishedWeeks : Math.Min(Data.FinishedWeeks, term.RewardIdList.Count);
-        var indexes = Enumerable.Range(first, Math.Max(last - first + 1, 0)).Except(Data.TakenIndexes).ToList();
-        if (indexes.Count == 0) return (Retcode.RetFail, []);
-
-        Data.TakenIndexes.AddRange(indexes);
-        MarkDirty();
-
+        if (Player.InventoryManager is not { } inventory) return (Retcode.RetFail, []);
+        List<ItemData> granted;
         var taken = new List<JFOAEPIMCCP>();
-        foreach (var index in indexes)
+        lock (_gate)
         {
-            var items = new ItemList();
-            items.ItemList_.AddRange(
-                (await Player.InventoryManager!.HandleReward(term.GetRewardId(index))).Select(x => x.ToProto()));
-            taken.Add(new JFOAEPIMCCP { ANOBABPHLLN = (uint)index, ENGHMIAMPLG = items });
+            var term = RefreshCore();
+            if (term == null) return (Retcode.RetFail, []);
+            var first = repeat ? term.RewardIdList.Count + 1 : 1;
+            var last = repeat ? Data.FinishedWeeks : Math.Min(Data.FinishedWeeks, term.RewardIdList.Count);
+            var indexes = Enumerable.Range(first, Math.Max(last - first + 1, 0)).Except(Data.TakenIndexes).ToList();
+            if (indexes.Count == 0) return (Retcode.RetFail, []);
+
+            // The packet lists weeks separately. The inventory transaction validates and credits their
+            // combined stacks, even when two weeks happen to pay the same item.
+            foreach (var index in indexes)
+            {
+                if (!GameData.RewardDataData.TryGetValue(term.GetRewardId(index), out var row))
+                    return (Retcode.RetFail, []);
+                var items = new ItemList();
+                foreach (var (id, count) in row.GetItems())
+                    items.ItemList_.Add(new Item { ItemId = (uint)id, Num = (uint)count });
+                if (row.Hcoin > 0)
+                    items.ItemList_.Add(new Item { ItemId = (uint)VirtualItemEnum.Hcoin, Num = (uint)row.Hcoin });
+                taken.Add(new JFOAEPIMCCP { ANOBABPHLLN = (uint)index, ENGHMIAMPLG = items });
+            }
+
+            var old = Data.TakenIndexes;
+            var rc = inventory.CommitFixedRewards(indexes.Select(term.GetRewardId).ToArray(), Data,
+                () => Data.TakenIndexes = [.. old, .. indexes], () => Data.TakenIndexes = old, out granted,
+                deferredGiftId: 300061);
+            if (rc != Retcode.RetSucc) return (rc, []);
         }
 
+        await inventory.NotifyFixedRewards(granted);
         return (Retcode.RetSucc, taken);
     }
 }

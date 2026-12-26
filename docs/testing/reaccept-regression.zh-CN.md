@@ -10,7 +10,7 @@
 dotnet run --project scripts/ReacceptRegression/ReacceptRegression.csproj -c Release
 ```
 
-预期输出为 `Reaccept regression checks: 7, failures: 0`。该测试已加入 `scripts/verify-security.py`，因此 CI 会与其他无需资源的回归测试一并执行。
+进程应以状态码 0 退出，汇总无失败。该项目已加入 `scripts/verify-security.py`。
 
 ## 覆盖范围
 
@@ -19,6 +19,8 @@ dotnet run --project scripts/ReacceptRegression/ReacceptRegression.csproj -c Rel
 - 不属于该任务的进度保持不变。
 - 删除已完成的子任务时保持其完成状态，删除进行中的子任务时将其取消，删除从未接受的子任务时不做任何事。
 - 完成条件列表中被取消的子任务不会阻止主任务完成。
+
+- 三段演出短信可乱序完成，重复上报和无关短信不计数。跨年时等待与次日后续按重置窗口推进。多个结局按指定数量满足分支条件。
 
 ## 未覆盖
 

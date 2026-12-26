@@ -14,6 +14,7 @@ using March7thHoney.GameServer.Game.Player.Components;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
 using March7thHoney.Proto;
+using March7thHoney.Util;
 
 namespace March7thHoney.GameServer.Game.LevelTasks;
 
@@ -45,27 +46,37 @@ public class LevelTask(PlayerInstance player)
 
     #region Manage
 
-    public void TriggerInitAct(LevelInitSequeceConfigInfo act, SubMissionData subMission, GroupInfo? group = null)
+    private static readonly Logger Logger = new("LevelTask");
+
+    public async ValueTask TriggerGraph(LevelGraphConfigInfo graph, SubMissionData subMission, GroupInfo? group = null)
     {
-        foreach (var task in act.TaskList) TriggerTask(task, subMission, group);
+        foreach (var act in graph.OnInitSequece) await TriggerInitAct(act, subMission, group);
+        foreach (var act in graph.OnStartSequece) await TriggerStartAct(act, subMission, group);
     }
 
-    public void TriggerStartAct(LevelStartSequeceConfigInfo act, SubMissionData subMission, GroupInfo? group = null)
+    public async ValueTask TriggerInitAct(LevelInitSequeceConfigInfo act, SubMissionData subMission,
+        GroupInfo? group = null)
     {
-        foreach (var task in act.TaskList) TriggerTask(task, subMission, group);
+        foreach (var task in act.TaskList) await TriggerTask(task, subMission, group);
     }
 
-    private void TriggerTask(TaskConfigInfo act, SubMissionData subMission, GroupInfo? group = null)
+    public async ValueTask TriggerStartAct(LevelStartSequeceConfigInfo act, SubMissionData subMission,
+        GroupInfo? group = null)
+    {
+        foreach (var task in act.TaskList) await TriggerTask(task, subMission, group);
+    }
+
+    private async ValueTask TriggerTask(TaskConfigInfo act, SubMissionData subMission, GroupInfo? group = null)
     {
         try
         {
-            var methodName = act.Type.Replace("RPG.GameCore.", "");
-
-            var method = GetOrCreateExecuteTask(methodName);
-            if (method != null) _ = method(act, subMission, group);
+            var method = GetOrCreateExecuteTask(act.Type.Replace("RPG.GameCore.", ""));
+            if (method != null) await method(act, subMission, group);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // A broken task should leave the rest of the graph playable and identify the faulty entry.
+            Logger.Warn($"Task {act.Type} failed for sub {subMission?.MissionId ?? 0}, group {group?.Id ?? 0}.", ex);
         }
     }
 
@@ -76,8 +87,8 @@ public class LevelTask(PlayerInstance player)
         var methodProp = GetType().GetMethod(methodName);
         if (methodProp == null) return null;
 
-        method = (ExecuteTask)Delegate.CreateDelegate(typeof(ExecuteTask), this, methodProp);
-        _cachedTasks[methodName] = method; // cached
+        method = Delegate.CreateDelegate(typeof(ExecuteTask), this, methodProp, false) as ExecuteTask;
+        if (method != null) _cachedTasks[methodName] = method;
 
         return method;
     }
@@ -89,25 +100,25 @@ public class LevelTask(PlayerInstance player)
 
     // Set while tasks the client fires itself are dispatched: PropSetupUITrigger button callbacks (a real
     // press) and performance acts (the client plays them and only then fires their strings). The server runs
-    // them early, at accept, so a custom string reached through them must not complete other subs. An
-    // AsyncLocal, because TriggerTask does not await the tasks it starts.
+    // them early, at accept, so a custom string reached through them must not complete other subs.
+    // Each asynchronous execution chain keeps its own scope, including nested mission acceptance.
     private static readonly AsyncLocal<bool> ClientArmedDispatch = new();
 
-    private static void RunClientArmed(Action dispatch) => RunDispatch(dispatch, true);
+    private static ValueTask RunClientArmed(Func<ValueTask> dispatch) => RunDispatch(dispatch, true);
 
     /// <summary>
     ///     Runs an accepted sub's own graph as a mission graph, also when the accept happened inside a
     ///     client-armed dispatch (a prop closed by an act string finishing a PropState sub).
     /// </summary>
-    public static void RunMissionGraph(Action dispatch) => RunDispatch(dispatch, false);
+    public static ValueTask RunMissionGraph(Func<ValueTask> dispatch) => RunDispatch(dispatch, false);
 
-    private static void RunDispatch(Action dispatch, bool clientArmed)
+    private static async ValueTask RunDispatch(Func<ValueTask> dispatch, bool clientArmed)
     {
         var outer = ClientArmedDispatch.Value;
         ClientArmedDispatch.Value = clientArmed;
         try
         {
-            dispatch();
+            await dispatch();
         }
         finally
         {
@@ -156,8 +167,7 @@ public class LevelTask(PlayerInstance player)
         if (act is TriggerCustomString triggerCustomString)
         {
             // Only a mission graph's own strings complete waiting subs; group graphs pass a group and a sub
-            // without SubMissionInfo. This runs first so a finished ladder step accepts its successor before
-            // the first packet send can yield, ahead of the next string in the same task list.
+            // without SubMissionInfo. A completed step must accept its successor before the next string fires.
             if (group == null && subMission.SubMissionInfo is { } firing && !ClientArmedDispatch.Value)
                 await Player.MissionManager!.FinishCustomStringWaiters(triggerCustomString.CustomString.Value,
                     firing.ID);
@@ -214,18 +224,15 @@ public class LevelTask(PlayerInstance player)
     {
         // An act ends with the client's own strings ("404021501_Finish" after a choice talk); resolving them here
         // finished the running choice talk at accept, before the player made the choice.
-        if (act is TriggerPerformance triggerPerformance)
-            RunClientArmed(() =>
+        if (act is TriggerPerformance triggerPerformance && Player.TaskManager?.PerformanceTrigger is { } performance)
+            await RunClientArmed(() => triggerPerformance.PerformanceType switch
             {
-                if (triggerPerformance.PerformanceType == ELevelPerformanceTypeEnum.E)
-                    Player.TaskManager?.PerformanceTrigger.TriggerPerformanceE(triggerPerformance.PerformanceID,
-                        subMission);
-                else if (triggerPerformance.PerformanceType == ELevelPerformanceTypeEnum.D)
-                    Player.TaskManager?.PerformanceTrigger.TriggerPerformanceD(triggerPerformance.PerformanceID,
-                        subMission);
+                ELevelPerformanceTypeEnum.E => performance.TriggerPerformanceE(triggerPerformance.PerformanceID,
+                    subMission),
+                ELevelPerformanceTypeEnum.D => performance.TriggerPerformanceD(triggerPerformance.PerformanceID,
+                    subMission),
+                _ => ValueTask.CompletedTask
             });
-
-        await ValueTask.CompletedTask;
 
         return null;
     }
@@ -273,12 +280,8 @@ public class LevelTask(PlayerInstance player)
             // (10 handled predicates in the 4.7 resource dump) must select the same branch as ability graphs.
             var matches = resp is true && !predicateTaskList.Predicate.Inverse ||
                           resp is false && predicateTaskList.Predicate.Inverse;
-            if (matches)
-                foreach (var task in predicateTaskList.SuccessTaskList)
-                    TriggerTask(task, subMission, group);
-            else
-                foreach (var task in predicateTaskList.FailedTaskList)
-                    TriggerTask(task, subMission, group);
+            var branch = matches ? predicateTaskList.SuccessTaskList : predicateTaskList.FailedTaskList;
+            foreach (var task in branch) await TriggerTask(task, subMission, group);
         }
 
         return null;
@@ -379,6 +382,10 @@ public class LevelTask(PlayerInstance player)
         var want = (PropStateEnum)info.ParamInt3;
         if (want is PropStateEnum.CheckPointDisable or PropStateEnum.CheckPointEnable ||
             !prop.Excel.PropStateList.Contains(want)) return null;
+
+        // Corridor Door02 has animation branches but its configured controller is a static barrier
+        // (301014, Closed only). Mission_801410230 supplies a single server-side ChangePropState.
+        if (info.ID == 801410230 && floorId == 43103001 && prop is { GroupId: 4, InstId: 300006, Excel.ID: 101004 }) return want;
 
         var graph = prop.PropInfo;
         if (string.IsNullOrEmpty(graph.InitLevelGraph) || graph.GraphHasOpenBranch || graph.GraphHasLockedBranch ||
@@ -636,13 +643,11 @@ public class LevelTask(PlayerInstance player)
         GroupInfo? group = null)
     {
         if (act is PropSetupUITrigger propSetupUiTrigger)
-            RunClientArmed(() =>
+            await RunClientArmed(async () =>
             {
                 foreach (var task in propSetupUiTrigger.ButtonCallback)
-                    TriggerTask(task, subMission, group);
+                    await TriggerTask(task, subMission, group);
             });
-
-        await ValueTask.CompletedTask;
 
         return null;
     }

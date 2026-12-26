@@ -4,6 +4,7 @@ using March7thHoney.Database.BattlePass;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.Activity.PlayerReturn;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.Proto;
 using March7thHoney.Util;
@@ -12,11 +13,32 @@ namespace March7thHoney.GameServer.Game.Inventory;
 
 public partial class InventoryManager
 {
-    // A single request can span many levels. Plan the entire credit before writing the receipts.
+    private readonly object _fixedRewardGate = new();
+
     internal Retcode CommitPassRewards(List<int> rewards, BattlePassData pass, Action claim, Action undo,
-        out List<ItemData> items)
+        out List<ItemData> items) => CommitFixedRewards(rewards, pass, claim, undo, out items);
+
+    /// <summary>
+    ///     Commits stackable rewards and their owning account row in the same database transaction. The caller
+    ///     validates eligibility and holds its claim lock. Different activities share a single inventory gate
+    ///     so simultaneous plans cannot overwrite each other's balance or item changes.
+    /// </summary>
+    internal Retcode CommitFixedRewards(IReadOnlyList<int> rewards, BaseDatabaseDataHelper receipt,
+        Action claim, Action undo, out List<ItemData> items, int deferredGiftId = 0)
+    {
+        lock (_fixedRewardGate)
+        {
+            var result = CommitFixedRewardsCore(rewards, receipt, claim, undo, out var planned, deferredGiftId);
+            items = result == Retcode.RetSucc ? planned : [];
+            return result;
+        }
+    }
+
+    private Retcode CommitFixedRewardsCore(IReadOnlyList<int> rewards, BaseDatabaseDataHelper receipt,
+        Action claim, Action undo, out List<ItemData> items, int deferredGiftId)
     {
         items = [];
+        if (rewards.Count == 0 || receipt.Uid != Player.Uid) return Retcode.RetFail;
         var totals = new Dictionary<int, long>();
         foreach (var rewardId in rewards)
         {
@@ -40,7 +62,8 @@ public partial class InventoryManager
             if (amount > int.MaxValue || !GameData.ItemConfigData.TryGetValue(id, out var config))
                 return Retcode.RetFail;
             var count = (int)amount;
-            if (config.ItemMainType == ItemMainTypeEnum.Virtual)
+            var key = (VirtualItemEnum)id is VirtualItemEnum.RogueRewardKey or VirtualItemEnum.RogueSuperRewardKey;
+            if (config.ItemMainType == ItemMainTypeEnum.Virtual && !key)
             {
                 if ((VirtualItemEnum)id is not (VirtualItemEnum.Hcoin or VirtualItemEnum.Scoin or VirtualItemEnum.Mcoin) ||
                     amount + GetRemovableCount(id) > int.MaxValue) return Retcode.RetFail;
@@ -48,11 +71,15 @@ public partial class InventoryManager
             else
             {
                 // Unlocks, rolls and auto-use effects cannot be represented as a simple stack credit.
-                if (config.ItemMainType != ItemMainTypeEnum.Material &&
+                if (!key && config.ItemMainType != ItemMainTypeEnum.Material &&
                     !(config.ItemMainType == ItemMainTypeEnum.Usable &&
                       config.ItemSubType is ItemSubTypeEnum.Gift or ItemSubTypeEnum.ForceOpitonalGift or ItemSubTypeEnum.Food))
                     return Retcode.RetFail;
-                if (GameData.ItemUseDataData.GetValueOrDefault(id)?.IsAutoUse == true) return Retcode.RetFail;
+                // A version term can grant a sealed gift before its random loot pool is available.
+                // Keep this opt-in separate from Battle Pass and other fixed reward paths.
+                if (GameData.ItemUseDataData.GetValueOrDefault(id)?.IsAutoUse == true &&
+                    !(id == deferredGiftId && config.ItemSubType == ItemSubTypeEnum.Gift &&
+                      config.UseMethod == ItemUseMethodEnum.RandomRewardGift)) return Retcode.RetFail;
                 var index = stacks.FindIndex(i => i.ItemId == id);
                 var stack = index < 0 ? new ItemData { ItemId = id } : stacks[index].Clone();
                 if (stack.Count < 0 || stack.Count + amount > int.MaxValue ||
@@ -78,18 +105,23 @@ public partial class InventoryManager
                 (player.Hcoin, player.Scoin, player.Mcoin) = oldBalances;
                 Data.MaterialItems = oldStacks;
                 undo();
-            }, pass, Data, player);
+            }, receipt, Data, player);
         }
         catch (Exception error)
         {
-            new Logger("BattlePass").Error($"Unable to commit pass rewards for UID {Player.Uid}", error);
+            new Logger("Inventory").Error($"Unable to commit fixed rewards for UID {Player.Uid}", error);
             return Retcode.RetSystemBusy;
         }
         return Retcode.RetSucc;
     }
 
-    internal async ValueTask NotifyPassRewards(List<ItemData> items)
+    internal ValueTask NotifyPassRewards(List<ItemData> items) => NotifyFixedRewards(items);
+
+    internal async ValueTask NotifyFixedRewards(List<ItemData> items, bool countReturnJade = true)
     {
+        if (countReturnJade && Player.GetComponentOrDefault<PlayerReturnManager>() is { } returning)
+            foreach (var jade in items.Where(item => item.ItemId == (int)VirtualItemEnum.Hcoin))
+                await returning.RecordJade(jade.Count);
         var ids = items.Select(i => i.ItemId).ToHashSet();
         var stacks = Data.MaterialItems.Where(i => ids.Contains(i.ItemId)).ToList();
         if (stacks.Count > 0) await Player.SendPacket(new PacketPlayerSyncScNotify(stacks));

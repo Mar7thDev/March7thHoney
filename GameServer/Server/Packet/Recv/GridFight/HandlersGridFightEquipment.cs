@@ -1,3 +1,4 @@
+using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.GridFight;
@@ -25,6 +26,8 @@ public sealed class HandlerGridFightEquipDressCsReq : GridFightHandler<GridFight
             {
                 Retcode = result.Success ? 0 : (uint)Retcode.RetFail,
             }));
+        if (result.Success && result.AutoCrafted)
+            foreach (var item in result.AddedEquipments) await manager.RecordCraft(item);
     }
 }
 
@@ -51,6 +54,7 @@ public sealed class HandlerGridFightEquipCraftCsReq : GridFightHandler<GridFight
             {
                 Retcode = result.Success ? 0 : (uint)Retcode.RetFail,
             }));
+        if (result.Success) await manager.RecordCraft(result.AddedEquipment);
     }
 }
 
@@ -98,6 +102,10 @@ public sealed class HandlerGridFightUseConsumableCsReq : GridFightHandler<GridFi
             {
                 Retcode = result.Success ? 0 : (uint)Retcode.RetFail,
             }));
+        if (!result.Success) return;
+        await manager.RecordGuideEvent(MissionFinishTypeEnum.GridFightUseConsumable, param: (int)result.ItemId);
+        if (result.RoleAcquisition is { MergeSteps.Count: > 0 } merged && manager.Session is { } session)
+            await manager.ObserveRun(session, merges: merged.MergeSteps);
     }
 }
 

@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.AetherDivide;
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
@@ -97,6 +98,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         if (targetList.Count > 0)
         {
+            // Aether Spirits have their own team and result protocol. An ordinary attack must
+            // never consume one of the limited capture targets as an overworld kill.
+            if (Player.SceneInstance.Excel.PlaneType == March7thHoney.Enums.Scene.PlaneTypeEnum.AetherDivide) return null;
             var triggerBattle = targetList.Any(target => target.IsAlive);
 
             if (!triggerBattle) return null;
@@ -150,6 +154,8 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
             var gmSpawnLevel = ApplyGmSpawnLoadout(battleInstance, targetList.Where(x => x.IsAlive));
 
+            if (Player.SceneInstance.GameModeType == March7thHoney.Enums.Scene.GameModeTypeEnum.RelicRogue &&
+                Player.RogueTournManager?.BindPlanarBattle(battleInstance) != true) return null;
             // call battle start
             NotifyBattleStart(battleInstance);
 
@@ -191,6 +197,20 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         if (Player.BattleInstance != null)
         {
             await Player.SendPacket(new PacketSceneEnterStageScRsp(Player.BattleInstance));
+            return;
+        }
+
+        if (Player.SceneInstance?.Excel.PlaneType == March7thHoney.Enums.Scene.PlaneTypeEnum.AetherDivide &&
+            eventId is >= 43103000 and <= 43103999)
+        {
+            await Player.SendPacket(new PacketSceneEnterStageScRsp());
+            return;
+        }
+        if (Player.RogueTournManager is { CurrentPlanar: not null } ornaments)
+        {
+            var (rc, fight) = await ornaments.StartPlanarCombat(eventId, false);
+            await Player.SendPacket(rc == Retcode.RetSucc && fight != null
+                ? new PacketSceneEnterStageScRsp(fight) : new PacketSceneEnterStageScRsp());
             return;
         }
 
@@ -280,8 +300,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         wave = Math.Max(wave, 1);
 
+        if (config.StaminaCost <= 0 || wave > Player.Data.Stamina / config.StaminaCost ||
+            config.StageIDList.Count == 0 || (config.MaxWave > 0 && wave > config.MaxWave)) return null;
         var cost = config.StaminaCost * wave;
-        if (Player.Data.Stamina < cost) return null;
 
         List<StageConfigExcel> stageConfigExcels = [];
         for (var i = 0; i < wave; i++)
@@ -293,7 +314,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             stageConfigExcels.Add(stageConfig);
         }
 
-        if (stageConfigExcels.Count == 0) return null;
+        if (stageConfigExcels.Count != wave) return null;
 
         BattleInstance battleInstance = new(Player, Player.LineupManager!.GetCurLineup()!, stageConfigExcels)
         {
@@ -387,20 +408,49 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
     public async ValueTask EndBattle(PVEBattleResultCsReq req)
     {
 
-        if (Player.BattleInstance == null)
+        if (Player.GetComponentOrDefault<AetherDivideManager>() is { Encounter: not null } aether)
+        {
+            await aether.Settle(req);
+            return;
+        }
+        var battle = Player.BattleInstance;
+        // Some clients omit one or both IDs. A supplied id must match the active activity or story
+        // battle before any drop, roster change or mission completion can occur.
+        var checkIdentity = battle != null && (battle.ActivityLineupOverride != null ||
+            battle.ActivityResultValidator != null || Player.MissionManager?.HasPendingStoryBattle(battle) == true);
+        if (battle == null || checkIdentity &&
+            (req.BattleId != 0 && req.BattleId != battle.BattleId ||
+             req.StageId != 0 && req.StageId != battle.StageId ||
+             battle.ActivityResultValidator?.Invoke(req) == false))
         {
             await Player.SendPacket(new PacketPVEBattleResultScRsp());
             return;
         }
 
-        Player.BattleInstance.BattleEndStatus = req.EndStatus;
-        var battle = Player.BattleInstance;
+        if (checkIdentity)
+        {
+            if (req.BattleId == 0) req.BattleId = (uint)battle.BattleId;
+            if (req.StageId == 0) req.StageId = (uint)battle.StageId;
+            req.Stt ??= new BattleStatistics();
+        }
+        if (battle.Planar != null)
+        {
+            var result = Player.RogueTournManager is { } manager
+                ? await manager.FinishPlanar(battle, req) : Retcode.RetRogueStatusNotMatch;
+            if (result != Retcode.RetSucc)
+            {
+                await Player.SendPacket(new PacketPVEBattleResultScRsp(result));
+                return;
+            }
+        }
+        battle.BattleEndStatus = req.EndStatus;
         var updateStatus = true;
         var teleportToAnchor = false;
         var isActiveFarmBattle = false;
         var minimumHp = 0;
         var dropItems = new List<ItemData>();
-        if (battle.GridFightContext != null || battle.HasActivityLineup)
+        // An extraction keeps its boss for retries and already committed its transaction above.
+        if (battle.GridFightContext != null || battle.HasActivityLineup || battle.Planar != null)
             updateStatus = false;
         else switch (req.EndStatus)
         {
@@ -488,7 +538,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         }
 
         // call battle end
-        battle.MonsterDropItems = dropItems;
+        if (battle.Planar == null) battle.MonsterDropItems = dropItems;
         battle.BattleResult = req;
 
         Player.BattleInstance = null;
@@ -505,7 +555,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         // Support reward: a won Calyx, Stagnant Shadow or raid stage credits the support's owner.
         if (!battle.IsGmSpawnedEncounter && req.EndStatus == BattleEndStatus.BattleEndWin &&
             battle.GridFightContext == null &&
-            (battle.CocoonId != 0 || battle.MappingInfoId > 0 || Player.RaidManager?.Data.CurRaidId > 0))
+            (battle.CocoonId != 0 || battle.MappingInfoId > 0 || battle.Planar != null || Player.RaidManager?.Data.CurRaidId > 0))
             await AssistRewardService.CreditBattle(Player, req,
                 battle.Lineup.BaseAvatars?.Where(slot => slot.AssistUid != 0).Select(slot => slot.AssistUid) ?? []);
         if (!battle.IsGmSpawnedEncounter && req.EndStatus == BattleEndStatus.BattleEndWin &&

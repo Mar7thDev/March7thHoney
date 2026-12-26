@@ -231,7 +231,7 @@ public sealed partial class GridFightSession
         if (candidates.Count == 0) return;
         for (var index = 0; index < Shop.Count; index++)
         {
-            var roleId = candidates[Random.Shared.Next(candidates.Count)];
+            var roleId = RoleForThisRun(candidates[Random.Shared.Next(candidates.Count)]);
             var star = ResolveMarketVitalityStar(roleId);
             Shop[index] = new GridFightShopSlot
             {

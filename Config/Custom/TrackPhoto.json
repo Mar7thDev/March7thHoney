@@ -1,0 +1,100 @@
+{
+  "stages": [
+    {
+      "StageID": 1,
+      "ActivityModuleID": 5001701,
+      "RaidID": 40237005,
+      "StarList": [
+        1100,
+        2200,
+        2900
+      ],
+      "MaxScore": 3700,
+      "TotalTrashCanNum": 25
+    },
+    {
+      "StageID": 2,
+      "ActivityModuleID": 5001705,
+      "RaidID": 40237001,
+      "StarList": [
+        1100,
+        2200,
+        2900
+      ],
+      "MaxScore": 3700,
+      "TotalTrashCanNum": 25,
+      "UnlockSubMissionID": 802430201
+    },
+    {
+      "StageID": 3,
+      "ActivityModuleID": 5001703,
+      "RaidID": 40237003,
+      "StarList": [
+        1300,
+        2600,
+        3400
+      ],
+      "MaxScore": 4350,
+      "TotalTrashCanNum": 30,
+      "UnlockSubMissionID": 802430301
+    },
+    {
+      "StageID": 4,
+      "ActivityModuleID": 5001706,
+      "RaidID": 40237006,
+      "StarList": [
+        1200,
+        2500,
+        3400
+      ],
+      "MaxScore": 4250,
+      "TotalTrashCanNum": 30,
+      "UnlockSubMissionID": 802430401
+    },
+    {
+      "StageID": 5,
+      "ActivityModuleID": 5001704,
+      "RaidID": 40237004,
+      "StarList": [
+        1400,
+        2700,
+        3500
+      ],
+      "MaxScore": 4400,
+      "TotalTrashCanNum": 30,
+      "UnlockSubMissionID": 802430501
+    },
+    {
+      "StageID": 6,
+      "ActivityModuleID": 5001702,
+      "RaidID": 40237002,
+      "StarList": [
+        1400,
+        2800,
+        3600
+      ],
+      "MaxScore": 4600,
+      "TotalTrashCanNum": 30,
+      "UnlockSubMissionID": 802430601
+    }
+  ],
+  "targets": [
+    {
+      "NpcTemplateID": 3147,
+      "Score": 100
+    },
+    {
+      "NpcTemplateID": 3146,
+      "Score": 150
+    },
+    {
+      "NpcTemplateID": 3145,
+      "Score": 200
+    },
+    {
+      "NpcTemplateID": 2321,
+      "Score": 200,
+      "ExtraScore": 100
+    }
+  ]
+}

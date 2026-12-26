@@ -331,6 +331,15 @@ public sealed partial class GridFightManager
         var action = new GridFightPendingAction { QueuePosition = pending.QueuePosition };
         switch (pending.Kind)
         {
+            case GridFightSeasonTwoPendingKind.FireflyFate:
+                // GridFightTraitEnhanceChooseAction.Sync reads field 15 as RoleID. A nonzero role
+                // opens the role-specific page without looking up a trait effect of that ID.
+                var fate = new GridFightTraitEffectSelectEnhanceActionInfo
+                    { KGHDNKONLNH = GridFightSession.FireflyRoleId };
+                fate.EnhanceOptionIdList.Add(pending.Options);
+                fate.EnhanceIndexList.Add(Enumerable.Repeat(0u, pending.Options.Count));
+                action.TraitEffectSelectEnhanceAction = fate;
+                return action;
             case GridFightSeasonTwoPendingKind.DanHengChooseTrait:
                 action.GEPGMIEPBMB = new AKDPLDPGGKF
                 {

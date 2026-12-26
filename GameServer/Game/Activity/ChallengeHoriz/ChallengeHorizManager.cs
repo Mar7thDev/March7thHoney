@@ -5,6 +5,7 @@ using March7thHoney.Database.Avatar;
 using March7thHoney.Database.ChallengeHoriz;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Database.Player;
+using March7thHoney.Enums.Item;
 using March7thHoney.GameServer.Game.Friend;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Player.Components;
@@ -39,6 +40,9 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
     private ChallengeHorizSeasonData? CurrentSeason =>
         Config.CurrentGroup is { } group ? GetOrCreateSeason(group.GroupId) : null;
 
+    public int BestRegularStars => Config.CurrentGroup is { } group
+        ? Data.Seasons.GetValueOrDefault(group.GroupId)?.BestRegularStars ?? 0 : 0;
+
     private void MarkDirty() => DatabaseHelper.MarkDirty(Player.Uid);
 
     private ChallengeHorizSeasonData GetOrCreateSeason(int groupId)
@@ -56,7 +60,7 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
         if (member.AssistUid != 0)
             return DatabaseHelper.Instance!.GetInstance<AvatarData>(member.AssistUid)?.FindByAnyId(member.Id);
         return member.AvatarType == (int)AvatarType.AvatarTrialType
-            ? Player.AvatarManager!.GetTrialAvatar(member.Id)
+            ? Player.AvatarManager?.GetTrialAvatarByWorldLevel(member.Id, Player.Data.WorldLevel)
             : Player.AvatarManager!.GetFormalAvatar(member.Id);
     }
 
@@ -66,44 +70,53 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
     /// </summary>
     private ChallengeHorizMember? ToMember(AvatarIdentifier? identifier, ChallengeHorizGroupRow group)
     {
-        if (identifier == null) return null;
+        if (identifier == null || identifier.Id is 0 or > int.MaxValue || identifier.AssistUid > int.MaxValue)
+            return null;
         var id = (int)identifier.Id;
-        if (identifier.AvatarType == AvatarType.AvatarTrialType)
-            return group.TrialAvatarList.Contains(id) && Player.AvatarManager!.GetTrialAvatar(id) != null
-                ? new ChallengeHorizMember { AvatarType = (int)AvatarType.AvatarTrialType, Id = id }
-                : null;
-
-        if (identifier.AssistUid != 0)
+        switch (identifier.AvatarType)
         {
-            var avatar = DatabaseHelper.Instance!.GetInstance<AvatarData>((int)identifier.AssistUid)?.FindByAnyId(id);
-            return avatar == null
-                ? null
-                : new ChallengeHorizMember
-                {
-                    AvatarType = (int)AvatarType.AvatarAssistType,
-                    Id = avatar.BaseAvatarId,
-                    AssistUid = (int)identifier.AssistUid
-                };
+            case AvatarType.AvatarTrialType when identifier.AssistUid == 0:
+                // Validation must not add a temporary avatar to the player's mission roster.
+                return group.TrialAvatarList.Contains(id) &&
+                       GameData.SpecialAvatarData.ContainsKey(id * 10 + Player.Data.WorldLevel)
+                    ? new ChallengeHorizMember { AvatarType = (int)AvatarType.AvatarTrialType, Id = id }
+                    : null;
+            case AvatarType.AvatarAssistType when identifier.AssistUid != 0:
+                var owner = (int)identifier.AssistUid;
+                return ChallengeSupport.Resolve(Player, owner, id) is { } support
+                    ? new ChallengeHorizMember
+                    {
+                        AvatarType = (int)AvatarType.AvatarAssistType, Id = support.BaseAvatarId, AssistUid = owner
+                    }
+                    : null;
+            case AvatarType.AvatarFormalType when identifier.AssistUid == 0:
+                var owned = Player.AvatarManager?.GetFormalAvatar(id);
+                return owned != null && (id == owned.AvatarId || id == owned.BaseAvatarId)
+                    ? new ChallengeHorizMember { AvatarType = (int)AvatarType.AvatarFormalType, Id = owned.BaseAvatarId }
+                    : null;
+            default:
+                return null;
         }
-
-        var owned = Player.AvatarManager!.GetFormalAvatar(id);
-        return owned == null
-            ? null
-            : new ChallengeHorizMember { AvatarType = (int)AvatarType.AvatarFormalType, Id = owned.BaseAvatarId };
     }
 
-    /// <summary>Null when an avatar is unknown or listed twice.</summary>
     private List<ChallengeHorizMember>? ToMembers(IEnumerable<AvatarIdentifier> identifiers,
         ChallengeHorizGroupRow group)
     {
         var members = new List<ChallengeHorizMember>();
+        var identities = new HashSet<int>();
         foreach (var identifier in identifiers)
         {
             var member = ToMember(identifier, group);
-            if (member == null || members.Any(member.IsSame)) return null;
+            if (member == null) return null;
+            var baseId = member.Id;
+            if (member.AvatarType == (int)AvatarType.AvatarTrialType)
+            {
+                var path = GameData.SpecialAvatarData[member.Id * 10 + Player.Data.WorldLevel].AvatarID;
+                baseId = GameData.MultiplePathAvatarConfigData.GetValueOrDefault(path)?.BaseAvatarID ?? path;
+            }
+            if (baseId <= 0 || !identities.Add(baseId)) return null;
             members.Add(member);
         }
-
         return members;
     }
 
@@ -194,7 +207,7 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
     /// <summary>The blessing to be chosen (HLLDNDGBOOA); without candidates when none is due.</summary>
     public HLLDNDGBOOA? ToPendingBuffProto()
     {
-        return CurrentSeason?.Run is { } run ? ToPendingBuffProto(run) : null;
+        return CurrentSeason?.Run is { BuffCandidates.Count: > 0 } run ? ToPendingBuffProto(run) : null;
     }
 
     private HLLDNDGBOOA ToPendingBuffProto(ChallengeHorizRunData run)
@@ -352,28 +365,69 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
         if (group == null || (lineGroupId != group.RewardLineGroupLow && lineGroupId != group.RewardLineGroupHigh))
             return (Retcode.RetReqParaInvalid, []);
 
-        var season = GetOrCreateSeason(groupId);
-        var isRegular = lineGroupId == group.RewardLineGroupLow;
-        var stars = isRegular ? season.BestRegularStars : season.BestColorStars;
-        var claimed = isRegular ? season.ClaimedRegularStars : season.ClaimedColorStars;
-        var rows = Config.RewardLines
-            .Where(x => x.GroupId == lineGroupId && x.StarCount <= stars && !claimed.Contains(x.StarCount))
-            .OrderBy(x => x.StarCount).ToList();
-        if (rows.Count == 0) return (Retcode.RetChallengeStarsCountNotMeet, []);
-
-        // Marked as paid before the first await, so a repeated request cannot be paid twice.
-        claimed.AddRange(rows.Select(x => x.StarCount));
-        MarkDirty();
-
+        if (Player.InventoryManager is not { } inventory) return (Retcode.RetFail, []);
         var rewards = new List<OCCDNAKGKIP>();
-        foreach (var row in rows)
+        List<ItemData> items = [];
+        lock (Data)
         {
-            var items = new ItemList();
-            items.ItemList_.AddRange(
-                (await Player.InventoryManager!.HandleReward(row.RewardId)).Select(x => x.ToProto()));
-            rewards.Add(new OCCDNAKGKIP { AEPNOLALLCB = (uint)row.StarCount, ENGHMIAMPLG = items });
+            if (!Data.Seasons.TryGetValue(groupId, out var season)) return (Retcode.RetChallengeStarsCountNotMeet, []);
+            var isRegular = lineGroupId == group.RewardLineGroupLow;
+            var stars = isRegular ? season.BestRegularStars : season.BestColorStars;
+            var claimed = isRegular ? season.ClaimedRegularStars : season.ClaimedColorStars;
+            var rows = Config.RewardLines
+                .Where(row => row.GroupId == lineGroupId && row.StarCount <= stars && !claimed.Contains(row.StarCount))
+                .OrderBy(row => row.StarCount).ToList();
+            if (rows.Count == 0) return (Retcode.RetChallengeStarsCountNotMeet, []);
+            if (rows.Any(row => row.StarCount <= 0) || rows.DistinctBy(row => row.StarCount).Count() != rows.Count)
+                return (Retcode.RetFail, []);
+
+            var rewardIds = new List<int>();
+            foreach (var row in rows)
+            {
+                if (!GameData.RewardDataData.TryGetValue(row.RewardId, out var package)) return (Retcode.RetFail, []);
+                var drops = package.GetItems();
+                if (package.Hcoin != 0) drops.Add(((int)VirtualItemEnum.Hcoin, package.Hcoin));
+                // RewardData 102424 is intentionally empty. The all-color badge is granted at run
+                // settlement, and the client still expects a receipt for its 12-star milestone.
+                if (drops.Count != 0) rewardIds.Add(row.RewardId);
+                else if (groupId != 4001 || isRegular || row.StarCount != 12 || row.RewardId != 102424 ||
+                         !season.HasPermanentBadge) return (Retcode.RetFail, []);
+
+                var payload = new ItemList();
+                foreach (var (item, count) in drops)
+                    payload.ItemList_.Add(new ItemData { ItemId = item, Count = count }.ToProto());
+                rewards.Add(new OCCDNAKGKIP { AEPNOLALLCB = (uint)row.StarCount, ENGHMIAMPLG = payload });
+            }
+
+            var next = claimed.Concat(rows.Select(row => row.StarCount)).ToList();
+            void SetClaims(List<int> value)
+            {
+                if (isRegular) season.ClaimedRegularStars = value;
+                else season.ClaimedColorStars = value;
+            }
+
+            if (rewardIds.Count > 0)
+            {
+                var code = inventory.CommitFixedRewards(rewardIds, Data, () => SetClaims(next),
+                    () => SetClaims(claimed), out items);
+                if (code != Retcode.RetSucc) return (code, []);
+            }
+            else
+            {
+                try
+                {
+                    DatabaseHelper.UpdateInstancesAtomically(Player.Uid, () => SetClaims(next),
+                        () => SetClaims(claimed), Data);
+                }
+                catch (Exception error)
+                {
+                    Logger.Error($"Unable to save the journey badge receipt for UID {Player.Uid}", error);
+                    return (Retcode.RetSystemBusy, []);
+                }
+            }
         }
 
+        if (items.Count > 0) await inventory.NotifyFixedRewards(items);
         return (Retcode.RetSucc, rewards);
     }
 
@@ -407,16 +461,16 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
         lock (SupportGate)
         {
             var owner = DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerChallengeHorizData>(assist.AssistUid);
-            var record = owner.SupportRecords.Find(x =>
-                x.GroupId == groupId && x.BorrowerUid == Player.Uid && x.BaseAvatarId == assist.Id);
-            if (record == null)
-                owner.SupportRecords.Add(record = new ChallengeHorizSupportRecord
-                    { GroupId = groupId, BorrowerUid = Player.Uid, BaseAvatarId = assist.Id });
-            record.MapId = run.MapId;
-            record.Time = Extensions.GetUnixSec();
-            record.RegularStars = regular;
-            record.ColorStars = color;
-            record.ClearedNodes = run.Records.Keys.Order().ToList();
+            // A database flush may be enumerating the owner's original list on another session.
+            var records = owner.SupportRecords.Where(row => row.GroupId != groupId ||
+                row.BorrowerUid != Player.Uid || row.BaseAvatarId != assist.Id).ToList();
+            records.Add(new ChallengeHorizSupportRecord
+            {
+                GroupId = groupId, BorrowerUid = Player.Uid, BaseAvatarId = assist.Id, MapId = run.MapId,
+                Time = Extensions.GetUnixSec(), RegularStars = regular, ColorStars = color,
+                ClearedNodes = run.Records.Keys.Order().ToList()
+            });
+            owner.SupportRecords = records;
         }
 
         DatabaseHelper.MarkDirty(assist.AssistUid);

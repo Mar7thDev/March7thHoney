@@ -27,5 +27,8 @@ public enum VirtualItemEnum
     /// <summary>Simulated Universe talent points.</summary>
     TalentPoint = 32,
 
+    RogueRewardKey = 33,
+    RogueSuperRewardKey = 34,
+
     BattlePassExp = 52
 }

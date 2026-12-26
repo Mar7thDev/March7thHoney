@@ -3,12 +3,15 @@ using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Config.Task;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Player;
+using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Scene;
 using March7thHoney.Enums.Task;
 using March7thHoney.GameServer.Game.LevelTasks;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
+using Gender = March7thHoney.Proto.Gender;
+using SubMissionData = March7thHoney.Data.Excel.SubMissionData;
 
 // Resource-free regression for mission level graphs that change prop state.
 // The graph objects and the scene entity are built directly; no private resources, network or client are used.
@@ -60,7 +63,7 @@ var task = new PropStateExecute
 };
 
 var levelTask = new LevelTask(player);
-await levelTask.PropStateExecute(task, new March7thHoney.Data.Excel.SubMissionData(0));
+await levelTask.PropStateExecute(task, new SubMissionData(0));
 Check("PropStateExecute applies the requested state to the resolved prop", prop.State == PropStateEnum.Open);
 
 prop.State = PropStateEnum.Closed;
@@ -79,7 +82,7 @@ var missing = new PropStateExecute
         }
     }
 };
-await levelTask.PropStateExecute(missing, new March7thHoney.Data.Excel.SubMissionData(0));
+await levelTask.PropStateExecute(missing, new SubMissionData(0));
 Check("an unknown prop leaves the state unchanged", prop.State == PropStateEnum.Closed);
 
 // A PropSetupUITrigger's ButtonCallback is the player's press. The server dispatches it early, at mission
@@ -90,15 +93,71 @@ var uiTrigger = new PropSetupUITrigger
     Type = "RPG.GameCore.PropSetupUITrigger",
     ButtonCallback = [task]
 };
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [uiTrigger] },
-    new March7thHoney.Data.Excel.SubMissionData(0));
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [uiTrigger] },
+    new SubMissionData(0));
 Check("a ButtonCallback PropStateExecute dispatched at accept leaves the prop state unchanged",
     prop.State == PropStateEnum.Closed);
 
-levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [task] },
-    new March7thHoney.Data.Excel.SubMissionData(0));
+await levelTask.TriggerInitAct(new LevelInitSequeceConfigInfo { TaskList = [task] },
+    new SubMissionData(0));
 Check("a PropStateExecute in the graph's own task list still applies after a button dispatch",
+    prop.State == PropStateEnum.Open);
+
+// The first task yields in a client-owned callback. The ordinary graph task after that callback
+// must see the restored dispatch scope and must not run until the callback has returned.
+player.Data.CurrentGender = Gender.Man;
+var probe = new PausableLevelTask(player);
+var pause = new UnknownTaskConfigInfo { Type = "RPG.GameCore.PauseUntilReleased" };
+var predicate = new PredicateTaskList
+{
+    Type = "RPG.GameCore.PredicateTaskList",
+    Predicate = new ByHeroGender
+    {
+        Type = "RPG.GameCore.ByHeroGender",
+        Gender = GenderTypeEnum.GENDER_MAN
+    },
+    SuccessTaskList = [pause, task]
+};
+var button = new PropSetupUITrigger
+{
+    Type = "RPG.GameCore.PropSetupUITrigger",
+    ButtonCallback = [predicate]
+};
+var afterButton = new UnknownTaskConfigInfo { Type = "RPG.GameCore.ObserveAfterButton" };
+prop.State = PropStateEnum.Closed;
+probe.ObservedProp = prop;
+var dispatch = probe.TriggerStartAct(new LevelStartSequeceConfigInfo { TaskList = [button, afterButton, task] },
+    new SubMissionData(1)).AsTask();
+Check("the start sequence waits for the selected predicate branch and its button callback",
+    probe.Started && !dispatch.IsCompleted && probe.StateAfterButton == null && prop.State == PropStateEnum.Closed);
+probe.Release.TrySetResult();
+await dispatch.WaitAsync(TimeSpan.FromSeconds(5));
+Check("the button keeps its client-only scope after the asynchronous task",
+    probe.StateAfterButton == PropStateEnum.Closed);
+Check("the graph resumes after the asynchronous callback and applies its own state",
     prop.State == PropStateEnum.Open);
 
 Console.WriteLine($"Mission graph regression checks: {checks}, failures: {failures.Count}");
 return failures.Count == 0 ? 0 : 1;
+
+sealed class PausableLevelTask(PlayerInstance player) : LevelTask(player)
+{
+    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public bool Started { get; private set; }
+    public EntityProp? ObservedProp { get; set; }
+    public PropStateEnum? StateAfterButton { get; private set; }
+
+    public async ValueTask<object?> PauseUntilReleased(TaskConfigInfo act, SubMissionData subMission,
+        GroupInfo? group = null)
+    {
+        Started = true;
+        await Release.Task;
+        return null;
+    }
+
+    public ValueTask<object?> ObserveAfterButton(TaskConfigInfo act, SubMissionData subMission, GroupInfo? group = null)
+    {
+        StateAfterButton = ObservedProp?.State;
+        return ValueTask.FromResult<object?>(null);
+    }
+}

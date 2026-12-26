@@ -10,6 +10,10 @@ namespace March7thHoney.Data.Custom;
 /// </summary>
 public class StarRoadsConfig
 {
+    /// <summary>Hot ActivityPanel 50171 and the limited and resident modules in ActivityConfig.</summary>
+    [JsonProperty("unlockLevel")] public int UnlockLevel { get; set; } = 21;
+    [JsonProperty("activityModules")] public List<int> ActivityModules { get; set; } = [5017101, 5017102];
+
     /// <summary>ConstValueClient StarRoad_RoundToStepScale: days in a week, the period of the income.</summary>
     [JsonProperty("stepsPerRound")] public int StepsPerRound { get; set; } = 7;
 
@@ -31,6 +35,8 @@ public class StarRoadsConfig
     [JsonProperty("conditions")] public List<StarRoadsConditionConfig> Conditions { get; set; } = [];
     [JsonProperty("officers")] public List<StarRoadsOfficerConfig> Officers { get; set; } = [];
     [JsonProperty("stories")] public List<StarRoadsStoryConfig> Stories { get; set; } = [];
+    [JsonProperty("guides")] public List<StarRoadsGuideConfig> Guides { get; set; } = [];
+    [JsonProperty("fictions")] public List<StarRoadsFictionConfig> Fictions { get; set; } = [];
     [JsonProperty("sequences")] public List<StarRoadsSequenceConfig> Sequences { get; set; } = [];
     [JsonProperty("storyResults")] public List<StarRoadsStoryResultConfig> StoryResults { get; set; } = [];
     [JsonProperty("effects")] public List<StarRoadsEffectConfig> Effects { get; set; } = [];
@@ -82,10 +88,16 @@ public class StarRoadsGalaxyConfig
 
     /// <summary>Coins a galaxy starts with (StarRoadLevelConfig.InitialFund).</summary>
     [JsonProperty("initialFund")] public int InitialFund { get; set; }
+    [JsonProperty("width")] public int Width { get; set; }
+    [JsonProperty("height")] public int Height { get; set; }
+    [JsonProperty("themeResources")] public Dictionary<uint, int> ThemeResources { get; set; } = [];
 
     [JsonProperty("theme")]
     [JsonConverter(typeof(StringEnumConverter))]
     public StarRoadsTheme Theme { get; set; }
+
+    /// <summary>StarRoadCondition.InTheme names the Theme row id, distinct from the ThemeType enum.</summary>
+    [JsonProperty("themeId")] public uint ThemeId { get; set; }
 
     /// <summary>StarRoadCondition ids that must all hold before the galaxy can be entered.</summary>
     [JsonProperty("unlockConditions")] public List<uint> UnlockConditions { get; set; } = [];
@@ -110,6 +122,8 @@ public class StarRoadsSectorConfig
 {
     [JsonProperty("id")] public uint Id { get; set; }
     [JsonProperty("isElection")] public bool IsElection { get; set; }
+    [JsonProperty("fleetPortBuildArea")] public bool FleetPortBuildArea { get; set; }
+    [JsonProperty("pollution")] public bool Pollution { get; set; }
 
     /// <summary>The beast's star when this is a sector it holds (StarRoadDitingSectorComponentConfig).</summary>
     [JsonProperty("bossId")] public uint BossId { get; set; }
@@ -187,6 +201,31 @@ public class StarRoadsOfficerConfig
     [JsonProperty("effects")] public List<uint> Effects { get; set; } = [];
 }
 
+/// <summary>StarRoadGuide and StarRoadNewGuide have separate ids but share the same completion request.</summary>
+public sealed class StarRoadsGuideConfig
+{
+    public uint Id { get; set; }
+    public uint Galaxy { get; set; }
+    public string Trigger { get; set; } = "";
+    public uint Param { get; set; }
+    public List<uint> Requires { get; set; } = [];
+}
+
+public sealed class StarRoadsFictionConfig
+{
+    public uint Id { get; set; }
+    public uint Galaxy { get; set; }
+    public uint Root { get; set; }
+    public List<StarRoadsFictionSequenceConfig> Sequences { get; set; } = [];
+}
+
+public sealed class StarRoadsFictionSequenceConfig
+{
+    public uint Id { get; set; }
+    public List<uint> Next { get; set; } = [];
+    public uint Ending { get; set; }
+}
+
 public class StarRoadsStoryConfig
 {
     [JsonProperty("id")] public uint Id { get; set; }
@@ -220,6 +259,8 @@ public class StarRoadsSequenceOptionConfig
 
 public class StarRoadsSequenceBranchConfig
 {
+    [JsonProperty("index")] public uint Index { get; set; }
+
     /// <summary>StarRoadCondition id, 0 for the default branch.</summary>
     [JsonProperty("condition")] public uint Condition { get; set; }
 
@@ -258,6 +299,9 @@ public class StarRoadsTechConfig
 
 public class StarRoadsFacilityConfig
 {
+    [JsonProperty("unlock")] public List<uint> Unlock { get; set; } = [];
+    [JsonProperty("buildCondition")] public string BuildCondition { get; set; } = "";
+    [JsonProperty("resources")] public List<uint> Resources { get; set; } = [];
     [JsonProperty("id")] public uint Id { get; set; }
     [JsonProperty("cost")] public int Cost { get; set; }
     [JsonProperty("effects")] public List<uint> Effects { get; set; } = [];
@@ -274,6 +318,10 @@ public class StarRoadsSatelliteConfig
     [JsonProperty("param1")] public int Param1 { get; set; }
     [JsonProperty("param2")] public int Param2 { get; set; }
     [JsonProperty("buyCost")] public int BuyCost { get; set; }
+    [JsonProperty("buildLimit")] public int BuildLimit { get; set; }
+    [JsonProperty("unlock")] public List<uint> Unlock { get; set; } = [];
+    [JsonProperty("buyConditions")] public List<uint> BuyConditions { get; set; } = [];
+    [JsonProperty("defaultUnlock")] public bool DefaultUnlock { get; set; }
 }
 
 public class StarRoadsProjectConfig
@@ -288,6 +336,7 @@ public class StarRoadsProjectConfig
 
 public class StarRoadsStarTypeConfig
 {
+    [JsonProperty("developments")] public List<uint> Developments { get; set; } = [];
     [JsonProperty("id")] public uint Id { get; set; }
     [JsonProperty("function")] public StarRoadsFunction Function { get; set; }
     [JsonProperty("baseId")] public uint BaseId { get; set; }
@@ -295,6 +344,8 @@ public class StarRoadsStarTypeConfig
 
 public class StarRoadsBaseLevelConfig
 {
+    [JsonProperty("slots")] public int Slots { get; set; }
+    [JsonProperty("conditions")] public List<uint> Conditions { get; set; } = [];
     [JsonProperty("baseId")] public uint BaseId { get; set; }
     [JsonProperty("level")] public uint Level { get; set; }
     [JsonProperty("cost")] public int Cost { get; set; }

@@ -11,6 +11,17 @@ public class ActivityData : BaseDatabaseDataHelper
 
     // "Lab Assistants In Position" material slots. A new column; existing rows load it empty.
     public MaterialSubmitData MaterialSubmitData { get; set; } = new();
+
+    public int CurrentContentId { get; set; }
+
+    public System.Collections.Concurrent.ConcurrentDictionary<int, MultipleDropCount> MultipleDropCounts { get; set; } = new();
+}
+
+[MemoryPackable]
+public partial class MultipleDropCount
+{
+    public long Start { get; set; }
+    public int Used { get; set; }
 }
 
 [MemoryPackable]

@@ -9,11 +9,11 @@ namespace March7thHoney.GameServer.Server.Packet.Send.Battle;
 
 public class PacketPVEBattleResultScRsp : BasePacket
 {
-    public PacketPVEBattleResultScRsp() : base(CmdIds.PVEBattleResultScRsp)
+    public PacketPVEBattleResultScRsp(Retcode result = Retcode.RetFail) : base(CmdIds.PVEBattleResultScRsp)
     {
         var proto = new PVEBattleResultScRsp
         {
-            Retcode = 1
+            Retcode = (uint)result
         };
 
         SetData(proto);
@@ -32,7 +32,7 @@ public class PacketPVEBattleResultScRsp : BasePacket
             CheckIdentical = true,
             ItemListUnk1 = new ItemList(),
             ItemListUnk2 = new ItemList(),
-            MultipleDropData = new ItemList(),
+            MultipleDropData = battle.BonusDrops,
             EventId = (uint)battle.EventId
         };
 

@@ -5,6 +5,7 @@ using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.ActivityBangboo;
 using March7thHoney.Database.Generated;
+using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Activity.ActivityBangboo;
 using March7thHoney.GameServer.Game.Mission;
@@ -180,24 +181,31 @@ internal static class ActivityBangbooRegression
                 left.Notify == null && !(await GetData()).ICHOFAHCIIF.Contains(101u));
 
             var startedAgain = await Start(101);
+            var jadeBefore = player.Data.Hcoin;
             var won = await Settle(101, startedAgain.OJHNAJCAKNB, 1, Stats());
-            var rewardItems = GameData.RewardDataData.GetValueOrDefault(333101)?.GetItems()
-                .Where(item => item.Item1 > 0 && item.Item2 > 0).Select(item => (uint)item.Item1).ToHashSet() ?? [];
+            var reward = GameData.RewardDataData.GetValueOrDefault(333101);
+            var rewardItems = reward?.GetItems() ?? [];
+            // HandleReward grants the Hcoin column separately from the numbered item slots.
+            if (reward is { Hcoin: > 0 }) rewardItems.Add(((int)VirtualItemEnum.Hcoin, reward.Hcoin));
             check("the first clear of stage 101 grants its RewardData 333101",
                 won.Reply is { JKCOAIGJMMM: 0, IJAPHCOHMIN: 101, HPKEGPGPPOK: 0 } && rewardItems.Count > 0 &&
-                won.Reply.ENGHMIAMPLG.ItemList_.Count > 0 &&
-                won.Reply.ENGHMIAMPLG.ItemList_.All(item => rewardItems.Contains(item.ItemId)));
+                reward != null && player.Data.Hcoin == jadeBefore + reward.Hcoin &&
+                won.Reply.ENGHMIAMPLG.ItemList_.Select(item => ((int)item.ItemId, (int)item.Num)).Order()
+                    .SequenceEqual(rewardItems.Order()));
             check("the first clear notifies stage 102 and Bangboo 4 as newly unlocked",
                 won.Notify != null && won.Notify.DGNGMJMPFGK.Count == 2 &&
                 won.Notify.DGNGMJMPFGK.Single(c => c.MMCGBGDJIPNCase == CAGDONKMOGB.MMCGBGDJIPNOneofCase.CEMIOADEMHA)
                     .CEMIOADEMHA.LNMPJKPEHAE.SequenceEqual(new uint[] { 102 }) &&
                 won.Notify.DGNGMJMPFGK.Single(c => c.MMCGBGDJIPNCase == CAGDONKMOGB.MMCGBGDJIPNOneofCase.FADGOOJBAKE)
                     .FADGOOJBAKE.LNMPJKPEHAE.SequenceEqual(new uint[] { 4 }));
+            var jadeAfterClear = player.Data.Hcoin;
             check("a settle cannot be repeated with the same GameTransNo",
-                (await Settle(101, startedAgain.OJHNAJCAKNB, 1)).Reply.JKCOAIGJMMM == Fail);
+                (await Settle(101, startedAgain.OJHNAJCAKNB, 1)).Reply.JKCOAIGJMMM == Fail &&
+                player.Data.Hcoin == jadeAfterClear);
             var replay = await Play(101);
             check("replaying a cleared stage settles without a reward or notify",
-                replay is { JKCOAIGJMMM: 0 } && replay.ENGHMIAMPLG.ItemList_.Count == 0);
+                replay is { JKCOAIGJMMM: 0 } && replay.ENGHMIAMPLG.ItemList_.Count == 0 &&
+                player.Data.Hcoin == jadeAfterClear);
             var afterFirst = await GetData();
             check("after stage 101 the data lists it cleared and opens 102",
                 afterFirst.ICHOFAHCIIF.SequenceEqual(new uint[] { 101 }) && afterFirst.EEJKJMCMJBA.Contains(102u) &&

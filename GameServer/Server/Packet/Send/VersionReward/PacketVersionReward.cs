@@ -4,8 +4,7 @@ using March7thHoney.Proto;
 
 namespace March7thHoney.GameServer.Server.Packet.Send.VersionReward;
 
-// Version reward replies, read by the client's ActivityVersionRewardModule. JKCOAIGJMMM is retcode. The progress notify
-// (DataScNotify, 10989) is not sent: progress only moves inside the data query, whose reply carries the same fields.
+// ActivityVersionRewardModule consumes the same progress on login and online reset (10989).
 
 /// <summary>
 ///     GetData reply (OIBAEEHOIDH, 10994): MJBHFCPNLKP = term id, KFLMINKOCEB = active days of this week,

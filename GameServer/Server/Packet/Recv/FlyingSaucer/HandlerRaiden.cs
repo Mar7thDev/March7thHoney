@@ -27,7 +27,8 @@ public sealed class HandlerRaidenGameTransferCsReq : Handler<KMKMFKDNOKB>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, KMKMFKDNOKB req)
     {
-        var session = player.GetComponent<FlyingSaucerManager>().EnterLevel(req.IGOOJKMPMDC, req.GBNDACHEEGE);
+        var session = player.GetComponent<FlyingSaucerManager>()
+            .EnterLevel(req.IGOOJKMPMDC, req.GBNDACHEEGE, req.PHDBGKBIKHM);
         await connection.SendPacket(new PacketRaidenGameTransferScRsp(req.PHDBGKBIKHM, session));
     }
 }
@@ -38,7 +39,7 @@ public sealed class HandlerLeaveRaidenGameCsReq : Handler<KBAPJIKDAIA>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, KBAPJIKDAIA req)
     {
-        var sessions = player.GetComponent<FlyingSaucerManager>().LeaveLevel(req.AIILCPNGBBN);
+        var sessions = player.GetComponent<FlyingSaucerManager>().LeaveLevel(req.PHDBGKBIKHM, req.AIILCPNGBBN);
         await connection.SendPacket(new PacketLeaveRaidenGameScRsp(req, sessions,
             player.SceneInstance?.ClientPosVersion ?? 0));
     }
@@ -63,7 +64,7 @@ public sealed class HandlerRaidenReviveCsReq : Handler<FMNFGAAOGJK>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, FMNFGAAOGJK req)
     {
-        var retcode = await player.GetComponent<FlyingSaucerManager>().Revive();
+        var retcode = await player.GetComponent<FlyingSaucerManager>().Revive(req.JKIHICLOPKM);
         await connection.SendPacket(new PacketRaidenReviveScRsp(retcode, req.JKIHICLOPKM));
     }
 }

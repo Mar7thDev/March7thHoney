@@ -20,6 +20,7 @@ public class RogueTournData : BaseDatabaseDataHelper
     public int PersonaStyle { get; set; }
 
     public string? RunInstance { get; set; }
+    public PlanarRun? Planar { get; set; }
 
     // Discovery ledger behind the query's handbook arms. Added later: rows written before it load as null.
     public RogueTournHandbookData? Handbook { get; set; } = new();

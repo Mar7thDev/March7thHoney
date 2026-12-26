@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Activity.AetherDivide;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
 using March7thHoney.GameServer.Server.Packet.Send.TrainParty;
 using March7thHoney.Kcp;
@@ -11,6 +12,12 @@ public class HandlerEnterSceneCsReq : Handler<EnterSceneCsReq>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, EnterSceneCsReq req)
     {
+        // LeaveRogueCocoonScene owns the return position and the temporary extraction team.
+        if (player.RogueTournManager?.CurrentPlanar != null)
+        {
+            await connection.SendPacket(new PacketEnterSceneScRsp(Retcode.RetRogueStatusNotMatch));
+            return;
+        }
         var storyLineId = (int)(req.SceneIdentifier?.GameStoryLineId ?? 0);
         var socialTeleportId = (uint)(req.SceneIdentifier?.TeleportInfo?.TeleportId ?? 0u);
         var socialTeleportReason = (int)(req.SceneIdentifier?.TeleportInfo?.Reason ?? 0);
@@ -44,6 +51,16 @@ public class HandlerEnterSceneCsReq : Handler<EnterSceneCsReq>
 
         var teleportId = req.TeleportId != 0 ? (int)req.TeleportId : 0;
         var sceneEntryId = (int)req.EntryId;
+        var aether = player.GetComponentOrDefault<AetherDivideManager>();
+        // SendEnterAetherDivideSceneCsReq resolves the selected gym and uses the ordinary
+        // map request. Validate the gym before changing story state or the saved return point.
+        var priorEntry = player.Data.EntryId;
+        var gym = sceneEntryId is >= 43103001 and <= 43103004;
+        if (aether?.Encounter != null || gym && (isSocialPlayEnter || aether?.CanEnterGym(sceneEntryId) != true))
+        {
+            await connection.SendPacket(new PacketEnterSceneScRsp(Retcode.RetReqParaInvalid));
+            return;
+        }
         if (isSocialPlayEnter)
         {
             player.TrainCakeCatchManager!.PrepareSocialPlayRoom(roomOwnerUid);
@@ -92,16 +109,20 @@ public class HandlerEnterSceneCsReq : Handler<EnterSceneCsReq>
             await connection.SendPacket(new PacketTrainPartyBuildRoomScNotify(player));
         }
 
-        var result = await player.TryEnterScene(sceneEntryId, teleportId, true,
-            storyLineId, req.IsCloseMap);
+        var contentId = req.SceneIdentifier?.ContentId ?? 0;
+        var result = !isSocialPlayEnter && player.ActivityManager is { } activities &&
+                     (contentId != 0 || activities.CurrentContentId != 0)
+            ? await activities.TransferContent(contentId, sceneEntryId, teleportId, storyLineId, req.IsCloseMap)
+            : await player.TryEnterScene(sceneEntryId, teleportId, true, storyLineId, req.IsCloseMap);
         if (!result.Success)
         {
             await connection.SendPacket(new PacketEnterSceneScRsp(Retcode.RetFail));
             return;
         }
 
+        if (gym) aether?.Arrived(priorEntry, sceneEntryId);
         await connection.SendPacket(new PacketEnterSceneScRsp(result.IsOverMap, req.IsCloseMap, storyLineId,
-            (uint)player.Data.FloorId, isSocialPlayEnter ? roomOwnerUid : 0));
+            (uint)player.Data.FloorId, isSocialPlayEnter ? roomOwnerUid : 0, player.ActivityManager?.CurrentContentId ?? 0));
 
         await player.TrySendWelcomeAnnounce();
 

@@ -9,6 +9,6 @@ public class HandlerGetFirstTalkByPerformanceNpcCsReq : Handler<GetFirstTalkByPe
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, GetFirstTalkByPerformanceNpcCsReq req)
     {
-        await connection.SendPacket(new PacketGetFirstTalkByPerformanceNpcScRsp(req));
+        await connection.SendPacket(new PacketGetFirstTalkByPerformanceNpcScRsp(req, player.MissionManager));
     }
 }

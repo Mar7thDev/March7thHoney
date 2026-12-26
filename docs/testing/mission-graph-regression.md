@@ -10,12 +10,13 @@ Run it from the repository root:
 dotnet run --project scripts/MissionGraphRegression/MissionGraphRegression.csproj -c Release
 ```
 
-Expect `Mission graph regression checks: 2, failures: 0`. The suite is part of `scripts/verify-security.py`, so CI runs it with the other resource-free regressions.
+Expect `Mission graph regression checks: <n>, failures: 0`. The suite is part of `scripts/verify-security.py`, so CI runs it with the other resource-free regressions.
 
 ## Covered behaviour
 
 - `PropStateExecute` awaits its target evaluator and applies the requested state to the resolved prop.
 - An evaluator that resolves no prop leaves the state unchanged.
+- A button callback dispatched at acceptance cannot change the prop early. The suite pauses a selected predicate branch inside the callback, checks that the sequence waits and verifies that the client-only restriction survives the pause. The graph's own next task can change the prop again.
 
 ## Not covered
 

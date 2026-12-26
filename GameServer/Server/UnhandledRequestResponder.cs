@@ -30,7 +30,7 @@ internal static class UnhandledRequestResponder
     // client re-sends the request with its loading spinner up. The pairs come from the official 4.7 captures
     // (yuukisr_go 22e0398, 72ec530: the official server answers each request with that response); the obfuscated
     // names are unchanged in 4.8, as the handlers here for GMHGNOPOONF, MGCJKEEOPEC and CKMHMAJPJEP from the same
-    // list show. EJBNBFIIBGM is the login-time badge query, answered with no badges.
+    // list show. EJBNBFIIBGM is the login-time badge query. Its alias is also used on handler failure.
     private static readonly FrozenDictionary<int, int> ResponseAliases = new Dictionary<int, int>
     {
         [CmdIds.EIEOFMBKAHM] = CmdIds.CAFIDFIIEKE,

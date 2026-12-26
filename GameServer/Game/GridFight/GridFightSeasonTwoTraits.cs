@@ -3,7 +3,13 @@ using March7thHoney.Data;
 
 namespace March7thHoney.GameServer.Game.GridFight;
 
-public sealed record GridFightTraitLayerState(uint TraitId, uint Layer, IReadOnlyList<GridFightRoleState> Members);
+public sealed record GridFightTraitLayerState(uint TraitId, uint Layer, IReadOnlyList<GridFightRoleState> Members)
+{
+    // Includes extra members from items and Pepe, even when the next trait layer has not been reached.
+    public uint MemberCount { get; init; }
+    public uint SubTraitId { get; init; }
+    public uint SubTraitLayer { get; init; }
+}
 
 public enum GridFightSeasonTwoPendingKind
 {
@@ -14,6 +20,7 @@ public enum GridFightSeasonTwoPendingKind
     Bonfire,
     SpotLightSelect,
     AhaUltra,
+    FireflyFate,
 }
 
 public sealed record GridFightSeasonTwoPendingState(
@@ -165,10 +172,11 @@ public sealed partial class GridFightSession
             var members = activeRoles.Where(role => roleTraits[role].Contains(traitId)).ToList();
             var count = (uint)members.Count + (PepeNpc != null && pepeTraits.Contains(traitId) ? 1u : 0u) +
                         ResolveTraitExtraMemberCount(traitId, activeRoles);
+            var child = ResolveRoleSubTrait(traitId, count);
             result[traitId] = new GridFightTraitLayerState(
                 traitId,
                 Battle.GridFightBattleProtoBuilder.ResolveTraitLayer(traitId, count),
-                members);
+                members) { MemberCount = count, SubTraitId = child.Id, SubTraitLayer = child.Layer };
         }
         return result;
     }
@@ -407,6 +415,7 @@ public sealed partial class GridFightSession
         // The bonfire (幕后茶歇) replaces the node itself, so it opens before any trait prompt.
         if (TryStartBonfirePending(changes)) return;
         if (TryStartAhaUltraPending(changes)) return;
+        if (OfferFireflyFate(changes)) return;
         // Spotlight (主角光环) is not pushed here: the client opens it itself through 8508 (see StartSpotLightFromEnter).
         var layers = ResolveTraitLayers();
         if (layers.TryGetValue(DanHengTraitId, out var danHeng) && danHeng.Layer > 0 && _danHengChosenTraitId == 0 &&

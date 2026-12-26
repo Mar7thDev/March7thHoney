@@ -10,12 +10,13 @@
 dotnet run --project scripts/MissionGraphRegression/MissionGraphRegression.csproj -c Release
 ```
 
-预期输出为 `Mission graph regression checks: 2, failures: 0`。该测试已加入 `scripts/verify-security.py`，因此 CI 会与其他无需资源的回归测试一并执行。
+预期输出为 `Mission graph regression checks: <n>, failures: 0`。该测试已加入 `scripts/verify-security.py`，因此 CI 会与其他无需资源的回归测试一并执行。
 
 ## 覆盖范围
 
 - `PropStateExecute` 会等待目标求值器，并把指定状态应用到解析出的机关上。
 - 目标求值器未解析到机关时，状态保持不变。
+- 接取时展开的按钮回调不能提前改变机关状态。人为挂起回调内的条件分支后，当前序列会等待它返回，恢复执行后仍按按钮的限制处理。随后，图谱自身的任务可以正常改变机关状态。
 
 ## 未覆盖
 

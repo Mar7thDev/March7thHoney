@@ -340,13 +340,15 @@ public partial class MissionManager
         var record = CopyRewindRecord(mainId);
         record.SettledEndingSubMissionId = subMissionId;
         Data.MainMissionRewinds[mainId] = record;
+        var sync = new MissionSync();
+        var changedChoice = RestoreSettledChoices(main, subMissionId, sync);
         MarkDirty();
 
         await HandleFinishType(MissionFinishTypeEnum.MainMissionSettleRewindEnding);
+        if (changedChoice) await NotifyMissionCustomValueChange();
 
         // Nothing can be replayed any more. The step that points at the ending page has no finish type in 2065004
         // and 2065008, and the player may also settle in the middle of a replayed branch, so close what is left.
-        var sync = new MissionSync();
         var closed = main.MissionInfo.SubMissionList
             .Where(sub => IsRewindSub(sub) && Data.GetSubMissionStatus(sub.ID) == MissionPhaseEnum.Accept).ToList();
         foreach (var sub in closed) CloseRewindSub(sub.ID, sync);
@@ -354,6 +356,45 @@ public partial class MissionManager
         await Player.SendPacket(new PacketPlayerSyncScNotify(sync));
         if (closed.Count > 0) await ReloadRewindGroups(closed);
         return Retcode.RetSucc;
+    }
+
+    // A settled ending can be from an earlier playthrough. The current custom values then describe
+    // the last replay, while town groups 353 and 355 read the selected ending's choice. Follow the
+    // unique predecessor chain without accepting any of its steps or paying any of its rewards.
+    private bool RestoreSettledChoices(MainMissionExcel main, int ending, MissionSync sync)
+    {
+        if (main.MainMissionID is not (2065000 or 2065004 or 2065008)) return false;
+        var choices = new Dictionary<string, uint>();
+        var visited = new HashSet<int>();
+        var id = ending;
+        while (visited.Add(id) && GetSubMissionInfo(id) is { } step && step.MainMissionID == main.MainMissionID)
+        {
+            if (step.TakeType == SubMissionTakeTypeEnum.AnySequence && step.TakeParamIntList is [var previous])
+            {
+                id = previous;
+                continue;
+            }
+            if (step.TakeType != SubMissionTakeTypeEnum.CustomValue ||
+                step.TakeParamStrList is not [var key, var choice, var prerequisite] ||
+                !uint.TryParse(choice, out var value) || !int.TryParse(prerequisite, out id)) break;
+            choices.TryAdd(key, value);
+        }
+        if (choices.Count == 0) return false;
+
+        var current = GetMainMissionCustomValues(main.MainMissionID);
+        var updates = new List<MissionCustomValue>();
+        foreach (var slot in main.MissionInfo.MissionCustomValueList)
+        {
+            // A nested choice is unset when the settled route never reaches its checkpoint.
+            if (string.IsNullOrEmpty(slot.Name) || slot.Index < 0) continue;
+            var value = choices.GetValueOrDefault(slot.Name);
+            if ((current.FirstOrDefault(item => item.Key == slot.Name)?.CustomValue ?? 0) == value) continue;
+            updates.Add(new MissionCustomValue { BGDFHBAANLB = slot.Name, Index = (uint)slot.Index, CustomValue = value });
+        }
+        if (updates.Count == 0) return false;
+        UpsertCustomValues(main.MainMissionID, updates);
+        MissionSyncBuilder.AttachCustomValues(sync, main.MainMissionID, Data.MainMissionCustomValues[main.MainMissionID]);
+        return true;
     }
 
     /// <summary>

@@ -2,9 +2,11 @@ using March7thHoney.Data;
 using March7thHoney.Data.Custom;
 using March7thHoney.Database;
 using March7thHoney.Database.FlyingSaucer;
+using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Drop;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Player.Components;
+using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Server.Packet.Send.FlyingSaucer;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
 using March7thHoney.Proto;
@@ -30,8 +32,12 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     /// <summary>State of a ReviveCoin prop after it was picked up (named so in its level graph).</summary>
     private const int CoinPickedUp = 1;
 
+    private readonly Lock _progressLock = new();
+    private readonly SemaphoreSlim _pickupGate = new(1, 1);
+
     public PlayerFlyingSaucerData Data { get; } =
-        DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerFlyingSaucerData>(player.Uid);
+        (DatabaseHelper.Instance ?? throw new InvalidOperationException("Database not initialized"))
+        .GetInstanceOrCreateNew<PlayerFlyingSaucerData>(player.Uid);
 
     private static FlyingSaucerConfig Config => GameData.FlyingSaucerConfig;
 
@@ -42,8 +48,10 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     /// <summary>Skins and Raiden data. The client dereferences the Raiden part, so it is always present.</summary>
     public FHKACKCAGGA ToGlobalProto()
     {
-        var proto = new FHKACKCAGGA { NHBMHFEMGKP = (uint)Data.SkinId, GINCJNMBENC = ToRaidenProto() };
-        proto.LPCJHKGNMOF.AddRange(Config.Skins.Where(OwnsSkin).Select(x => (uint)x.Id));
+        var owned = Config.Skins.Where(OwnsSkin).ToList();
+        var equipped = owned.Find(skin => skin.Id == Data.SkinId) ?? owned.Find(skin => skin.ItemId == 0);
+        var proto = new FHKACKCAGGA { NHBMHFEMGKP = (uint)(equipped?.Id ?? 0), GINCJNMBENC = ToRaidenProto() };
+        proto.LPCJHKGNMOF.AddRange(owned.Select(x => (uint)x.Id));
         return proto;
     }
 
@@ -66,7 +74,7 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     }
 
     private bool OwnsSkin(FlyingSaucerSkinConfig skin) =>
-        skin.ItemId == 0 || Player.InventoryManager!.GetItem(skin.ItemId) != null;
+        skin.ItemId == 0 || Player.InventoryManager?.GetRemovableCount(skin.ItemId) > 0;
 
     public Retcode ChangeSkin(uint skinId)
     {
@@ -96,6 +104,11 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     ///     the cost is affordable.
     /// </summary>
     public Retcode UnlockTalents(IReadOnlyCollection<uint> talentIds)
+    {
+        lock (_progressLock) return UnlockTalentsCore(talentIds);
+    }
+
+    private Retcode UnlockTalentsCore(IReadOnlyCollection<uint> talentIds)
     {
         if (talentIds.Count == 0) return Retcode.RetReqParaInvalid;
 
@@ -129,11 +142,21 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
                 Config.GetSkill((int)id) is not { ActiveType: RaidenSkillActiveType.TalentPoint }))
             return Retcode.RetReqParaInvalid;
 
-        var removed = Data.SkillIds.Where(id => talentIds.Contains((uint)id)).ToList();
-        Data.TalentPoints += removed.Sum(id => GetTalentCost(id));
-        Data.SkillIds = Data.SkillIds.Except(removed).ToList();
-        MarkDirty();
-        return Retcode.RetSucc;
+        lock (_progressLock)
+        {
+            var removed = Data.SkillIds.Where(id => talentIds.Contains((uint)id)).ToHashSet();
+            if (removed.Count == 0) return Retcode.RetSucc;
+            // The client supplies the whole refund branch. A partial request cannot leave a child skill
+            // whose prerequisite was just refunded.
+            var kept = Data.SkillIds.Where(id => !removed.Contains(id)).ToList();
+            if (kept.Any(id => Config.GetSkill(id)?.Prerequisites.Any(removed.Contains) == true))
+                return Retcode.RetReqParaInvalid;
+
+            Data.TalentPoints += removed.Sum(GetTalentCost);
+            Data.SkillIds = kept;
+            MarkDirty();
+            return Retcode.RetSucc;
+        }
     }
 
     private static int GetTalentCost(int skillId) =>
@@ -144,38 +167,68 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     #region Pickups
 
     /// <summary>
+    ///     Raiden batches mix puzzle counters and collectible states. Validate the actual property bounds
+    ///     before any member of the batch is written, rather than granting a pickup from a partial request.
+    /// </summary>
+    public static bool IsValidProperty(SceneInstance scene, int groupId, string name, int value)
+    {
+        if (scene.Excel.WorldID != 701 || scene.FloorInfo?.Groups.GetValueOrDefault(groupId) is not { } group)
+            return true;
+        if (!Config.Levels.Any(row => row.FloorId == scene.FloorId && row.GroupId == groupId) &&
+            !Config.Pickups.Any(row => row.FloorId == scene.FloorId && row.GroupId == groupId) &&
+            !group.PropList.Any(prop => prop.PropID == 106019)) return true;
+
+        var property = group.GroupPropertyMap.Values.FirstOrDefault(row => row.Name == name);
+        return property != null && property.Side != GroupPropertySideEnum.ServerOnly &&
+               (property.MaxValue <= property.MinValue || value >= property.MinValue && value <= property.MaxValue);
+    }
+
+    /// <summary>
     ///     Grants what a changed group property stands for. The client sends no request for a pickup: it only sets the
     ///     prop's state property and waits for the result to be pushed.
     /// </summary>
     public async ValueTask OnGroupPropertyChanged(int floorId, GroupPropertyRefreshData data)
     {
         var changed = false;
-        foreach (var pickup in Config.Pickups)
-            if (pickup.FloorId == floorId && pickup.GroupId == data.GroupId && pickup.Property == data.PropertyName &&
-                pickup.Value == data.NewValue)
-                changed |= Collect(pickup);
+        lock (_progressLock)
+        {
+            foreach (var pickup in Config.Pickups)
+                if (pickup.FloorId == floorId && pickup.GroupId == data.GroupId && pickup.Property == data.PropertyName &&
+                    pickup.Value == data.NewValue)
+                    changed |= Collect(pickup);
+        }
         if (changed) await NotifyGlobalData();
 
-        if (data.NewValue == CoinPickedUp && Config.RevivalCoins.Any(x =>
-                x.FloorId == floorId && x.GroupId == data.GroupId && x.Property == data.PropertyName))
+        var coin = data.NewValue == CoinPickedUp && Config.RevivalCoins.Any(x =>
+            x.FloorId == floorId && x.GroupId == data.GroupId && x.Property == data.PropertyName);
+        var chest = Config.Chests.FirstOrDefault(x => x.FloorId == floorId && x.GroupId == data.GroupId &&
+                                                      x.Property == data.PropertyName && x.Value == data.NewValue);
+        if (!coin && chest == null || Player.InventoryManager is not { } inventory) return;
+
+        await _pickupGate.WaitAsync();
+        try
         {
+            using var hold = DatabaseHelper.HoldFlush(Player.Uid);
             var key = $"{floorId}:{data.GroupId}:{data.PropertyName}";
-            if (!Data.CollectedRevivalCoins.Contains(key))
+            if (coin && !Data.CollectedRevivalCoins.Contains(key) &&
+                await inventory.AddItem(RevivalCoinItemId, 1) != null)
             {
                 Data.CollectedRevivalCoins.Add(key);
                 MarkDirty();
-                await Player.InventoryManager!.AddItem(RevivalCoinItemId, 1);
             }
-        }
 
-        var chest = Config.Chests.FirstOrDefault(x => x.FloorId == floorId && x.GroupId == data.GroupId &&
-                                                      x.Property == data.PropertyName && x.Value == data.NewValue);
-        if (chest != null && !Data.OpenedChestIds.Contains(chest.ChestId))
-        {
+            if (chest == null || Data.OpenedChestIds.Contains(chest.ChestId)) return;
+            var items = DropService.CalculateDropsFromProp(chest.ChestId);
+            if (items.Count == 0) return;
+            items.AddRange(DropService.MissionItemsOfChest(chest.ChestId, Player.Data.WorldLevel));
+            await inventory.AddItems(items);
             Data.OpenedChestIds.Add(chest.ChestId);
             MarkDirty();
-            await Player.InventoryManager!.AddItems(DropService.CalculateDropsFromProp(chest.ChestId));
             await Player.SendPacket(new PacketOpenChestScNotify(chest.ChestId));
+        }
+        finally
+        {
+            _pickupGate.Release();
         }
     }
 
@@ -185,12 +238,15 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     /// </summary>
     public void CollectSavedPickups()
     {
-        var saved = Player.SceneData!.GroupPropertyData;
-        foreach (var pickup in Config.Pickups)
-            if (saved.TryGetValue(pickup.FloorId, out var groups) &&
-                groups.TryGetValue(pickup.GroupId, out var properties) &&
-                properties.TryGetValue(pickup.Property, out var value) && value == pickup.Value)
-                Collect(pickup);
+        if (Player.SceneData?.GroupPropertyData is not { } saved) return;
+        lock (_progressLock)
+        {
+            foreach (var pickup in Config.Pickups)
+                if (saved.TryGetValue(pickup.FloorId, out var groups) &&
+                    groups.TryGetValue(pickup.GroupId, out var properties) &&
+                    properties.TryGetValue(pickup.Property, out var value) && value == pickup.Value)
+                    Collect(pickup);
+        }
     }
 
     // One point or fragment per prop: the level graphs of the TalentPoint props pass 1 to the client's offline
@@ -222,12 +278,22 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
 
     #region Saucer
 
+    private uint NextSessionId()
+    {
+        // A zero id means there is no session. Never reuse either live id on wraparound.
+        do
+        {
+            Data.LastSessionId = Data.LastSessionId == uint.MaxValue ? 1 : Data.LastSessionId + 1;
+        } while (Data.LastSessionId == Data.Saucer.SessionId || Data.LastSessionId == Data.Level.SessionId);
+        return Data.LastSessionId;
+    }
+
     /// <summary>Boards a saucer and returns its session, which the client checks against its request.</summary>
     public DPGJOIHOIJP EnterSaucer(uint groupId, uint enterPropId, uint groundId, MotionInfo? motion)
     {
         Data.Saucer = new FlyingSaucerSession
         {
-            SessionId = ++Data.LastSessionId,
+            SessionId = NextSessionId(),
             FloorId = Player.Data.FloorId,
             GroupId = groupId,
             EnterPropId = enterPropId,
@@ -295,45 +361,67 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     ///     Starts a level, from the map or from another level. The client wants its own level reference back and a new
     ///     session id. Null for a request without a level.
     /// </summary>
-    public FFOAKLMLECC? EnterLevel(AACNECPEHFH? level, uint entranceEntityId)
+    public FFOAKLMLECC? EnterLevel(AACNECPEHFH? level, uint entranceEntityId, ulong? sourceSessionId = null)
     {
-        if (level == null || level.IMNGBHHAKAN == 0 || level.PBKFNKMGLCB == 0) return null;
+        if (level == null || Player.SceneInstance is not { } scene || scene.FloorId != Player.Data.FloorId ||
+            !scene.Groups.Contains((int)level.IMNGBHHAKAN) ||
+            Config.GetLevel(scene.FloorId, level.IMNGBHHAKAN, level.PBKFNKMGLCB) is not { } target) return null;
 
-        Data.Level = new RaidenLevelSession
+        lock (_progressLock)
         {
-            SessionId = ++Data.LastSessionId,
-            FloorId = Player.Data.FloorId,
-            GroupId = level.IMNGBHHAKAN,
-            InstanceId = level.PBKFNKMGLCB,
-            EntranceEntityId = entranceEntityId,
-            RevivePointId = GetInitialRevivePoint(level, entranceEntityId)
-        };
-        MarkDirty();
-        return ToLevelProto();
+            if (sourceSessionId is { } source)
+            {
+                if (!IsCurrentSession(source)) return null;
+            }
+            else if (Data.Level.SessionId != 0)
+            {
+                // A repeated enter after a lost reply must not erase a checkpoint or replace a live run.
+                return Data.Level.FloorId == scene.FloorId && Data.Level.GroupId == level.IMNGBHHAKAN &&
+                       Data.Level.InstanceId == level.PBKFNKMGLCB && Data.Level.EntranceEntityId == entranceEntityId
+                    ? ToLevelProto() : null;
+            }
+
+            // RaidenModule._ResolveInitialRevivePoint chooses the entrance when it is a revive point,
+            // otherwise the first revive point in level order.
+            var points = target.RevivePoints;
+            Data.Level = new RaidenLevelSession
+            {
+                SessionId = NextSessionId(),
+                FloorId = scene.FloorId,
+                GroupId = level.IMNGBHHAKAN,
+                InstanceId = level.PBKFNKMGLCB,
+                EntranceEntityId = entranceEntityId,
+                RevivePointId = points.Count == 0 || points.Contains((int)entranceEntityId)
+                    ? entranceEntityId : (uint)points[0]
+            };
+            MarkDirty();
+            return ToLevelProto();
+        }
     }
 
-    // As in RaidenModule._ResolveInitialRevivePoint: the entrance if it is a revive point, else the level's first one.
-    private uint GetInitialRevivePoint(AACNECPEHFH level, uint entranceEntityId)
-    {
-        var points = Config.GetLevel(Player.Data.FloorId, level.IMNGBHHAKAN, level.PBKFNKMGLCB)?.RevivePoints;
-        if (points is not { Count: > 0 } || points.Contains((int)entranceEntityId)) return entranceEntityId;
-        return (uint)points[0];
-    }
+    private bool IsCurrentSession(ulong id) => id != 0 && Data.Level.SessionId == id &&
+                                               Data.Level.FloorId == Player.SceneInstance?.FloorId;
 
     public bool UpdateLevelRevivePoint(ulong sessionId, uint revivePointId)
     {
-        if (Data.Level.SessionId == 0 || Data.Level.SessionId != sessionId) return false;
-        Data.Level.RevivePointId = revivePointId;
-        MarkDirty();
-        return true;
+        lock (_progressLock)
+        {
+            if (!IsCurrentSession(sessionId) || Config.GetLevel(Data.Level.FloorId, Data.Level.GroupId,
+                    Data.Level.InstanceId)?.RevivePoints.Contains((int)revivePointId) != true) return false;
+            Data.Level.RevivePointId = revivePointId;
+            MarkDirty();
+            return true;
+        }
     }
 
     /// <summary>
-    ///     Pays a revival coin. Roller levels have no session on the server and the client leaves the session id of the
-    ///     request empty, so the coin is the only condition.
+    ///     The 4.8.51 RequestRevive sends an empty request, including in roller levels without a server
+    ///     session. A nonzero id, when supplied, must belong to the active session before a coin is spent.
     /// </summary>
-    public async ValueTask<Retcode> Revive()
+    public async ValueTask<Retcode> Revive(ulong sessionId)
     {
+        if (sessionId != 0 && !IsCurrentSession(sessionId)) return Retcode.RetReqParaInvalid;
+        if (Player.SceneInstance?.Excel.WorldID != 701) return Retcode.RetReqParaInvalid;
         return await Player.InventoryManager!.TryRemoveItems([(RevivalCoinItemId, 1L)])
             ? Retcode.RetSucc
             : Retcode.RetItemCostNotEnough;
@@ -343,7 +431,16 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     ///     Leaves the level and puts the player where the exit says: into a saucer when the exit carries one, or on the
     ///     landing spot. Returns the sessions that remain.
     /// </summary>
-    public EEICMIDKAMJ LeaveLevel(APIIFPFJCDF? exit)
+    public EEICMIDKAMJ? LeaveLevel(ulong sessionId, APIIFPFJCDF? exit)
+    {
+        lock (_progressLock)
+        {
+            if (!IsCurrentSession(sessionId)) return null;
+            return ApplyExit(exit);
+        }
+    }
+
+    private EEICMIDKAMJ ApplyExit(APIIFPFJCDF? exit)
     {
         Data.Level = new RaidenLevelSession();
         MarkDirty();
@@ -389,7 +486,9 @@ public class FlyingSaucerManager(PlayerInstance player) : BasePlayerComponent(pl
     public void OnSceneRebuilt(int floorId, bool isLogin)
     {
         if (!isLogin || Data.Saucer.FloorId != floorId) Data.Saucer = new FlyingSaucerSession();
-        if (!isLogin || Data.Level.FloorId != floorId) Data.Level = new RaidenLevelSession();
+        if (!isLogin || Data.Level.FloorId != floorId ||
+            Config.GetLevel(floorId, Data.Level.GroupId, Data.Level.InstanceId) == null)
+            Data.Level = new RaidenLevelSession();
         MarkDirty();
     }
 

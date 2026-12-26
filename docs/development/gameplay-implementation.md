@@ -76,7 +76,12 @@ Legend:
   - [ ] Embers Collection
   - [ ] Permanent Chronicle
   - [ ] Fate
-  - [ ] March 7th Sword Training
+  - [x] [Critter Pick](space-zoo.md) breeding, investigations, photography and research rewards
+  - [x] [Clockie: Dreamjoy Memoir](clock-park.md) scripts, branching endings and filming challenges
+  - [x] [Starlit Homecoming](player-return.md) login bonuses, trials, bonus drops and reward choices
+  - [x] [Planar Ornament Extraction](planar-ornaments.md) saved builds, boss fights and quick extraction
+  - [x] [Saga of Primaveral Blade](sword-training.md) training, exams, restore and route settlement
+  - [x] Cosmos in a Box, Track Photo, Morning Starlight, Music Rhythm and Limao News. See [Activity entrances and prerequisites](activity-access.md)
   - [ ] Party Car
   - [ ] Cat Cake Catch
   - [ ] RollShop
@@ -96,6 +101,7 @@ These commands use the server's existing target selection and permissions. An ad
 
 | Command | Permission | Effect |
 | --- | --- | --- |
+| `/activity [name]` | Public | List entry routes and prerequisites for this account. Does not move the player, accept tasks or consume items. |
 | `/energy plus`, `/energy pro`, `/energy max` | `command.give` | Start the next endgame challenge at 60%, 75% or 100% energy. Failed entry leaves the request pending. A three-stage challenge keeps the selected ratio across stages. Logging out clears an unused request. |
 | `/re hdhy`, `/re mrhy`, `/re xgxs`, `/re yxzc [period]`, `/re all` | `command.clear` | Clear records for Memory of Chaos, Apocalyptic Shadow, Pure Fiction, Anomaly Arbitration or all four. Leave combat and challenges first. Claimed rewards stay claimed. |
 | `/grid dl <level>` | `command.grid` | Set the starting enemy difficulty of the next run to 70–200. All chapters need that level in their tables. The override becomes part of the run snapshot after a successful start. |

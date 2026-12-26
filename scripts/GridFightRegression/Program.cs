@@ -2124,6 +2124,7 @@ Directory.CreateDirectory(databaseScratch);
 ConfigManager.Config.Path.DatabasePath = databaseScratch;
 ConfigManager.Config.Database.DatabaseType = "sqlite";
 ConfigManager.Config.Database.DatabaseName = "gridfight-regression.db";
+GridFightQuestRegression.CreateLegacyTable(databaseScratch);
 new DatabaseHelper().Initialize(startSaveThread: false);
 const int PersistUid = 70101;
 GridFightManager Login() => new(new PlayerInstance(new PlayerData { Uid = PersistUid }) { Uid = PersistUid });
@@ -2188,6 +2189,7 @@ stored.RunInstance = "not a saved run";
 var corruptLogin = Login();
 Check("an unreadable saved run is dropped at login instead of failing it",
     corruptLogin.Session == null && stored.RunInstance == null);
+await GridFightQuestRegression.Run(catalog, Check);
 Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 try
 {

@@ -9,7 +9,7 @@ public class HandlerContentPackageGetDataCsReq : Handler<ContentPackageGetDataCs
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, ContentPackageGetDataCsReq req)
     {
-        await connection.SendPacket(
-            new PacketContentPackageGetDataScRsp()); // cause crash (not only SR but also ur PC(or other program) 
+        if (player.ActivityManager is { } activities)
+            await connection.SendPacket(new PacketContentPackageGetDataScRsp(activities.ContentPackages()));
     }
 }

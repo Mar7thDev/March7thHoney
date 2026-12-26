@@ -1,3 +1,5 @@
+using March7thHoney.GameServer.Game.Activity.TrackPhoto;
+using March7thHoney.GameServer.Server.Packet.Send.TrackPhoto;
 using March7thHoney.GameServer.Server.Packet.Send.Activity.B51Racing;
 using March7thHoney.GameServer.Server.Packet.Send.Raid;
 using March7thHoney.Kcp;
@@ -10,6 +12,17 @@ public class HandlerStartRaidCsReq : Handler<StartRaidCsReq>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, StartRaidCsReq req)
     {
+        if (player.GetComponentOrDefault<TrackPhotoManager>() is { } photo &&
+            (TrackPhotoManager.IsPhotoRaid(req.RaidId) || photo.InRaid))
+        {
+            var response = await photo.EnterRaid(req);
+            if (response.Scene is { } scene)
+                await connection.SendPacket(new PacketTrackPhoto(CmdIds.RaidInfoNotify,
+                    new RaidInfoNotify { RaidId = scene.RaidId, Status = RaidStatus.Doing, ItemList = new ItemList() }));
+            await connection.SendPacket(new PacketTrackPhoto(CmdIds.StartRaidScRsp, response));
+            return;
+        }
+
         if (player.B51RacingManager?.IsRacingRaid(req.RaidId) == true)
         {
             var response = player.B51RacingManager.EnterRaid(req);

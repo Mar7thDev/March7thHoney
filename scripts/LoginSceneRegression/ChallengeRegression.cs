@@ -398,6 +398,10 @@ internal static class ChallengeRegression
             (await Win(normal, false, oneTarget)).HeadFrameId == bronze);
         check("Peak normal king win with 2 targets met grants the silver frame",
             (await Win(normal, false, twoTargets)).HeadFrameId == silver);
+        if (GameData.QuestDataData.ContainsKey(6070902))
+            check("three settled Peak attempts complete the version objective without needing a fourth",
+                normal.QuestManager?.GetQuestStatus(6070902) == QuestStatus.QuestFinish &&
+                normal.QuestManager.GetQuestProgress(6070902) == 3);
         var goldFrame = await Win(normal, false, allTargets);
         check("Peak normal king win with 3 targets met (1 cycle) grants the gold frame",
             goldFrame.HeadFrameId == gold);

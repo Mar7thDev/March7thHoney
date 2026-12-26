@@ -15,15 +15,18 @@ public class PacketCocoonSweepScRsp : BasePacket
         });
     }
 
-    public PacketCocoonSweepScRsp(int cocoonId, int sweepCount, List<ItemData> drops) : base(CmdIds.CocoonSweepScRsp)
+    public PacketCocoonSweepScRsp(int cocoonId, int sweepCount, List<ItemData> drops, List<ItemData> bonus) : base(CmdIds.CocoonSweepScRsp)
     {
         var multiple = new ItemList();
-        foreach (var drop in drops) multiple.ItemList_.Add(drop.ToProto());
+        multiple.ItemList_.AddRange(bonus.Select(drop => drop.ToProto()));
+        var normal = new ItemList();
+        normal.ItemList_.AddRange(drops.Select(drop => drop.ToProto()));
 
         SetData(new CocoonSweepScRsp
         {
             Retcode = (uint)Retcode.RetSucc,
             CocoonId = (uint)cocoonId,
+            DropData = normal,
             MultipleDropData = multiple,
             NCEFJFOHGBI = (uint)sweepCount
         });

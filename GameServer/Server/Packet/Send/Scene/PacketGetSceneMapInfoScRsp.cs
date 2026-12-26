@@ -4,6 +4,7 @@ using March7thHoney.GameServer.Game.Scene.Entity;
 using March7thHoney.Enums;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.Kcp;
@@ -70,11 +71,14 @@ public class PacketGetSceneMapInfoScRsp : BasePacket
             // Official floor 20111001 mid-run: NORMAL 4/7, CHALLENGE 1/2, PUZZLE 1/5 (4 puzzle + 1 hidden).
             AppendFloorChestCounts(mazeMap, floorInfo, player, (int)floorId);
 
+            // The static overload builds a new dictionary, so evaluating the gates of a floor the player has not
+            // visited cannot persist inferred values.
             var floorSavedData = currentScene?.BuildClientFloorSavedData()
                 ?? (GameData.MazePlaneData.TryGetValue(mapData.PlaneID, out var savedDataPlane)
                     ? SceneInstance.BuildClientFloorSavedData(player, savedDataPlane, (int)floorId, floorInfo,
                         (int)mazeMap.DimensionId)
-                    : player.SceneData!.FloorSavedData.GetValueOrDefault((int)floorId, []));
+                    : new Dictionary<string, int>(
+                        player.SceneData!.FloorSavedData.GetValueOrDefault((int)floorId, [])));
 
             // The scene already owns its loaded server groups; evaluate client groups from their resource
             // conditions because they have no server entities. Other floors have no runtime group list.
@@ -124,11 +128,13 @@ public class PacketGetSceneMapInfoScRsp : BasePacket
                 }
 
                 if (!player.MissionManager.IsGroupOwnerMissionActive((int)floorId, group)) continue;
-                if (!group.LoadCondition.IsTrue(missionData) ||
+                if ((!group.LoadCondition.IsTrue(missionData) &&
+                     !player.MissionManager.UseStandingTreasureEntrance((int)floorId, group)) ||
                     group.UnloadCondition.IsTrue(missionData, false) ||
                     group.ForceUnloadCondition.IsTrue(missionData, false) ||
                     !group.SavedValueCondition.IsTrue(floorSavedData) ||
-                    (group.RelatedBattleId.Count > 0 && !group.RelatedBattleId.Any(runningBattleIds.Contains) &&
+                    (group.RelatedBattleId.Count > 0 && SceneInstance.SoundCatObjective((int)floorId, group.Id) == 0 &&
+                     !group.RelatedBattleId.Any(runningBattleIds.Contains) &&
                      !runningFloorGroupIds.Contains(group.Id)))
                     continue;
 
@@ -207,6 +213,7 @@ public class PacketGetSceneMapInfoScRsp : BasePacket
                 }
             }
 
+            AppendRaidenMapState(mazeMap, floorInfo, player);
             foreach (var (key, value) in floorSavedData)
                 mazeMap.FloorSavedValueMap[key] = value;
 
@@ -235,6 +242,49 @@ public class PacketGetSceneMapInfoScRsp : BasePacket
         }
 
         SetData(rsp);
+    }
+
+    /// <summary>
+    ///     World 701 stores the shooter's chests as group properties. Those entities live inside a LittleGame,
+    ///     so enumerating the floor's ordinary prop list never sees them.
+    /// </summary>
+    private static void AppendRaidenMapState(SceneMapInfo map, FloorInfo floor, PlayerInstance player)
+    {
+        if (player.GetComponentOrDefault<FlyingSaucerManager>() is not { } saucer) return;
+        var config = GameData.FlyingSaucerConfig;
+        var floorId = (int)map.FloorId;
+        if (!config.Levels.Any(row => row.FloorId == floorId)) return;
+
+        var saved = player.SceneData?.GroupPropertyData.GetValueOrDefault(floorId);
+        foreach (var summary in map.MazeGroupList)
+        {
+            var id = (int)summary.GroupId;
+            if (!floor.Groups.TryGetValue(id, out var group)) continue;
+            if (!SceneInstance.IsFleetBoard(floorId, id) &&
+                !config.Levels.Any(row => row.FloorId == floorId && row.GroupId == id) &&
+                !config.Pickups.Any(row => row.FloorId == floorId && row.GroupId == id) &&
+                !group.PropList.Any(prop => prop.PropID == 106019)) continue;
+            var properties = saved?.GetValueOrDefault(id);
+            foreach (var property in group.GroupPropertyMap.Values)
+                if (property.Side == GroupPropertySideEnum.ServerClient)
+                    summary.PropertyMap[property.Name] = properties?.GetValueOrDefault(property.Name, property.DefaultValue)
+                                                         ?? property.DefaultValue;
+        }
+
+        // ChestType value 105 matches the client CHEST_TREASURE_MINIGAME tag. The open-id list and
+        // totals describe the whole floor, including a group that has since unloaded.
+        var minigame = new ChestInfo { ChestType = ChestType.Hbgcoiagdig };
+        foreach (var row in config.Chests.Where(row => row.FloorId == floorId).DistinctBy(row => row.ChestId))
+        {
+            if (!GameData.MazeChestData.TryGetValue(row.ChestId, out var chest) ||
+                !chest.ChestType.Contains(ChestTypeEnum.CHEST_MINIGAME_RAIDEN)) continue;
+            minigame.ExistNum++;
+            if (!saucer.Data.OpenedChestIds.Contains(row.ChestId) &&
+                saved?.GetValueOrDefault(row.GroupId)?.GetValueOrDefault(row.Property) != row.Value) continue;
+            minigame.OpenedNum++;
+            map.OpenedChestIdList.Add((uint)row.ChestId);
+        }
+        if (minigame.ExistNum > 0) map.ChestList.Add(minigame);
     }
 
     private static void AppendFloorChestCounts(SceneMapInfo mazeMap, FloorInfo floorInfo, PlayerInstance player,

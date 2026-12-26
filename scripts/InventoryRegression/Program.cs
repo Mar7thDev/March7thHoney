@@ -24,6 +24,7 @@ using March7thHoney.GameServer.Game.Inventory;
 using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.Quest;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
@@ -452,37 +453,139 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
     var mission = new MissionManager(player);
     mission.Data.EnableMissionOverride = true;
     typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.MissionManager))!.SetValue(player, mission);
-    const int mainId = 990001, subId = 990002;
-    var info = new MissionInfo { MainMissionID = mainId };
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.QuestManager))?.SetValue(player, new QuestManager(player));
+    const int mainId = 990001, subId = 990002, nextId = 990003;
     var sub = new SubMissionInfo
     {
         ID = subId,
         MainMissionID = mainId,
-        ParamItemList = [new MaterialItem { ItemID = Material, ItemNum = 1 }]
+        FinishType = MissionFinishTypeEnum.ConsumeMissionItem,
+        ParamItemList = [new MaterialItem { ItemID = Material, ItemNum = 1 }],
+        Progress = 1
     };
-    info.SubMissionList.Add(sub);
-    var main = new MainMissionExcel { MainMissionID = mainId };
-    typeof(MainMissionExcel).GetProperty(nameof(MainMissionExcel.MissionInfo))!.SetValue(main, info);
-    main.SubMissionIds = [subId];
-    GameData.MainMissionData[mainId] = main;
-    GameData.SubMissionInfoData[subId] = new SubMissionData(subId)
+    var next = new SubMissionInfo
     {
-        MainMissionId = mainId,
-        SubMissionInfo = sub,
-        MainMissionInfo = info
+        ID = nextId,
+        MainMissionID = mainId,
+        TakeType = SubMissionTakeTypeEnum.AnySequence,
+        TakeParamIntList = [subId],
+        FinishType = MissionFinishTypeEnum.Talk,
+        ParamStr1 = "after_handover",
+        Progress = 1
     };
-
-    await inventory.AddItem(Material, 2, notify: false);
+    var main = new MainMissionExcel { MainMissionID = mainId };
+    main.SetMissionInfo(new MissionInfo
+    {
+        MainMissionID = mainId,
+        SubMissionList = [sub, next],
+        FinishSubMissionList = [nextId]
+    });
+    GameData.MainMissionData[mainId] = main;
+    mission.Data.SetMainMissionStatus(mainId, MissionPhaseEnum.Accept);
+    SetBalance(0, 0, (Material, 2));
     var transport = new CaptureTransport();
     var conversation = new KcpConversation(new IPEndPoint(IPAddress.Loopback, 1), transport,
         new KcpConversationOptions());
     var connection = new ProbeConnection(conversation) { Player = player };
     var handler = new HandlerFinishCosumeItemMissionCsReq();
-    var request = new FinishCosumeItemMissionCsReq { SubMissionId = subId };
-    await handler.OnHandle(connection, [], request.ToByteArray());
-    Check("a consume request for a sub that is not running does not debit items", Owned(Material) == 2);
-    Check("the sub is not completed by an invalid consume request",
-        player.MissionManager!.GetSubMissionStatus(subId) != MissionPhaseEnum.Finish);
+    async Task<Retcode> Submit(params (uint id, uint count)[] selected)
+    {
+        var request = new FinishCosumeItemMissionCsReq { SubMissionId = subId };
+        if (selected.Length > 0)
+        {
+            request.ItemList = new ItemList();
+            foreach (var (id, count) in selected)
+                request.ItemList.ItemList_.Add(new March7thHoney.Proto.Item { ItemId = id, Num = count });
+        }
+
+        var receiver = new ProbeConnection(conversation) { Player = player };
+        await handler.OnHandle(receiver, [], request.ToByteArray());
+        if (receiver.Response is not { SubMissionId: subId } response)
+            throw new InvalidOperationException("Missing or mismatched handover response");
+        return (Retcode)response.Retcode;
+    }
+
+    bool Running() => mission.GetSubMissionStatus(subId) == MissionPhaseEnum.Accept &&
+                      mission.GetSubMissionStatus(nextId) == MissionPhaseEnum.None;
+    void Restart()
+    {
+        mission.Data.SetSubMissionStatus(subId, MissionPhaseEnum.Accept);
+        mission.Data.SetSubMissionStatus(nextId, MissionPhaseEnum.None);
+        mission.Data.SubMissionProgressDict.TryRemove(subId, out _);
+        SetBalance(0, 0, (Material, 5), (OtherMaterial, 1));
+    }
+
+    Check("a consume request for a sub that is not running does not debit items",
+        await Submit() == Retcode.RetMissionNotDoing && Owned(Material) == 2 &&
+        mission.GetSubMissionStatus(subId) == MissionPhaseEnum.None);
+
+    Restart();
+    sub.FinishType = MissionFinishTypeEnum.Talk;
+    Check("a handover cannot finish a talk objective", await Submit() == Retcode.RetMissionFinishWayNotMatch &&
+        Owned(Material) == 5 && Running());
+
+    Restart();
+    sub.FinishType = MissionFinishTypeEnum.ConsumeMissionItem;
+    sub.ParamItemList = [];
+    Check("an empty fixed cost keeps the objective open", await Submit() != Retcode.RetSucc && Running());
+
+    Restart();
+    sub.ParamItemList = [new() { ItemID = Material, ItemNum = 2 }, new() { ItemID = OtherMaterial, ItemNum = 2 }];
+    Check("a missing later material neither charges the first nor starts the next objective",
+        await Submit() == Retcode.RetItemNotEnough && Owned(Material) == 5 && Owned(OtherMaterial) == 1 && Running());
+
+    Restart();
+    sub.ParamItemList = [new() { ItemID = Material, ItemNum = 3 }, new() { ItemID = Material, ItemNum = 3 }];
+    Check("a repeated item in the fixed cost is checked against the total",
+        await Submit() == Retcode.RetItemNotEnough && Owned(Material) == 5 && Running());
+
+    Restart();
+    sub.ParamItemList = [new() { ItemID = Material, ItemNum = 2 }, new() { ItemID = OtherMaterial, ItemNum = 1 }];
+    Check("a fixed handover consumes the full configured cost and starts its successor",
+        await Submit() == Retcode.RetSucc && Owned(Material) == 3 && Owned(OtherMaterial) == 0 &&
+        mission.GetSubMissionStatus(subId) == MissionPhaseEnum.Finish &&
+        mission.GetSubMissionStatus(nextId) == MissionPhaseEnum.Accept);
+    Check("replaying a successful handover is rejected without another debit",
+        await Submit() == Retcode.RetMissionNotDoing && Owned(Material) == 3);
+
+    sub.FinishType = MissionFinishTypeEnum.UseSelectedItem;
+    sub.ParamInt1 = 1;
+    foreach (var invalid in new (uint, uint)[][]
+             {
+                 [], [(Output, 1)], [(Material, 2), (Material, 2)], [(Material, 2), (OtherMaterial, 1)],
+                 [(Material, uint.MaxValue)], [(uint.MaxValue, 1)]
+             })
+    {
+        Restart();
+        Check($"invalid selected handover [{string.Join(", ", invalid)}] leaves all alternatives untouched",
+            await Submit(invalid) != Retcode.RetSucc && Owned(Material) == 5 && Owned(OtherMaterial) == 1 && Running());
+    }
+
+    Restart();
+    sub.ParamItemList = [new() { ItemID = Material, ItemNum = 13 }, new() { ItemID = OtherMaterial, ItemNum = 1 }];
+    Check("choosing an unaffordable stack cannot substitute a cheaper alternative",
+        await Submit((Material, 13)) == Retcode.RetItemNotEnough && Owned(Material) == 5 &&
+        Owned(OtherMaterial) == 1 && Running());
+
+    Restart();
+    sub.ParamItemList = [new() { ItemID = Material, ItemNum = 2 }, new() { ItemID = OtherMaterial, ItemNum = 1 }];
+    Check("a selection naming only the item still pays its configured quantity",
+        await Submit((Material, 0)) == Retcode.RetSucc && Owned(Material) == 3 && Owned(OtherMaterial) == 1 &&
+        mission.GetSubMissionStatus(nextId) == MissionPhaseEnum.Accept);
+
+    // Hold the first inventory sync in flight while the repeated request arrives.
+    Restart();
+    player.Connection = connection;
+    var pause = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    connection.PauseNextSync = pause;
+    var first = Submit((Material, 2));
+    Check("the first handover has reached inventory sync", !first.IsCompleted && Owned(Material) == 3);
+    var repeat = Submit((Material, 2));
+    pause.TrySetResult();
+    var replies = await Task.WhenAll(first, repeat).WaitAsync(TimeSpan.FromSeconds(5));
+    Check("overlapping handovers debit once and advance once", replies.Count(code => code == Retcode.RetSucc) == 1 &&
+        Owned(Material) == 3 && mission.GetSubMissionStatus(nextId) == MissionPhaseEnum.Accept);
+    player.Connection = null;
     conversation.Dispose();
 }
 
@@ -500,7 +603,22 @@ sealed class CaptureTransport : IKcpTransport
 sealed class ProbeConnection(KcpConversation conversation) : Connection(conversation,
     new IPEndPoint(IPAddress.Loopback, 1))
 {
+    public FinishCosumeItemMissionScRsp? Response { get; private set; }
+    public TaskCompletionSource? PauseNextSync { get; set; }
+
     public override void Start()
     {
+    }
+
+    protected override Task OnPacketSentAsync(BasePacket packet)
+    {
+        if (packet.CmdId == CmdIds.FinishCosumeItemMissionScRsp)
+            Response = FinishCosumeItemMissionScRsp.Parser.ParseFrom(packet.Data);
+        if (packet.CmdId == CmdIds.PlayerSyncScNotify && PauseNextSync is { } pause)
+        {
+            PauseNextSync = null;
+            return pause.Task;
+        }
+        return Task.CompletedTask;
     }
 }

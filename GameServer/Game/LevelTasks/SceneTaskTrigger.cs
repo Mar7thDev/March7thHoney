@@ -9,36 +9,29 @@ public class SceneTaskTrigger(PlayerInstance player)
 {
     public PlayerInstance Player { get; } = player;
 
-    public void TriggerFloor(int planeId, int floorId, SceneInstance? scene)
+    public async ValueTask TriggerFloor(int planeId, int floorId, SceneInstance? scene)
     {
-        if (scene == null) return;
+        // A finish action can write another floor. Group ids alone cannot identify the active scene.
+        if (scene == null || scene.PlaneId != planeId || scene.FloorId != floorId ||
+            Player.TaskManager?.LevelTask is not { } levelTask) return;
         GameData.GetFloorInfo(planeId, floorId, out var floor);
         if (floor == null) return;
 
         foreach (var group in floor.Groups.Values)
         {
-            if (!scene.Groups.Contains(group.Id)) continue; // only run level graphs for groups actually loaded in this scene
-            if (group.LevelGraphConfig == null) continue;
-            foreach (var task in group.LevelGraphConfig.OnInitSequece)
-                Player.TaskManager?.LevelTask.TriggerInitAct(task, new SubMissionData(0), group);
-
-            foreach (var task in group.LevelGraphConfig.OnStartSequece)
-                Player.TaskManager?.LevelTask.TriggerStartAct(task, new SubMissionData(0), group);
+            if (Player.SceneInstance != scene) return; // A previous graph transferred the player.
+            if (!scene.Groups.Contains(group.Id) || group.LevelGraphConfig is not { } graph) continue;
+            await levelTask.TriggerGraph(graph, new SubMissionData(0), group);
         }
     }
 
-    public void TriggerGroup(int planeId, int floorId, int groupId)
+    public async ValueTask TriggerGroup(int planeId, int floorId, int groupId)
     {
+        if (Player.SceneInstance is not { } scene || scene.PlaneId != planeId || scene.FloorId != floorId ||
+            Player.TaskManager?.LevelTask is not { } levelTask) return;
         GameData.GetFloorInfo(planeId, floorId, out var floor);
-        if (floor == null) return;
-        if (floor.Groups.TryGetValue(groupId, out var group))
-        {
-            if (group.LevelGraphConfig == null) return;
-            foreach (var task in group.LevelGraphConfig.OnInitSequece)
-                Player.TaskManager?.LevelTask.TriggerInitAct(task, new SubMissionData(0), group);
-
-            foreach (var task in group.LevelGraphConfig.OnStartSequece)
-                Player.TaskManager?.LevelTask.TriggerStartAct(task, new SubMissionData(0), group);
-        }
+        if (floor == null || !floor.Groups.TryGetValue(groupId, out var group) ||
+            group.LevelGraphConfig is not { } graph) return;
+        await levelTask.TriggerGraph(graph, new SubMissionData(0), group);
     }
 }

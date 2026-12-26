@@ -53,8 +53,36 @@ public static partial class GameData
     /// </summary>
     public static RealityShowConfig RealityShowConfig { get; set; } = new();
 
+    /// <summary>Clockie scripts, checkpoints and card effects from Config/Custom/ClockPark.json.</summary>
+    public static ClockParkConfig ClockParkConfig { get; set; } = new();
+
+    /// <summary>Underground Treasure Hunt floors and grid rules, reloaded independently from the cache.</summary>
+    public static TreasureDungeonConfig TreasureDungeonConfig { get; set; } = new();
+
+    /// <summary>Allowed scene group transitions from Config/Custom/SceneGroupStates.json.</summary>
+    public static SceneGroupStateConfig SceneGroupStates { get; set; } = new();
+
     /// <summary>Cosmos in a Box (StarRoads) star maps from Config/Custom/StarRoads.json, kept out of Resource.bin.</summary>
     public static StarRoadsConfig StarRoadsConfig { get; set; } = new();
+
+    public static TrackPhotoConfig TrackPhotoConfig { get; set; } = new();
+
+    public static MusicRhythmConfig MusicRhythmConfig { get; set; } = new();
+
+    public static Dictionary<int, ContentAccessRule> ContentAccess { get; set; } = [];
+
+    public static AetherDivideConfig AetherDivide { get; set; } = new();
+
+    public static PlanarOrnamentConfig PlanarOrnaments { get; set; } = new();
+
+    public static SpaceZooConfig SpaceZooConfig { get; set; } = new();
+
+    public static TarotBookConfig TarotBookConfig { get; set; } = new();
+
+    public static SwordTrainingConfig SwordTrainingConfig { get; set; } = new();
+
+    /// <summary>Newspaper conditions and publication rules from Config/Custom/LimaoNews.json.</summary>
+    public static LimaoNewsConfig LimaoNewsConfig { get; set; } = new();
 
     /// <summary>Flying saucer and Raiden tables from Config/Custom/FlyingSaucer.json, kept out of Resource.bin.</summary>
     public static FlyingSaucerConfig FlyingSaucerConfig { get; set; } = new();

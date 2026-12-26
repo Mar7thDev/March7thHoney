@@ -264,10 +264,15 @@ public static class GridFightBattleProtoBuilder
                         (hasPepeMember ? 1u : 0u) +
                         session.ResolveTraitExtraMemberCount(traitId, activeRoles);
             var activeLayer = ResolveTraitLayer(traitId, count);
+            // FKOEECADKFF.JNHLNOCBDDK copies fields 6 and 8 of NIEGDAPHKGC to
+            // BattleGridFightTeamTraitData.SubTraitId and SubTraitLayer respectively.
+            var child = session.ResolveRoleSubTrait(traitId, count);
             var traitInfo = new GridFightTraitInfo
             {
                 TraitId = traitId,
                 Layer = activeLayer,
+                BPJKHDNBPOE = child.Id,
+                ADONFGKMCMM = child.Layer
             };
             traitInfo.MemberList.Add(members.Select(role => new GridFightTraitMemberInfo
             {

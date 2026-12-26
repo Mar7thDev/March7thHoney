@@ -129,6 +129,22 @@ Check("production loader registers character and scene data", GameData.AvatarCon
 Check("NPC shared abilities contain their actual shared definitions", GameData.AdventureAbilityConfigListData.TryGetValue(1004010, out var npc) &&
     npc.AbilityList.Any(x => x.Name == "MazeMonster_CommonAbility_Default"));
 
+// The 4.8 production export has the actual scene groups but omits these RuntimeFloor manifests.
+foreach (var (entranceId, groupIds) in new (int, int[])[]
+         {
+             (3014801, [19, 20]), (3014802, [5, 6]), (2058105, [157, 159])
+         })
+{
+    if (!GameData.MapEntranceData.TryGetValue(entranceId, out var entrance)) continue;
+    var key = $"P{entrance.PlaneID}_F{entrance.FloorID}";
+    if (!Directory.Exists(ResourcePaths.Resource($"Config/LevelOutput/SharedRuntimeGroup/Groups_{key}"))) continue;
+    Check($"{key} resolves its starting anchor and activity groups",
+        GameData.FloorInfoData.TryGetValue(key, out var floor) && floor.FloorID == entrance.FloorID &&
+        floor.GetAnchorInfo(floor.StartGroupID, floor.StartAnchorID) != null &&
+        groupIds.All(id => floor.Groups.ContainsKey(id)) &&
+        floor.DimensionList.Any(d => d.ID == 0 && groupIds.All(d.GroupIDList.Contains)));
+}
+
 var cacheIndex = Array.IndexOf(args, "--cache-out");
 if (cacheIndex >= 0 && failures.Count == 0)
 {
