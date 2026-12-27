@@ -589,6 +589,23 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
     conversation.Dispose();
 }
 
+// --- Farming run Trailblaze EXP ----------------------------------------------------------------------------------------
+{
+    Item(22, ItemMainTypeEnum.Virtual);
+    GameData.CocoonConfigData[777701] = new CocoonConfigExcel { ID = 7777, MappingInfoID = 7777 };
+    new MappingInfoExcel { ID = 7777, WorldLevel = 1, DisplayItemList = [new MappingInfoItem(22, 200)] }.Loaded();
+    new MappingInfoExcel { ID = 7777, WorldLevel = 6 }.Loaded();
+    Check("run Trailblaze EXP comes from MappingInfo, borrowing another row of an empty world level",
+        InventoryManager.ClearExp(7777, 1) == 200 && InventoryManager.ClearExp(7777, 6) == 200 &&
+        InventoryManager.ClearExp(7778, 1) == 0);
+    var expBefore = player.Data.Exp;
+    var drops = await inventory.HandleMappingInfo(7777, 1);
+    Check("a run credits that EXP once", player.Data.Exp - expBefore == 200 &&
+        drops.Count == 1 && drops[0] is { ItemId: 22, Count: 200 });
+    Check("a bonus run pays no EXP", (await inventory.HandleMappingInfo(7777, 1, true)).Count == 0 &&
+        player.Data.Exp - expBefore == 200);
+}
+
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }
