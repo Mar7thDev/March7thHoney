@@ -33,6 +33,7 @@ Expect `Inventory regression checks: <n>, failures: 0`. `scripts/verify-security
 - Energy conversion, one-shot requests, challenge record resets with reward retention, best split scores and version-specific GridFight values.
 - Nameless Honor EXP, concurrent claims, missing or invalid tables, repeat claims and mixed rewards.
 - ExRank toggling, protected avatar deletion, equipment release and active team repair.
+- A farming run takes its Trailblaze EXP from MappingInfo, borrows it from another world level of the same stage when the row lists no items, and credits it once.
 
 ## Not covered
 

@@ -33,6 +33,7 @@ dotnet run --project scripts/InventoryRegression/InventoryRegression.csproj -c R
 - 能量换算、一次性充能设置、重置挑战时保留领奖记录、最佳分段成绩和货币战争按版本取值。
 - 无名勋礼经验、并发领取、缺表或无效配置、重复领取和混合奖励。
 - 奇缘星魂开关、禁止删除受保护角色、解除装备绑定和修复当前队伍。
+- 刷取关卡的开拓经验取自 MappingInfo；当前世界等级行未列任何物品时取同一关卡其他等级的数值；只发放一次。
 
 ## 未覆盖
 
