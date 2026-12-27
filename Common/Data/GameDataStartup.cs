@@ -51,12 +51,14 @@ public static class GameDataStartup
             ResourceManager.ApplyResourceCompatibility(ConfigManager.Config.Path.ResourceVersion);
         }
 
-        // Optional pass tables stay outside the positional resource snapshot. Raw boots loaded them in LoadExcel.
+        // Optional tables (pass, world shop levels) stay outside the positional resource snapshot. Raw boots loaded them in LoadExcel.
         if (!loadedFromResources)
         {
             ResourceManager.LoadSingleExcelResource(typeof(BattlePassConfigExcel));
             ResourceManager.LoadSingleExcelResource(typeof(BattlePassLevelExcel));
             ResourceManager.LoadSingleExcelResource(typeof(BattlePassWeekConfigExcel));
+            ResourceManager.LoadSingleExcelResource(typeof(CityShopConfigExcel));
+            ResourceManager.LoadSingleExcelResource(typeof(CityShopRewardListExcel));
         }
 
         CustomConfigFiles.Load(loadedFromResources ? CustomConfigPass.AfterResourceLoad : CustomConfigPass.AfterCacheLoad);

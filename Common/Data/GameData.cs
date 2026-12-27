@@ -416,6 +416,8 @@ public static partial class GameData
     public static Dictionary<int, BattlePassConfigExcel> BattlePassConfigData { get; } = [];
     public static Dictionary<int, BattlePassLevelExcel> BattlePassLevelData { get; } = [];
     public static Dictionary<int, BattlePassWeekConfigExcel> BattlePassWeekConfigData { get; } = [];
+    public static Dictionary<int, CityShopConfigExcel> CityShopConfigData { get; } = [];
+    public static Dictionary<int, CityShopRewardListExcel> CityShopRewardListData { get; } = [];
     public static AvatarEnergyConfig AvatarEnergy { get; set; } = new();
     public static HashSet<int> BattlePassRewardItemIds { get; } = [];
     public static Dictionary<int, EquipmentExpTypeExcel> EquipmentExpTypeData { get; } = [];
