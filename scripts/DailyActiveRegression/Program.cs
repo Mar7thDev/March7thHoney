@@ -6,6 +6,7 @@ using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.DailyActive;
+using March7thHoney.GameServer.Game.Mission.FinishType.Handler;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server;
 using March7thHoney.Internationalization;
@@ -360,6 +361,48 @@ Check("a new day offers a mission again", (await storyDaily.RollMissions(true, f
 
 // --- Persistence -----------------------------------------------------------------------------------------------------
 DatabaseHelper.Instance!.SaveUidData(player.Uid);
+// --- Task conditions and options -----------------------------------------------------------------------------
+var food = new ItemComposed(ItemSubTypeEnum.Food, ItemMainTypeEnum.Usable);
+var trace = new ItemComposed(ItemSubTypeEnum.TracePath, ItemMainTypeEnum.Material);
+Check("synthesizing food counts as a consumable, not as a material",
+    MissionHandlerItemCompose.Matches([502], food) && !MissionHandlerItemCompose.Matches([601], food));
+Check("synthesizing a Trace material counts as a material",
+    MissionHandlerItemCompose.Matches([601], trace) && !MissionHandlerItemCompose.Matches([502], trace));
+Check("only food counts for Use Consumables",
+    MissionHandlerUseItemWithType.Matches(502, new(ItemSubTypeEnum.Food)) &&
+    !MissionHandlerUseItemWithType.Matches(502, new(ItemSubTypeEnum.Book)));
+foreach (var id in new[] { 2100111, 2100112, 2100114, 2100123, 2100129, 2100142, 2100149 })
+    Check($"daily {id} has a registered finish type",
+        March7thHoney.GameServer.Game.Mission.MissionManager.FinishTypeHandlers.ContainsKey(
+            GameData.FinishWayData[GameData.QuestDataData[id].FinishWayID].FinishType));
+GameData.MonsterConfigData[999000001] = new MonsterConfigExcel { MonsterID = 999000001, StanceWeakList = ["Fire"] };
+var weakStage = new StageConfigExcel { MonsterList = [new() { Monster0 = 999000001 }] };
+Check("an attack with a listed element hits a weakness",
+    BattleManager.HitsWeakness("Fire", [weakStage]) && !BattleManager.HitsWeakness("Ice", [weakStage]));
+var training = config.ServerOption.DailyTraining;
+Check("daily training defaults are the official ones",
+    training is { QuestCount: 8, PointMultiplier: 1, RewardMultiplier: 1, ExcludedQuests.Count: 0 });
+var optionPlayer = await NewPlayer(930077);
+var optionDaily = optionPlayer.GetComponent<DailyActiveManager>();
+await optionDaily.ResetNow(false);
+var banned = optionDaily.QuestIds[0];
+training.QuestCount = 3;
+training.ExcludedQuests = [banned];
+var limited = await optionDaily.ResetNow(false);
+Check("QuestCount and ExcludedQuests shape the daily set", limited.Count == 3 && !limited.Contains(banned));
+training.PointMultiplier = 5;
+var pointsBefore = optionDaily.Point;
+await optionPlayer.InventoryManager!.AddItem(DailyActiveManager.DailyActivePointItemId, 100, false);
+Check("PointMultiplier scales the points a task pays", optionDaily.Point - pointsBefore == 500);
+training.QuestCount = 8;
+training.RequireMissions = true;
+Check("RequireMissions rolls nothing while missions are off", (await optionDaily.ResetNow(false)).Count == 0);
+optionPlayer.MissionManager!.Data.EnableMissionOverride = true;
+Check("RequireMissions rolls tasks once missions are on", (await optionDaily.ResetNow(false)).Count > 0);
+training.RequireMissions = false;
+training.PointMultiplier = 1;
+training.ExcludedQuests = [];
+
 Check("daily window is stored in its own table",
     DatabaseHelper.Instance.GetInstance<DailyActiveData>(player.Uid)?.QuestIds.Count == 8);
 

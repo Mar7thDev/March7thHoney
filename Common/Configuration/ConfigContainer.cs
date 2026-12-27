@@ -117,6 +117,29 @@ public class DatabaseConfig
     public string MySqlDatabase { get; set; } = "March7thHoney";
 }
 
+/// <summary>Daily training. The defaults are the official game's.</summary>
+public class DailyTrainingOption
+{
+    /// <summary>Tasks rolled each day.</summary>
+    public int QuestCount { get; set; } = 8;
+
+    /// <summary>Multiplies the activity points a finished task pays.</summary>
+    public int PointMultiplier { get; set; } = 1;
+
+    /// <summary>Times each activity tier's reward is paid.</summary>
+    public int RewardMultiplier { get; set; } = 1;
+
+    /// <summary>Quest IDs that are never rolled.</summary>
+    public List<int> ExcludedQuests { get; set; } = [];
+
+    /// <summary>Roll tasks only for accounts that play with missions enabled.</summary>
+    public bool RequireMissions { get; set; } = false;
+
+    public int ValidQuestCount() => Math.Clamp(QuestCount, 0, 30);
+    public int ValidPointMultiplier() => Math.Clamp(PointMultiplier, 1, 100);
+    public int ValidRewardMultiplier() => Math.Clamp(RewardMultiplier, 1, 100);
+}
+
 public class ServerOption
 {
     public string DefaultNickname { get; set; } = "Trailblazer";
@@ -164,6 +187,8 @@ public class ServerOption
 
     // Local hour (server time zone, the one PlayerLoginScRsp advertises) at which daily training rolls over.
     public int DailyResetHour { get; set; } = 4;
+
+    public DailyTrainingOption DailyTraining { get; set; } = new();
 
     public int ValidFarmingDropRate()
     {

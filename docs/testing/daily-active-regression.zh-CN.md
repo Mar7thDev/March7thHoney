@@ -32,6 +32,7 @@ dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj 
 - 服务器时区 03:59 仍属于前一天，04:00 开始新的一天。
 - 刷新时刻为 0 的情况与跨月边界。
 - `ServerOption.DailyResetHour` 越界时钳制到 0–23。
+- `ServerOption.DailyTraining`：`QuestCount`（8）、`PointMultiplier`（1）、`RewardMultiplier`（1）`ExcludedQuests`（空）和 `RequireMissions`（false：任务关闭时也会刷新每日任务）。
 
 ### 任务抽取
 

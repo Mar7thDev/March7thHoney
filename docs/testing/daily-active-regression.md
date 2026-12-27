@@ -32,6 +32,7 @@ Options:
 - At 03:59 server time the date still belongs to the previous day; a new day starts at 04:00.
 - A reset hour of 0 and month boundaries.
 - `ServerOption.DailyResetHour` outside the range is clamped to 0–23.
+- `ServerOption.DailyTraining`: `QuestCount` (8), `PointMultiplier` (1), `RewardMultiplier` (1) `ExcludedQuests` (empty) and `RequireMissions` (false: tasks are also rolled with missions off).
 
 ### Quest draw
 

@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Mission.FinishType.Handler;
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
@@ -28,7 +29,12 @@ public partial class InventoryManager
 
         var composed = await AddItem(composeConfig.ItemID, count, false);
         if (composed != null && Player.MissionManager != null)
+        {
             await Player.MissionManager.TriggerCountEvent(MissionFinishTypeEnum.AnyItemComposeCount);
+            if (GameData.ItemConfigData.TryGetValue(composeConfig.ItemID, out var made))
+                await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.ItemCompose,
+                    new ItemComposed(made.ItemSubType, made.ItemMainType));
+        }
         return (Retcode.RetSucc, composed);
     }
 
