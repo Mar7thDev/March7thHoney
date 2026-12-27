@@ -815,5 +815,6 @@ public enum MissionFinishTypeEnum
     RealityShowBuffNum = 470011,
     RealityShowResult = 470012,
     RealityShowAllResult = 470013,
-    LeaveRegion = 5
+    LeaveRegion = 5,
+    DiceCombatFinishPVEStage = 400000
 }

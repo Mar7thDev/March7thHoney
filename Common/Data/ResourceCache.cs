@@ -3,6 +3,7 @@ using MemoryPack;
 using March7thHoney.Data.Avatar;
 using March7thHoney.Data.Challenge;
 using March7thHoney.Data.Excel;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Internationalization;
 using March7thHoney.Util;
 
@@ -71,6 +72,25 @@ public static class ResourceCache
         if (snapshot == null) return false;
 
         GameData.ApplySnapshot(snapshot);
+
+        // Snapshots built before DiceCombatFinishPVEStage had a name read these gates as zero.
+        // MissionInfo_1054003.partial.json confirms the three steps and their stages.
+        if (GameData.SubMissionInfoData.TryGetValue(105400302, out var dice) && dice.MainMissionId == 1054003)
+        {
+            static void RestoreDiceGate(Config.SubMissionInfo? sub)
+            {
+                if (sub is { ID: 105400302 or 105400337 or 105400338, FinishType: MissionFinishTypeEnum.Unknown })
+                    sub.FinishType = MissionFinishTypeEnum.DiceCombatFinishPVEStage;
+            }
+
+            foreach (var id in new[] { 105400302, 105400337, 105400338 })
+            {
+                if (GameData.SubMissionInfoData.TryGetValue(id, out var data)) RestoreDiceGate(data.SubMissionInfo);
+                RestoreDiceGate(dice.MainMissionInfo?.SubMissionList.Find(s => s.ID == id));
+                RestoreDiceGate(GameData.MainMissionData.GetValueOrDefault(1054003)?.MissionInfo?.SubMissionList
+                    .Find(s => s.ID == id));
+            }
+        }
 
         // Loaded()/AfterAllDone() post-load hooks are skipped on the cache path, and the get-only
         // `ChallengeMonsters` dictionaries they populate can't round-trip through MemoryPack — re-derive
