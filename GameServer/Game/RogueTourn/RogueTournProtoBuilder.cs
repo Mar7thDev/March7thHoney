@@ -4,6 +4,7 @@ using March7thHoney.Enums.TournRogue;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.Proto;
 using March7thHoney.Util;
+using March7thHoney.GameServer.Game.DailyActive;
 using MemoryPack;
 
 namespace March7thHoney.GameServer.Game.RogueTourn;
@@ -222,17 +223,9 @@ public static class RogueTournProtoBuilder
         };
     }
 
-    // Monday 04:00 server time (UTC+8).
-    private static long NextWeeklyReset()
-    {
-        var offset = TimeSpan.FromHours(8);
-        var now = DateTimeOffset.UtcNow.ToOffset(offset);
-        var daysAhead = ((int)DayOfWeek.Monday - (int)now.DayOfWeek + 7) % 7;
-        var day = now.Date.AddDays(daysAhead);
-        var reset = new DateTimeOffset(day.Year, day.Month, day.Day, 4, 0, 0, offset);
-        if (reset <= now) reset = reset.AddDays(7);
-        return reset.ToUnixTimeSeconds();
-    }
+    // Monday, at the daily reset hour, in the time zone the client is told about.
+    private static long NextWeeklyReset() => DailyResetClock.NextWeeklyReset(
+        DateTimeOffset.UtcNow.ToUnixTimeSeconds(), DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour);
 
     /// <summary>One archive row: slot, name, times, squad, the season pair and the stored run snapshot (full deck).</summary>
     public static MJMGOBMOPDL BuildArchive(RogueTournArchiveData entry)

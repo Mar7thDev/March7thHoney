@@ -4,6 +4,7 @@ using March7thHoney.Database.Quests;
 using March7thHoney.Database.TrainCakeCatch;
 using March7thHoney.Database.Player;
 using March7thHoney.Enums.Quest;
+using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet;
@@ -54,13 +55,8 @@ public class TrainCakeCatchManager(PlayerInstance player) : BasePlayerManager<Tr
             : fallback;
     }
 
-    private static long WeekEndUnixSec()
-    {
-        var now = DateTimeOffset.Now;
-        var daysUntilSunday = ((int)DayOfWeek.Sunday - (int)now.DayOfWeek + 7) % 7;
-        var weekEnd = now.Date.AddDays(daysUntilSunday).AddDays(1).AddSeconds(-1);
-        return new DateTimeOffset(weekEnd, now.Offset).ToUnixTimeSeconds();
-    }
+    private static long WeekEndUnixSec() => DailyResetClock.NextWeeklyReset(Extensions.GetUnixSec(),
+        DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour);
 
     private static long NextDayUnixSec()
     {
@@ -79,7 +75,7 @@ public class TrainCakeCatchManager(PlayerInstance player) : BasePlayerManager<Tr
         var changed = false;
         var nowUnixSec = Extensions.GetUnixSec();
 
-        if (target.RefreshTime == 0)
+        if (target.RefreshTime <= nowUnixSec)
         {
             target.RefreshTime = WeekEndUnixSec();
             changed = true;

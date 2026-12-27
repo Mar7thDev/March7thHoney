@@ -11,7 +11,7 @@ namespace March7thHoney.GameServer.Game.DailyActive;
 public static class DailyResetClock
 {
     /// <summary>Same value PacketPlayerLoginScRsp sends as cur_timezone.</summary>
-    public static int UtcOffsetHours => (int)TimeZoneInfo.Local.BaseUtcOffset.TotalHours;
+    public static int UtcOffsetHours => ServerTimeProvider.UtcOffsetHours;
 
     public static int ResetHour => ConfigManager.Config.ServerOption.ValidDailyResetHour();
 
@@ -30,6 +30,14 @@ public static class DailyResetClock
         var intoWindow = (unixSec + (utcOffsetHours - resetHour) * 3600L) % secondsPerDay;
         if (intoWindow < 0) intoWindow += secondsPerDay;
         return unixSec - intoWindow;
+    }
+
+    /// <summary>Unix time of the next weekly reset: Monday, at the daily reset hour.</summary>
+    public static long NextWeeklyReset(long unixSec, int utcOffsetHours, int resetHour)
+    {
+        var start = WindowStart(unixSec, utcOffsetHours, resetHour);
+        var day = DateTimeOffset.FromUnixTimeSeconds(start).ToOffset(TimeSpan.FromHours(utcOffsetHours)).DayOfWeek;
+        return start + (7 - ((int)day + 6) % 7) * 24L * 60 * 60;
     }
 
     /// <summary>The window the player is in now (honours per-account and global fake time).</summary>

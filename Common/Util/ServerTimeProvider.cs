@@ -7,10 +7,18 @@ public static class ServerTimeProvider
 {
     private static readonly string[] DateInputFormats = ["yyyyMMdd", "yyyy-MM-dd"];
 
+    /// <summary>
+    ///     The offset sent as cur_timezone and used by every reset: the one in force now, so that a reset stays at
+    ///     the configured local hour during daylight saving time.
+    /// </summary>
+    public static int UtcOffsetHours => GetUtcOffsetHours(TimeZoneInfo.Local, DateTimeOffset.UtcNow);
+
+    public static int GetUtcOffsetHours(TimeZoneInfo zone, DateTimeOffset at) => (int)zone.GetUtcOffset(at).TotalHours;
+
     /// <summary>The player's daily reset window, including account time overrides and the configured reset hour.</summary>
     public static int GetResetDay(PlayerData? data)
     {
-        var offset = (int)TimeZoneInfo.Local.BaseUtcOffset.TotalHours;
+        var offset = UtcOffsetHours;
         var now = DateTimeOffset.FromUnixTimeSeconds(GetServerUnixSec(data));
         return DateOnly.FromDateTime(now.UtcDateTime.AddHours(offset - ConfigManager.Config.ServerOption.ValidDailyResetHour())).DayNumber;
     }
