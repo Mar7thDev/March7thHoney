@@ -1,3 +1,5 @@
+using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.Mission.FinishType.Handler;
 using March7thHoney.GameServer.Server.Packet.Send.DiceCombat;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
@@ -13,5 +15,7 @@ public class HandlerV2FinishPveStageCsReq : Handler
         // MPDHNFNCIEA = stage id (same field name carries the stage id in both FinishPveStage ScRsps)
         connection.Player!.ActivityManager!.DiceCombat.RecordStageFinish(req.MPDHNFNCIEA, req.IsWin);
         await connection.SendPacket(new PacketV2FinishPveStageScRsp(req.MPDHNFNCIEA, req.IsWin));
+        await connection.Player!.MissionManager!.HandleFinishType(MissionFinishTypeEnum.DiceCombatFinishPVEStage,
+            new DiceCombatStageFinished((int)req.MPDHNFNCIEA, req.IsWin));
     }
 }
