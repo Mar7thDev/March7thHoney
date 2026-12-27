@@ -96,6 +96,7 @@ public static class ResourceCache
         // (AvatarGlobalBuffConfig.json has it set on this row only).
         if (GameData.AvatarGlobalBuffConfigData.TryGetValue(151104, out var aha))
             aha.AppendAvatarToBattle = true;
+        RestoreMonsterWeaknesses();
 
         // Loaded()/AfterAllDone() post-load hooks are skipped on the cache path, and the get-only
         // `ChallengeMonsters` dictionaries they populate can't round-trip through MemoryPack — re-derive
@@ -110,6 +111,25 @@ public static class ResourceCache
         var valid = ValidateLoadedCache();
         if (valid) ResourceManager.ApplyResourceCompatibility(resourceVersion);
         return valid;
+    }
+
+    /// <summary>
+    ///     Snapshots built before MonsterConfigExcel.StanceWeakList existed carry no weaknesses; read them from the
+    ///     raw tables when those are available. Without either, the daily "attack a weakness" task cannot count.
+    /// </summary>
+    private static void RestoreMonsterWeaknesses()
+    {
+        if (GameData.MonsterConfigData.Values.Any(monster => monster.StanceWeakList is { Count: > 0 })) return;
+        foreach (var name in new[] { "MonsterConfig.json", "MonsterUniqueConfig.json" })
+        {
+            var path = Path.Combine(ConfigManager.Config.Path.ResourcePath, "ExcelOutput", name);
+            if (!File.Exists(path)) continue;
+            foreach (var row in Newtonsoft.Json.JsonConvert.DeserializeObject<List<MonsterConfigExcel>>(
+                         File.ReadAllText(path)) ?? [])
+                if (GameData.MonsterConfigData.TryGetValue(row.MonsterID, out var monster) &&
+                    monster.StanceWeakList is not { Count: > 0 })
+                    monster.StanceWeakList = row.StanceWeakList;
+        }
     }
 
     public static void ClearGameData()

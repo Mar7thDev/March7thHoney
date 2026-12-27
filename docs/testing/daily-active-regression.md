@@ -34,6 +34,7 @@ Options:
 - `ServerOption.DailyResetHour` outside the range is clamped to 0–23.
 - The time zone offset is the one in force at that moment, so daylight saving time does not move the reset.
 - The weekly reset is Monday at the reset hour in that zone: the universe score week, the Divergent Universe weekly panel and the cake week, which is renewed once it has passed.
+- `ServerOption.DailyTraining`: `QuestCount` (8), `PointMultiplier` (1), `RewardMultiplier` (1) `ExcludedQuests` (empty) and `RequireMissions` (false: tasks are also rolled with missions off).
 
 ### Quest draw
 

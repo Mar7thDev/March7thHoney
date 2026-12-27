@@ -34,6 +34,7 @@ dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj 
 - `ServerOption.DailyResetHour` 越界时钳制到 0–23。
 - 时区偏移取当下实际生效的值，夏令时不会让重置时刻漂移。
 - 周重置为该时区周一的重置时刻：宇宙周积分周期、差分宇宙周挑战面板与蛋糕周期（过期后会更新）。
+- `ServerOption.DailyTraining`：`QuestCount`（8）、`PointMultiplier`（1）、`RewardMultiplier`（1）`ExcludedQuests`（空）和 `RequireMissions`（false：任务关闭时也会刷新每日任务）。
 
 ### 任务抽取
 

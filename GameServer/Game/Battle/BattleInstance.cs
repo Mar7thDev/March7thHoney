@@ -109,6 +109,9 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     public Dictionary<int, BattleTargetList> BattleTargets { get; set; } = [];
     public BattleCollegeConfigExcel? CollegeConfigExcel { get; set; }
     public PVEBattleResultCsReq? BattleResult { get; set; }
+    /// <summary>An avatar opened the battle with an element one of its enemies is weak to.</summary>
+    public bool OpenedOnWeakness { get; set; }
+
     public bool IsTournRogue { get; set; }
     public bool IsTrialActivityBattle { get; set; }
     public GridFightSession? GridFightContext { get; set; }

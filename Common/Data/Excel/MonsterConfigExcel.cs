@@ -12,6 +12,9 @@ public partial class MonsterConfigExcel : ExcelResource
     public int HardLevelGroup { get; set; }
     public List<int> SummonIDList { get; set; } = [];
 
+    // Appended after the existing members so an older Resource.bin still deserializes (with an empty list).
+    public List<string> StanceWeakList { get; set; } = [];
+
     public override int GetId()
     {
         return MonsterID;

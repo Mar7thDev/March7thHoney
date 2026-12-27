@@ -133,6 +133,8 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
                 {
                     mazeBuff = new MazeBuff((int)avatarExcel.DamageType, 1, index);
                     mazeBuff.DynamicValues.Add("SkillIndex", isSkill ? 2 : 1);
+                    battleInstance.OpenedOnWeakness =
+                        HitsWeakness(avatarExcel.DamageType.ToString(), battleInstance.Stages);
                 }
             }
             else
@@ -384,6 +386,14 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return (Retcode.RetSucc, battleInstance);
     }
 
+    /// <summary>Whether any enemy of the battle's opening waves is weak to the element.</summary>
+    public static bool HitsWeakness(string element, IEnumerable<StageConfigExcel> stages) =>
+        stages.Where(stage => stage.MonsterList.Count > 0)
+            .Select(stage => stage.MonsterList[0])
+            .SelectMany(wave => new[] { wave.Monster0, wave.Monster1, wave.Monster2, wave.Monster3, wave.Monster4 })
+            .Any(id => GameData.MonsterConfigData.TryGetValue(id, out var monster) &&
+                       monster.StanceWeakList?.Contains(element) == true);
+
     public async ValueTask EndBattle(PVEBattleResultCsReq req)
     {
 
@@ -506,6 +516,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             req.Stt.BattleAvatarList.Any(avatar =>
                 avatar.AvatarType is AvatarType.AvatarAssistType or AvatarType.AvatarReturnAssistType))
             await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.WinBattleWithAssistAvatarCnt);
+        if (!battle.IsGmSpawnedEncounter && battle.OpenedOnWeakness &&
+            req.EndStatus == BattleEndStatus.BattleEndWin)
+            await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.ExcellentEnterBattleAndWin);
         await battle.TriggerOnBattleEnd();
 
         // Only a won trial battle clears the trial. The clear notifies and the return scene go out before the
