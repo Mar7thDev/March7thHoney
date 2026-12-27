@@ -16,7 +16,8 @@ public class PacketGetShopListScRsp : BasePacket
 
         foreach (var item in GameData.ShopConfigData.Values)
             if (item.ShopType == shopType && item.Goods.Count > 0)
-                proto.ShopList.Add(new Proto.Shop
+            {
+                var shop = new Proto.Shop
                 {
                     ShopId = (uint)item.ShopID,
                     CityLevel = 1,
@@ -30,7 +31,18 @@ public class PacketGetShopListScRsp : BasePacket
                             return entry;
                         })
                     }
-                });
+                };
+                if (player?.ShopManager is { } shops &&
+                    GameData.CityShopConfigData.TryGetValue(item.ShopID, out var city))
+                {
+                    var (level, exp) = shops.GetCityLevel(city);
+                    shop.CityLevel = (uint)level;
+                    shop.CityExp = (uint)exp;
+                    shop.CityTakenLevelReward = shops.GetCityTaken(item.ShopID);
+                }
+
+                proto.ShopList.Add(shop);
+            }
 
         SetData(proto);
     }

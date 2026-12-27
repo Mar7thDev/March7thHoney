@@ -28,6 +28,7 @@ using March7thHoney.GameServer.Game.Quest;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
+using March7thHoney.GameServer.Server.Packet.Send.Shop;
 using March7thHoney.Internationalization;
 using March7thHoney.Kcp;
 using March7thHoney.Kcp.KcpSharp;
@@ -587,6 +588,41 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
         Owned(Material) == 3 && mission.GetSubMissionStatus(nextId) == MissionPhaseEnum.Accept);
     player.Connection = null;
     conversation.Dispose();
+}
+
+// --- World shop reputation ---------------------------------------------------------------------------------------------
+{
+    const int CityShop = 401, Reputation = 900050, CityReward = 900051;
+    Item(Reputation, ItemMainTypeEnum.Material);
+    Item(CityReward, ItemMainTypeEnum.Material);
+    GameData.RewardDataData[CityReward] = new RewardDataExcel { RewardID = CityReward, ItemID_1 = CityReward, Count_1 = 5 };
+    new CityShopConfigExcel
+        { ShopID = CityShop, RewardListGroupID = 401, ItemID = Reputation, MaxLevel = 3 }.Loaded();
+    new CityShopRewardListExcel { GroupID = 401, Level = 1, TotalItem = 10 }.Loaded();
+    new CityShopRewardListExcel { GroupID = 401, Level = 2, TotalItem = 90, RewardID = CityReward }.Loaded();
+    new CityShopRewardListExcel { GroupID = 401, Level = 3, TotalItem = 90, RewardID = CityReward }.Loaded();
+    GameData.ShopConfigData[CityShop] = new ShopConfigExcel
+        { ShopID = CityShop, ShopType = 401, Goods = [new ShopGoodsConfigExcel { GoodsID = 1, ItemID = Material }] };
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.PlayerUnlockData))!.SetValue(player,
+        DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerUnlockData>(player.Uid));
+    var shops = player.ShopManager!;
+    March7thHoney.Proto.Shop Listed() => GetShopListScRsp.Parser.ParseFrom(new PacketGetShopListScRsp(401, player).Data).ShopList[0];
+
+    SetBalance(0, 0, (Reputation, 9));
+    var city = GameData.CityShopConfigData[CityShop];
+    Check("level 1 cannot claim the level 2 reward", shops.GetCityLevel(city) == (1, 9) &&
+        (await shops.TakeCityReward(CityShop, 2)).retcode == Retcode.RetCityLevelNotMeet);
+    Check("a level without a reward cannot be claimed",
+        (await shops.TakeCityReward(CityShop, 1)).retcode == Retcode.RetFail);
+    SetBalance(0, 0, (Reputation, 100));
+    var taken = await shops.TakeCityReward(CityShop, 3);
+    Check("reaching a level pays its reward", shops.GetCityLevel(city) == (3, 10) &&
+        taken.retcode == Retcode.RetSucc && Owned(CityReward) == 5 && shops.GetCityTaken(CityShop) == 8);
+    Check("a level reward is paid once",
+        (await shops.TakeCityReward(CityShop, 3)).retcode == Retcode.RetCityLevelRewardTaken &&
+        Owned(CityReward) == 5);
+    Check("the shop list carries level, EXP and the claimed levels",
+        Listed() is { CityLevel: 3, CityExp: 10, CityTakenLevelReward: 8 });
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
