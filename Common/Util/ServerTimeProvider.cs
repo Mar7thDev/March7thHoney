@@ -7,6 +7,14 @@ public static class ServerTimeProvider
 {
     private static readonly string[] DateInputFormats = ["yyyyMMdd", "yyyy-MM-dd"];
 
+    /// <summary>
+    ///     The offset sent as cur_timezone and used by every reset: the one in force now, so that a reset stays at
+    ///     the configured local hour during daylight saving time.
+    /// </summary>
+    public static int UtcOffsetHours => GetUtcOffsetHours(TimeZoneInfo.Local, DateTimeOffset.UtcNow);
+
+    public static int GetUtcOffsetHours(TimeZoneInfo zone, DateTimeOffset at) => (int)zone.GetUtcOffset(at).TotalHours;
+
     public static long GetServerUnixSec(PlayerData? data = null)
     {
         var fixedDate = GetFixedLocalDate(data);

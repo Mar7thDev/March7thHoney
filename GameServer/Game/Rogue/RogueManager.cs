@@ -6,6 +6,7 @@ using March7thHoney.Database;
 using March7thHoney.Database.Rogue;
 using March7thHoney.Enums.Rogue;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.RogueCommon;
@@ -1019,15 +1020,13 @@ public partial class RogueManager : BasePlayerManager
 
     public static GAAMBBFPCHB BuildCycleScoreData()
     {
-        // ConstValueCommon is not loaded server-side; these are its 4.5 CycleScore_StartDate/Refresh rows (UTC+8).
-        var anchor = new DateTimeOffset(2026, 2, 9, 4, 0, 0, TimeSpan.FromHours(8));
-        var period = TimeSpan.FromDays(7);
-        var now = DateTimeOffset.UtcNow;
-        var begin = now < anchor ? anchor : anchor + (now - anchor).Ticks / period.Ticks * period;
+        // The week turns with the other weeklies: Monday at the reset hour, in the advertised time zone.
+        var next = DailyResetClock.NextWeeklyReset(DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour);
         return new GAAMBBFPCHB
         {
-            StartTime = begin.ToUnixTimeSeconds(),
-            EndTime = (begin + period).ToUnixTimeSeconds() - 1
+            StartTime = next - 7 * 24L * 60 * 60,
+            EndTime = next - 1
         };
     }
 

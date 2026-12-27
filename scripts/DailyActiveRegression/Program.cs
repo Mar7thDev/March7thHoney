@@ -2,11 +2,14 @@ using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.DailyActive;
+using March7thHoney.Database.RogueTourn;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.Rogue;
+using March7thHoney.GameServer.Game.RogueTourn;
 using March7thHoney.GameServer.Server;
 using March7thHoney.Internationalization;
 using March7thHoney.Proto;
@@ -88,6 +91,25 @@ Check("04:00 local starts the new day", DailyResetClock.DayKey(Utc(2026, 9, 23, 
 Check("reset hour 0 is plain local midnight", DailyResetClock.DayKey(Utc(2026, 9, 23, 16, 0), 8, 0) == 20260924);
 Check("month boundary rolls back correctly", DailyResetClock.DayKey(Utc(2026, 9, 30, 19, 0), 8, 4) == 20260930 &&
                                               DailyResetClock.DayKey(Utc(2026, 9, 30, 20, 0), 8, 4) == 20261001);
+// Daylight saving time: the offset in force at that moment, not the zone's standard one.
+var berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
+Check("the offset follows daylight saving time",
+    ServerTimeProvider.GetUtcOffsetHours(berlin, DateTimeOffset.FromUnixTimeSeconds(Utc(2026, 7, 1, 12, 0))) == 2 &&
+    ServerTimeProvider.GetUtcOffsetHours(berlin, DateTimeOffset.FromUnixTimeSeconds(Utc(2026, 12, 1, 12, 0))) == 1);
+Check("the advertised offset is the one in force now", DailyResetClock.UtcOffsetHours ==
+    (int)TimeZoneInfo.Local.GetUtcOffset(DateTimeOffset.UtcNow).TotalHours);
+// Weekly window: Monday at the reset hour (2026-12-28 is a Monday).
+Check("the weekly reset is next Monday 04:00 in the given zone",
+    DailyResetClock.NextWeeklyReset(Utc(2026, 12, 26, 13, 0), 1, 4) == Utc(2026, 12, 28, 3, 0) &&
+    DailyResetClock.NextWeeklyReset(Utc(2026, 12, 28, 2, 59), 1, 4) == Utc(2026, 12, 28, 3, 0) &&
+    DailyResetClock.NextWeeklyReset(Utc(2026, 12, 28, 3, 0), 1, 4) == Utc(2027, 1, 4, 3, 0));
+long ExpectedWeekEnd() => DailyResetClock.NextWeeklyReset(Extensions.GetUnixSec(), DailyResetClock.UtcOffsetHours,
+    DailyResetClock.ResetHour);
+var cycle = RogueManager.BuildCycleScoreData();
+Check("the universe score week turns with the weekly reset",
+    cycle.EndTime == ExpectedWeekEnd() - 1 && cycle.StartTime == ExpectedWeekEnd() - 7 * 24 * 60 * 60);
+Check("the Divergent Universe weekly panel ends at the weekly reset",
+    RogueTournProtoBuilder.BuildWeekChallenge(new RogueTournData()).EndTime == ExpectedWeekEnd());
 config.ServerOption.DailyResetHour = 99;
 Check("out-of-range reset hour is clamped", DailyResetClock.ResetHour == 23);
 config.ServerOption.DailyResetHour = 4;
@@ -379,6 +401,12 @@ foreach (var worldLevel in new[] { 4, 6 })
 var golden = GameData.CocoonConfigData[1001 * 100 + 4];
 Check("three waves of a calyx pay three runs of Trailblaze EXP",
     await WinExp(farmer, golden.MappingInfoID, 1001, 4, golden.StageIDList[0], 3) == 150);
+
+// --- Weekly cake window --------------------------------------------------------------------------------------------
+var cake = player.TrainCakeCatchManager!;
+cake.Data.RefreshTime = 1;
+cake.EnsureDefaults();
+Check("an expired cake week is replaced by the current one", cake.Data.RefreshTime == ExpectedWeekEnd());
 
 // --- Persistence -----------------------------------------------------------------------------------------------------
 DatabaseHelper.Instance!.SaveUidData(player.Uid);

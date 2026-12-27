@@ -32,6 +32,8 @@ dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj 
 - 服务器时区 03:59 仍属于前一天，04:00 开始新的一天。
 - 刷新时刻为 0 的情况与跨月边界。
 - `ServerOption.DailyResetHour` 越界时钳制到 0–23。
+- 时区偏移取当下实际生效的值，夏令时不会让重置时刻漂移。
+- 周重置为该时区周一的重置时刻：宇宙周积分周期、差分宇宙周挑战面板与蛋糕周期（过期后会更新）。
 
 ### 任务抽取
 
