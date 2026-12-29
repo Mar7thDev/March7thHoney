@@ -158,7 +158,7 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
                 // set cur lineup
                 var lineup = Player.LineupManager!.GetCurLineup()!;
                 Player.LineupManager!.SetExtraLineup(ExtraLineupType.LineupHeliobus,
-                    lineup.BaseAvatars!.Select(x => x.SpecialAvatarId > 0 ? x.SpecialAvatarId / 10 : x.BaseAvatarId)
+                    lineup.BaseAvatars!.Select(x => x.SpecialAvatarId > 0 ? x.SpecialAvatarId : x.BaseAvatarId)
                         .ToList());
                 await Player.SendPacket(new PacketSyncLineupNotify(Player.LineupManager!.GetCurLineup()!));
             }
