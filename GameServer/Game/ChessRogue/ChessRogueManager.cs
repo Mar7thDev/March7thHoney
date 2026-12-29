@@ -174,7 +174,7 @@ public partial class ChessRogueManager : BasePlayerManager
             var picked = cell.Monsters.Find(monster => monster.MonsterId == monsterId);
             if (picked != null)
             {
-                if (run.BossAeonId == 0) run.BossAeonId = Math.Max((picked.BossDecayId - 101) / 10, 0);
+                if (run.BossAeonId == 0) run.BossAeonId = Math.Max((picked.BossDecayId - 100) / 10, 0);
                 if (GameData.RogueDLCBossDecayData.ContainsKey(picked.BossDecayId))
                     run.BossDecayIds.Add(picked.BossDecayId);
             }
