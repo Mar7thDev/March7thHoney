@@ -68,6 +68,10 @@ public static partial class GameData
 
     public static B51RacingResourceCatalog B51RacingData { get; private set; } = new();
 
+    public static Dictionary<int, ActivityQuestRewardConfigExcel> ActivityQuestRewardConfigData { get; set; } = [];
+    public static Dictionary<int, ActivityQuestRewardTabExcel> ActivityQuestRewardTabData { get; set; } = [];
+    public static Dictionary<int, ActivityQuestRewardDataExcel> ActivityQuestRewardDataData { get; set; } = [];
+
     public static ActivityConfig ActivityConfig { get; set; } = new();
 
     public static Dictionary<int, List<DailyActiveConfigExcel>> DailyActiveConfigData { get; private set; } = [];
