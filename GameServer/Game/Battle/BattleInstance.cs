@@ -464,12 +464,25 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
 
         // global buff
         foreach (var buff in GameData.AvatarGlobalBuffConfigData.Values)
-            if (Player.AvatarManager!.GetFormalAvatar(buff.AvatarID) != null)
-                // add buff
-                Buffs.Add(new MazeBuff(buff.MazeBuffID, 1, -1)
-                {
-                    WaveFlag = -1
-                });
+        {
+            var owner = Player.AvatarManager!.GetFormalAvatar(buff.AvatarID);
+            if (owner == null) continue;
+
+            Buffs.Add(new MazeBuff(buff.MazeBuffID, 1, -1)
+            {
+                WaveFlag = -1
+            });
+
+            // Aeon Aha's passive reads her SPD. The client takes owners that are not in the team from this second
+            // list (appendAvatarList in its battle check), separate from the fielded avatars.
+            if (!buff.AppendAvatarToBattle || GridFightContext != null ||
+                proto.BattleAvatarList.Any(x => x.Id == buff.AvatarID)) continue;
+
+            var appended = owner.ToBattleProto(
+                new PlayerDataCollection(Player.Data, Player.InventoryManager!.Data, Lineup));
+            appended.Index = (uint)(proto.BattleAvatarList.Count + proto.FFMMNDGMKMO.Count);
+            proto.FFMMNDGMKMO.Add(appended);
+        }
 
         foreach (var buff in Buffs)
         {

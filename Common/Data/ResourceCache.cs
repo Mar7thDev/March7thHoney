@@ -92,6 +92,11 @@ public static class ResourceCache
             }
         }
 
+        // Snapshots built before AppendAvatarToBattle was modelled leave Aeon Aha's row unflagged
+        // (AvatarGlobalBuffConfig.json has it set on this row only).
+        if (GameData.AvatarGlobalBuffConfigData.TryGetValue(151104, out var aha))
+            aha.AppendAvatarToBattle = true;
+
         // Loaded()/AfterAllDone() post-load hooks are skipped on the cache path, and the get-only
         // `ChallengeMonsters` dictionaries they populate can't round-trip through MemoryPack — re-derive
         // them here, otherwise endgame bosses fail to spawn: ChallengePeak normal mode, and the 3rd/tierce
