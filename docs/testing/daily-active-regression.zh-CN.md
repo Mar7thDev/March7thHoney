@@ -67,6 +67,10 @@ dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj 
 - 战斗失败和凝滞虚影战斗（只有 `CocoonWave`、没有 `CocoonId`）不计数。
 - 金色花萼完成 `CocoonFinish` 与 `FarmTypeCocoonFinish [6,7,8]`；赤色花萼完成 `[5]`；侵蚀隧洞完成 `AnyCocoonFinish [3]`。
 
+### 刷取关卡的开拓经验
+
+- 通过实际的战斗结算赢下花萼、侵蚀隧洞、凝滞虚影或历战余响时，每次只按表发放一次开拓经验，世界等级行未列物品时同样发放。
+
 ### 每日委托
 
 - 完成每日委托后达成 `FinishTodayDailyMissionCnt`；同一委托每个周期只计一次。跨日时当日计数清零，累计计数保留。

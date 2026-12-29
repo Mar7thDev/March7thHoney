@@ -38,12 +38,16 @@ public partial class InventoryManager
         GameData.MappingInfoData.TryGetValue(mappingId * 10 + worldLevel, out var mapping);
         if (mapping != null)
         {
+            // Trailblaze EXP is paid once per run from the table, ahead of the drops. Double-drop events repeat the
+            // materials, not the EXP for the same stamina.
+            var exp = bonus ? 0 : ClearExp(mappingId, worldLevel);
+            if (exp > 0) items.Add(new ItemData { ItemId = (int)VirtualItemEnum.PlayerExp, Count = exp });
+
             foreach (var item in mapping.DropItemList)
             {
+                if (item.ItemID == (int)VirtualItemEnum.PlayerExp) continue;
                 var random = Random.Shared.Next(0, 101);
 
-                // Bonus events multiply farmed materials, not Trailblaze EXP for the same stamina.
-                if (bonus && item.ItemID == (int)VirtualItemEnum.PlayerExp) continue;
                 if (random <= item.Chance)
                 {
                     var amount = item.ItemNum > 0 ? item.ItemNum : Random.Shared.Next(item.MinCount, item.MaxCount + 1);
@@ -54,9 +58,7 @@ public partial class InventoryManager
                     items.Add(new ItemData
                     {
                         ItemId = item.ItemID,
-                        Count = amount * (item.ItemID == 22
-                            ? 1
-                            : ConfigManager.Config.ServerOption.ValidFarmingDropRate())
+                        Count = amount * ConfigManager.Config.ServerOption.ValidFarmingDropRate()
                     });
                 }
             }
@@ -71,7 +73,8 @@ public partial class InventoryManager
 
             foreach (var item in items)
             {
-                var i = (await Player.InventoryManager!.AddItem(item.ItemId, item.Count, false))!;
+                var i = (await Player.InventoryManager!.AddItem(item.ItemId, item.Count,
+                    item.ItemId == (int)VirtualItemEnum.PlayerExp))!;
                 i.Count = item.Count; // return the all thing
 
                 resItems.Add(i);
@@ -79,5 +82,22 @@ public partial class InventoryManager
         }
 
         return resItems;
+    }
+
+    /// <summary>
+    ///     The Trailblaze EXP a farming run pays: MappingInfo's preview item 22 (calyx 50, cavern 200, stagnant shadow
+    ///     and echo of war 150). Some world level rows list no items at all, so those take the amount of another row
+    ///     of the same stage.
+    /// </summary>
+    public static int ClearExp(int mappingId, int worldLevel)
+    {
+        int Listed(int level) => GameData.MappingInfoData.GetValueOrDefault(mappingId * 10 + level)?.DisplayItemList
+            .FirstOrDefault(item => item.ItemID == (int)VirtualItemEnum.PlayerExp)?.ItemNum ?? 0;
+
+        var exp = Listed(worldLevel);
+        if (exp > 0 || !(GameData.CocoonConfigData.Values.Any(c => c.MappingInfoID == mappingId) ||
+                         GameData.FarmElementConfigData.Values.Any(f => f.MappingInfoID == mappingId))) return exp;
+        for (var level = 0; exp <= 0 && level <= 6; level++) exp = Listed(level);
+        return exp;
     }
 }

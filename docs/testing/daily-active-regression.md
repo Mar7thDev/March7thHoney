@@ -67,6 +67,10 @@ Options:
 - A lost battle and a Stagnant Shadow battle (only `CocoonWave`, no `CocoonId`) do not count.
 - A Golden Calyx completes `CocoonFinish` and `FarmTypeCocoonFinish [6,7,8]`; a Crimson Calyx completes `[5]`; a Cavern of Corrosion completes `AnyCocoonFinish [3]`.
 
+### Trailblaze EXP of a farming run
+
+- A won calyx, Cavern of Corrosion, Stagnant Shadow or Echo of War, settled by the real battle end, pays the table's Trailblaze EXP once per run, also where the world level row lists no items.
+
 ### Daily missions
 
 - `FinishTodayDailyMissionCnt` is reached after completing daily missions; the same mission counts once per period. At rollover the daily count resets and the cumulative count is kept.

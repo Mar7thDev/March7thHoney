@@ -387,6 +387,28 @@ cake.Data.RefreshTime = 1;
 cake.EnsureDefaults();
 Check("an expired cake week is replaced by the current one", cake.Data.RefreshTime == ExpectedWeekEnd());
 
+// --- Trailblaze EXP per farming run ----------------------------------------------------------------------------------
+var farmer = await NewPlayer(70004); // at the level cap, so EXP accumulates without level-ups
+foreach (var (label, cocoonId, worldLevel, expected) in new[]
+         {
+             ("calyx", 1001, 4, 50), ("calyx without listed items", 1001, 6, 50),
+             ("Cavern of Corrosion", 1201, 6, 200), ("Echo of War", 1301, 6, 150)
+         })
+{
+    var cocoon = GameData.CocoonConfigData[cocoonId * 100 + worldLevel];
+    Check($"a won {label} pays {expected} Trailblaze EXP once",
+        await WinExp(farmer, cocoon.MappingInfoID, cocoonId, worldLevel, cocoon.StageIDList[0]) == expected);
+}
+
+var shadow = GameData.FarmElementConfigData.Values.OrderBy(row => row.ID).First();
+foreach (var worldLevel in new[] { 4, 6 })
+    Check($"a won Stagnant Shadow pays 150 Trailblaze EXP once at world level {worldLevel}",
+        await WinExp(farmer, shadow.MappingInfoID, 0, worldLevel, shadow.StageID) == 150);
+
+var golden = GameData.CocoonConfigData[1001 * 100 + 4];
+Check("three waves of a calyx pay three runs of Trailblaze EXP",
+    await WinExp(farmer, golden.MappingInfoID, 1001, 4, golden.StageIDList[0], 3) == 150);
+
 // --- Persistence -----------------------------------------------------------------------------------------------------
 DatabaseHelper.Instance!.SaveUidData(player.Uid);
 // --- Task conditions and options -----------------------------------------------------------------------------
@@ -438,6 +460,27 @@ Console.WriteLine($"Scratch: {scratch}");
 Console.WriteLine($"Daily active regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  - {failure}");
 return failures.Count == 0 ? 0 : 1;
+
+static async Task<int> WinExp(PlayerInstance p, int mappingInfoId, int cocoonId, int worldLevel, int stageId,
+    int waves = 1)
+{
+    var battle = new BattleInstance(p, p.LineupManager!.GetCurLineup()!, [GameData.StageConfigData[stageId]])
+    {
+        CocoonId = cocoonId,
+        CocoonWave = cocoonId == 0 ? 0 : waves,
+        StaminaCost = cocoonId == 0 ? 0 : GameData.CocoonConfigData[cocoonId * 100 + worldLevel].StaminaCost * waves,
+        WorldLevel = worldLevel,
+        MappingInfoId = mappingInfoId
+    };
+    p.BattleInstance = battle;
+    var before = p.Data.Exp;
+    await p.BattleManager!.EndBattle(new PVEBattleResultCsReq
+    {
+        BattleId = (uint)battle.BattleId, StageId = (uint)battle.StageId,
+        EndStatus = BattleEndStatus.BattleEndWin, Stt = new BattleStatistics()
+    });
+    return p.Data.Exp - before;
+}
 
 static CocoonConfigExcel CocoonRow(int id) =>
     GameData.CocoonConfigData.Values.First(row => row.ID == id);
