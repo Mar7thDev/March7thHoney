@@ -7,6 +7,7 @@ using March7thHoney.Enums.Task;
 using March7thHoney.GameServer.Game.LevelTasks;
 using March7thHoney.GameServer.Game.Player;
 using Newtonsoft.Json.Linq;
+using Dice = March7thHoney.GameServer.Game.Mission.FinishType.Handler.MissionHandlerDiceCombatFinishPVEStage;
 
 // Resource-free regression for predicate graph loading and dispatch: the declared Inverse flag must
 // survive deserialization and be honoured when a mission graph selects a branch.
@@ -55,6 +56,23 @@ Check("AdvByContainBehaviorFlag already preserves Inverse",
 Check("a missing Inverse stays false",
     PredicateConfigInfo.LoadFromJsonObject(JObject.Parse(
         """{"Type":"RPG.GameCore.ByAnd","PredicateList":[]}""")) is ByAnd { Inverse: false });
+
+// Dice combat steps (mission 1054003): the finish type keeps its client name and value, and the win and
+// defeat branches on one stage never both match.
+{
+    static SubMissionInfo Gate(string extra) => Newtonsoft.Json.JsonConvert.DeserializeObject<SubMissionInfo>(
+        "{\"ID\":1,\"FinishType\":\"DiceCombatFinishPVEStage\",\"ParamIntList\":[1002]" + extra + "}")!;
+    var win = Gate(",\"ParamInt1\":1");
+    var defeat = Gate(",\"ParamInt2\":1");
+    Check("DiceCombatFinishPVEStage is read by name",
+        (int)win.FinishType == 400000 && win.FinishType == MissionFinishTypeEnum.DiceCombatFinishPVEStage);
+    Check("a dice combat win matches only the win step",
+        Dice.Matches(win, new(1002, true)) && !Dice.Matches(defeat, new(1002, true)));
+    Check("a dice combat defeat matches only the defeat step",
+        Dice.Matches(defeat, new(1002, false)) && !Dice.Matches(win, new(1002, false)));
+    Check("another dice combat stage matches nothing",
+        !Dice.Matches(win, new(1001, true)) && !Dice.Matches(defeat, new(1001, false)));
+}
 
 // A handled predicate with Inverse must select the opposite branch in a mission level graph.
 // A derived LevelTask exposes the two branch handlers through the same name-based dispatch so the

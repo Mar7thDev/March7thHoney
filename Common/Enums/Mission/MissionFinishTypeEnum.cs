@@ -852,5 +852,6 @@ public enum MissionFinishTypeEnum
     StarRoadJump = 500107,
     PrepareEnterScene = 500108,
     GridFightSettleActiveTraitOrSubTraitList = 500109,
-    LeaveRegion = 5
+    LeaveRegion = 5,
+    DiceCombatFinishPVEStage = 400000
 }
