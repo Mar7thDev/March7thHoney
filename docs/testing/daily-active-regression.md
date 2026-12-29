@@ -32,6 +32,8 @@ Options:
 - At 03:59 server time the date still belongs to the previous day; a new day starts at 04:00.
 - A reset hour of 0 and month boundaries.
 - `ServerOption.DailyResetHour` outside the range is clamped to 0–23.
+- The time zone offset is the one in force at that moment, so daylight saving time does not move the reset.
+- The weekly reset is Monday at the reset hour in that zone: the universe score week, the Divergent Universe weekly panel and the cake week, which is renewed once it has passed.
 
 ### Quest draw
 
