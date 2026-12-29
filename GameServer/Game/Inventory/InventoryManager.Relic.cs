@@ -154,7 +154,13 @@ public partial class InventoryManager
         }
 
         if (Player.MissionManager != null)
+        {
             await Player.MissionManager.TriggerCountEvent(MissionFinishTypeEnum.AnyItemComposeCount);
+            if (items.Count > 0)
+                await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.ItemCompose,
+                    new Mission.FinishType.Handler.ItemComposed(Enums.Item.ItemSubTypeEnum.Relic,
+                        Enums.Item.ItemMainTypeEnum.Relic));
+        }
         return (Retcode.RetSucc, items);
     }
 }

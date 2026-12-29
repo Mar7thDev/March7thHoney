@@ -1,3 +1,5 @@
+using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.Mission.FinishType.Handler;
 using March7thHoney.Data;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
@@ -118,6 +120,9 @@ public partial class InventoryManager
             foreach (var rewardId in useData.UseParam)
                 resItemDatas.AddRange(await HandleReward(rewardId, true));
 
+        if (Player.MissionManager != null)
+            await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.UseItemWithType,
+                new ItemUsed(itemConfig.ItemSubType));
         return (Retcode.RetSucc, resItemDatas);
     }
 }
