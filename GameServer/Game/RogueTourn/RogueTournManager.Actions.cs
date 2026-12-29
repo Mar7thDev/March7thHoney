@@ -1,5 +1,6 @@
 using March7thHoney.Data;
 using March7thHoney.Database.RogueTourn;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Rogue;
 using March7thHoney.Enums.TournRogue;
 using March7thHoney.Kcp;
@@ -364,7 +365,8 @@ public partial class RogueTournManager
                     // The answer carries only the id; the level is the one the draft offered.
                     var level = pending.BuffOffers.FirstOrDefault(offer => offer.BuffId == value)?.Level ?? 1;
                     run.Buffs[value] = level;
-                    RogueTournHandbookData.Discover(Handbook.Buffs, value);
+                    if (RogueTournHandbookData.Discover(Handbook.Buffs, value) && Player.MissionManager != null)
+                        await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.RogueTournGetBuffCnt);
                     var previousTier = run.StyleTier();
                     run.BlessingPicks++;
                     if (run.StyleTier() > previousTier) run.StyleTierUp = true;
@@ -556,7 +558,8 @@ public partial class RogueTournManager
             run.Buffs[buffId] = Math.Max(level, held);
             if (owned && held >= level) continue;
             run.BlessingPicks++;
-            RogueTournHandbookData.Discover(Handbook.Buffs, buffId);
+            if (RogueTournHandbookData.Discover(Handbook.Buffs, buffId) && Player.MissionManager != null)
+                await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.RogueTournGetBuffCnt);
             results.Add(new RogueTournActionResult
                 { Kind = RogueTournActionResultKind.Buff, Value = buffId, Level = level, QueuePos = run.ActionSeq });
         }
