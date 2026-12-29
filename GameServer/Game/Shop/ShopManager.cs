@@ -16,6 +16,45 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
     private const int DefaultMaxBuyCount = 9999;
     private readonly SemaphoreSlim _skinPurchase = new(1, 1);
 
+    /// <summary>
+    ///     A world shop's reputation level and the reputation held within it. The level follows from the total of the
+    ///     shop's reputation item: reaching level N takes TotalItem of level N - 1.
+    /// </summary>
+    public (int Level, int Exp) GetCityLevel(CityShopConfigExcel city)
+    {
+        var total = Player.InventoryManager?.GetItem(city.ItemID)?.Count ?? 0;
+        var level = 1;
+        var spent = 0;
+        while (level < city.MaxLevel && GameData.CityShopRewardListData.GetValueOrDefault(
+                   city.RewardListGroupID * 100 + level) is { } row && total >= row.TotalItem)
+        {
+            spent = row.TotalItem;
+            level++;
+        }
+
+        return (level, total - spent);
+    }
+
+    public ulong GetCityTaken(int shopId) =>
+        (ulong)Player.PlayerUnlockData!.CityShopTaken.GetValueOrDefault(shopId);
+
+    public async ValueTask<(Retcode retcode, List<ItemData> items)> TakeCityReward(int shopId, int level)
+    {
+        if (!GameData.CityShopConfigData.TryGetValue(shopId, out var city)) return (Retcode.RetShopNotOpen, []);
+        if (level < 1 || level > city.MaxLevel || GameData.CityShopRewardListData.GetValueOrDefault(
+                city.RewardListGroupID * 100 + level) is not { RewardID: > 0 } row) return (Retcode.RetFail, []);
+        if (level > GetCityLevel(city).Level) return (Retcode.RetCityLevelNotMeet, []);
+        var bit = 1L << level;
+        var taken = Player.PlayerUnlockData!.CityShopTaken.GetValueOrDefault(shopId);
+        if ((taken & bit) != 0) return (Retcode.RetCityLevelRewardTaken, []);
+
+        // Recorded before the payout, so a repeated request cannot pay twice; saved together with the items.
+        using var hold = DatabaseHelper.HoldFlush(Player.Uid);
+        Player.PlayerUnlockData.CityShopTaken[shopId] = taken | bit;
+        DatabaseHelper.MarkDirty(Player.Uid);
+        return (Retcode.RetSucc, await Player.InventoryManager!.HandleReward(row.RewardID));
+    }
+
     public async ValueTask<(Retcode retcode, List<ItemData> items)> BuyItem(int shopId, int goodsId, long count)
     {
         GameData.ShopConfigData.TryGetValue(shopId, out var shopConfig);
