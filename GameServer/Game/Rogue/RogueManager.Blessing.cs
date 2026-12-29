@@ -1,5 +1,6 @@
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Rogue;
 using March7thHoney.GameServer.Server.Packet.Send.Rogue;
 using March7thHoney.Proto;
@@ -87,7 +88,11 @@ public partial class RogueManager
     {
         await Player.SendPacket(new PacketSyncRogueBuffHolderChangeScNotify(buffId, level));
         if (RecordHandbook(RogueData.HandbookBuffs, buffId))
+        {
             await Player.SendPacket(new PacketSyncRogueHandbookBuffScNotify(buffId));
+            if (Player.MissionManager != null)
+                await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.RogueUnlockBuff);
+        }
         await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
             RogueActionResultRows.BuffGrant(NHHMEPILLHL.Midkknagofa, 0, buffId, level), DICEONDKEFF.Nlcdgipgfdj));
     }
