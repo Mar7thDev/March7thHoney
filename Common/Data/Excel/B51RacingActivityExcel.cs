@@ -18,7 +18,7 @@ public partial class B51RacingActivityPanelExcel : ExcelResource
     }
 }
 
-[ResourceEntity("ActivityQuestRewardConfig.json")]
+[ResourceEntity("ActivityQuestRewardConfig.json,ActivityQuestRewardConfigLD.json", true, OptionalFileNames = "ActivityQuestRewardConfigLD.json")]
 [MemoryPackable]
 public partial class B51RacingRewardAssociationExcel : ExcelResource
 {
@@ -30,7 +30,7 @@ public partial class B51RacingRewardAssociationExcel : ExcelResource
     public override void Loaded() => B51RacingResourceCatalog.RewardAssociations[ActivityRewardID] = this;
 }
 
-[ResourceEntity("ActivityQuestRewardTab.json")]
+[ResourceEntity("ActivityQuestRewardTab.json,ActivityQuestRewardTabLD.json", true, OptionalFileNames = "ActivityQuestRewardTabLD.json")]
 [MemoryPackable]
 public partial class B51RacingRewardGroupExcel : ExcelResource
 {
@@ -40,7 +40,7 @@ public partial class B51RacingRewardGroupExcel : ExcelResource
     public override void Loaded() => B51RacingResourceCatalog.RewardGroups[QuestTabGroupID] = this;
 }
 
-[ResourceEntity("ActivityQuestRewardData.json")]
+[ResourceEntity("ActivityQuestRewardData.json,ActivityQuestRewardDataLD.json", true, OptionalFileNames = "ActivityQuestRewardDataLD.json")]
 [MemoryPackable]
 public partial class B51RacingRewardTabExcel : ExcelResource
 {
