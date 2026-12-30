@@ -132,7 +132,7 @@ public class ExpeditionBattleManager(PlayerInstance player) : BasePlayerManager(
                 if (!route.SpecialAvatarIDList.Contains(selection.Id)) return (Retcode.RetAvatarNotExist, null);
                 var trial = Player.AvatarManager!.GetTrialAvatarByWorldLevel(selection.Id, Player.Data.WorldLevel);
                 return trial == null ? (Retcode.RetAvatarNotExist, null) : (Retcode.RetSucc, trial);
-            case AvatarType.AvatarFormalType:
+            case AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType:
                 var formal = Player.AvatarManager!.GetFormalAvatar(selection.Id);
                 return formal == null ? (Retcode.RetAvatarNotExist, null) : (Retcode.RetSucc, formal);
             default:
