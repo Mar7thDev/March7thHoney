@@ -76,6 +76,39 @@ public partial class FloorInfo
         return group.AnchorList.Find(info => info.ID == anchorId);
     }
 
+    // Keep the unlock id of each map icon even when a dimension provides a replacement marker.
+    public IEnumerable<(int MappingId, LandingPoint Target)> GetLandingPoints(int dimensionId)
+    {
+        if (CachedTeleports.IsEmpty) yield break;
+        var dimension = DimensionList.Find(x => x.ID == dimensionId);
+        var owners = new Dictionary<int, LandingPoint>();
+        foreach (var groupId in dimension?.GroupIDList ?? [])
+        {
+            if (!Groups.TryGetValue(groupId, out var group) || group.LoadSide != GroupLoadSideEnum.Server) continue;
+            foreach (var prop in group.PropList)
+            {
+                if (prop.IsDelete || prop.IsClientOnly || prop.MappingInfoID <= 0 || prop.AnchorID <= 0 ||
+                    GetAnchorInfo(prop.AnchorGroupID, prop.AnchorID) is not { IsDelete: false } anchor) continue;
+                owners.TryAdd(prop.MappingInfoID, new LandingPoint(groupId, prop, anchor));
+            }
+        }
+
+        var sites = owners.Values.ToLookup(point => point.Site);
+        foreach (var (id, prop) in CachedTeleports)
+        {
+            if (id <= 0 || prop.IsDelete || prop.IsClientOnly) continue;
+            if (owners.TryGetValue(id, out var current))
+            {
+                yield return (id, current);
+                continue;
+            }
+
+            if (GetAnchorInfo(prop.AnchorGroupID, prop.AnchorID) is not { IsDelete: false } anchor) continue;
+            foreach (var owner in sites[(anchor, prop.PropID, prop.ID)].Take(1))
+                if (CachedTeleports.TryGetValue(owner.Marker.MappingInfoID, out var destination))
+                    yield return (id, new LandingPoint(owner.GroupId, destination, anchor));
+        }
+    }
 
     public void OnLoad()
     {
@@ -120,6 +153,11 @@ public partial class FloorInfo
 
         Loaded = true;
     }
+}
+
+public readonly record struct LandingPoint(int GroupId, PropInfo Marker, AnchorInfo Anchor)
+{
+    public (AnchorInfo, int, int) Site => (Anchor, Marker.PropID, Marker.ID);
 }
 
 /// <summary>One GroupInstanceCommonMap row of a runtime floor export (only the fields the server consumes).</summary>

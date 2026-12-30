@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
 using March7thHoney.Util;
@@ -8,6 +9,32 @@ public partial class SceneInstance
 {
     /// <summary>Squared 2D range (same unit as the spring heal) within which a waypoint counts as reached.</summary>
     public const long WaypointReachRangeSq = 25_000_000;
+
+    private Dictionary<int, long> LandingDistances(Position origin, int dimensionId)
+    {
+        var distances = new Dictionary<int, long>();
+        if (FloorInfo == null) return distances;
+        var links = FloorInfo.GetLandingPoints(dimensionId).ToArray();
+        var unlocks = links.GroupBy(link => link.Target.Marker.MappingInfoID)
+            .ToDictionary(group => group.First().Target, group => group.Select(link => link.MappingId).ToImmutableArray());
+
+        foreach (var point in links.Select(link => link.Target).Distinct())
+        {
+            if (!HasUnlockedMarker(unlocks.GetValueOrDefault(point))) continue;
+            var (position, _) = PlaceAnchor(Player, PlaneId, FloorInfo, point.Anchor);
+            var distance = origin.GetFast2dDist(position);
+            if (distance <= WaypointReachRangeSq && distance < distances.GetValueOrDefault(point.GroupId, long.MaxValue))
+                distances[point.GroupId] = distance;
+        }
+        return distances;
+    }
+
+    private bool HasUnlockedMarker(ImmutableArray<int> mappingIds)
+    {
+        foreach (var id in mappingIds)
+            if (Player.IsTeleportUnlocked(FloorId, id)) return true;
+        return false;
+    }
 
     /// <summary>
     ///     Official waypoint unlock: the first time the player reaches a teleport checkpoint (Space Anchor,

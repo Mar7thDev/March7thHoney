@@ -165,7 +165,13 @@ public partial class SceneInstance
         return group;
     }
 
-    public SceneInfo ToProto()
+    private IEnumerable<int> TransferGroupOrder(IEnumerable<int> groupIds, Position origin, int dimensionId)
+    {
+        var distances = LandingDistances(origin, dimensionId);
+        return distances.Count == 0 ? groupIds : groupIds.OrderBy(id => distances.GetValueOrDefault(id, long.MaxValue));
+    }
+
+    public SceneInfo ToProto(bool transfer = false)
     {
         SceneInfo sceneInfo = new()
         {
@@ -219,8 +225,10 @@ public partial class SceneInstance
 
         sceneInfo.EntityGroupList.Add(playerGroupInfo);
 
-        foreach (var groupId in Entities.Values.Select(entity => entity.GroupId).Concat(Groups)
-                     .Where(groupId => groupId != 0).Distinct())
+        var groupIds = Entities.Values.Select(entity => entity.GroupId).Concat(Groups).Where(id => id != 0).Distinct();
+        if (transfer && !IsInstanceRunPlane && Player.Data.Pos is { } origin)
+            groupIds = TransferGroupOrder(groupIds, origin, (int)sceneInfo.DimensionId);
+        foreach (var groupId in groupIds)
             sceneInfo.EntityGroupList.Add(BuildEntityGroupInfo(groupId));
 
         // custom save data and floor saved data
