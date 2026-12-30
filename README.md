@@ -155,11 +155,10 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 - [Oriha](https://github.com/OrihaWeave)
 - Cyrup
 - [Melioli](https://github.com/Melioli)
-- [HuaiAn815](https://github.com/HuaiAn815)
+- [Waisama](https://github.com/Waisama)
 
 ### Contributors
 
-- [Waisama](https://github.com/Waisama)
 - [Glzd001](https://github.com/Glzd001)
 - [jiashenggu](https://github.com/jiashenggu)
 - [Cyt](https://github.com/qinfyy)

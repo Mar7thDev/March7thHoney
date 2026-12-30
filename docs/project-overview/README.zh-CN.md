@@ -141,11 +141,10 @@ publish 输出会带上 `Config/` 中纳入版本控制的默认配置，其中�
 - [Oriha](https://github.com/OrihaWeave)
 - Cyrup
 - [Melioli](https://github.com/Melioli)
-- [HuaiAn815](https://github.com/HuaiAn815)
+- [Waisama](https://github.com/Waisama)
 
 ### 贡献者
 
-- [Waisama](https://github.com/Waisama)
 - [Glzd001](https://github.com/Glzd001)
 - [jiashenggu](https://github.com/jiashenggu)
 - [Cyt](https://github.com/qinfyy)
