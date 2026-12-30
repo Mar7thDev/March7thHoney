@@ -41,6 +41,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
     public static readonly Dictionary<FinishActionTypeEnum, MissionFinishActionHandler> ActionHandlers = [];
     public static readonly Dictionary<MissionFinishTypeEnum, MissionFinishTypeHandler> FinishTypeHandlers = [];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MissionFinishTypeEnum, byte>
+        LoggedMissingFinishTypes = [];
 
     public readonly List<int> SkipSubMissionList = []; // bug
 
@@ -515,11 +517,20 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             {
                 FinishTypeHandlers.TryGetValue(mission.SubMissionInfo.FinishType, out var handler);
                 if (doFinishTypeAction)
+                {
                     if (handler != null)
                         await handler.HandleMissionFinishType(Player, mission.SubMissionInfo, null);
+                    else if (LoggedMissingFinishTypes.TryAdd(mission.SubMissionInfo.FinishType, 0))
+                        Logger.Warn(
+                            $"No finish-type handler for {mission.SubMissionInfo.FinishType} " +
+                            $"(first seen on sub-mission {missionId}, uid {Player.Uid})");
+                }
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.Error(
+                    $"Failed to run finish-type handler {mission.SubMissionInfo.FinishType} " +
+                    $"when accepting sub-mission {missionId} for uid {Player.Uid}: {ex}");
             }
 
         if (SkipSubMissionList.Contains(missionId)) await FinishSubMission(missionId);
