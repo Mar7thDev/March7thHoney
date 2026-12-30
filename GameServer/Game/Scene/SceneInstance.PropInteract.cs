@@ -199,17 +199,32 @@ public partial class SceneInstance
         await ApplyPropInteractFanOut(prop);
 
         // for door unlock
+        var isEnergyBridgeConsole =
+            prop.PropInfo.InitLevelGraph?.Contains("Console02_EnergyBridge_", StringComparison.Ordinal) == true;
         if (prop.PropInfo.UnlockDoorID.Count > 0)
             foreach (var p in prop.PropInfo.UnlockDoorID.SelectMany(id =>
                          GetEntitiesInGroup<EntityProp>(id.Key)
                              .Where(p => id.Value.Contains(p.PropInfo.ID))))
             {
-                // A Shifting Screen's UnlockTarget link names its paired board, which follows the pressed board's
-                // new state (official 4.7: board 72/300001 → 101 ships 72/300003 at 101). Its graph has no Open branch.
-                await p.SetState(p.Excel.PropType == PropTypeEnum.PROP_MAZE_PUZZLE
-                    ? config.TargetState
-                    : PropStateEnum.Open);
+                // Energy-bridge consoles toggle their FlipBridge* links instead of forcing every bridge Open.
+                var targetState = isEnergyBridgeConsole
+                    ? (p.State == PropStateEnum.Open ? PropStateEnum.Closed : PropStateEnum.Open)
+                    // A Shifting Screen's UnlockTarget link names its paired board, which follows the pressed board's
+                    // new state (official 4.7: board 72/300001 → 101 ships 72/300003 at 101). Its graph has no Open branch.
+                    : p.Excel.PropType == PropTypeEnum.PROP_MAZE_PUZZLE
+                        ? config.TargetState
+                        : PropStateEnum.Open;
+                await p.SetState(targetState);
                 await Player.MissionManager!.OnPlayerInteractWithProp();
+            }
+
+        if (isEnergyBridgeConsole && prop.PropInfo.UnlockControllerID.Count > 0)
+            foreach (var paired in prop.PropInfo.UnlockControllerID.SelectMany(id =>
+                         GetEntitiesInGroup<EntityProp>(id.Key)
+                             .Where(p => id.Value.Contains(p.PropInfo.ID))))
+            {
+                if (paired == prop || paired.State == PropStateEnum.Locked) continue;
+                await paired.SetState(config.TargetState);
             }
 
         await ApplySequenceLightPress(prop);
