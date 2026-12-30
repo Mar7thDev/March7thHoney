@@ -9,8 +9,8 @@ public class HandlerQuickStartCocoonStageCsReq : Handler<QuickStartCocoonStageCs
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, QuickStartCocoonStageCsReq req)
     {
-        // Different proto sets may use either Wave or IHIAFPLIPEK for challenge times.
-        var wave = (int)(req.Wave > 0 ? req.Wave : 1);
+        // The 4.8+ client sends multi-attempt calyx counts in HECCOBFBJFI with Wave = 0.
+        var wave = (int)(req.Wave > 0 ? req.Wave : req.HECCOBFBJFI > 0 ? req.HECCOBFBJFI : 1);
         if (wave <= 0) wave = 1;
 
         var battle =

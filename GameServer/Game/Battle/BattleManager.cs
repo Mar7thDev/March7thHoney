@@ -282,8 +282,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         wave = Math.Max(wave, 1);
 
+        var maxWave = config.MaxChallengeCnt > 0 ? config.MaxChallengeCnt : config.MaxWave;
         if (config.StaminaCost <= 0 || wave > Player.Data.Stamina / config.StaminaCost ||
-            config.StageIDList.Count == 0 || (config.MaxWave > 0 && wave > config.MaxWave)) return null;
+            config.StageIDList.Count == 0 || (maxWave > 0 && wave > maxWave)) return null;
         var cost = config.StaminaCost * wave;
 
         List<StageConfigExcel> stageConfigExcels = [];
