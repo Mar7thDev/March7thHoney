@@ -136,8 +136,16 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
 
         foreach (var item in MonsterDropItems) list.ItemList_.Add(item.ToProto());
 
-        foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))
-            list.ItemList_.Add(item.ToProto());
+        // A calyx run with several waves costs the stamina of each wave, so each wave rolls its own drops.
+        var runs = 1;
+        if (CocoonId > 0 && CalyxOverride == null &&
+            GameData.CocoonConfigData.TryGetValue(CocoonId * 100 + WorldLevel, out var cocoon) &&
+            cocoon.MappingInfoID == MappingInfoId && cocoon.StaminaCost > 0 && CocoonWave > 0 &&
+            (long)cocoon.StaminaCost * CocoonWave == StaminaCost)
+            runs = CocoonWave;
+        for (var i = 0; i < runs; i++)
+            foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))
+                list.ItemList_.Add(item.ToProto());
 
         if (CollegeConfigExcel == null ||
             Player.BattleCollegeData?.FinishedCollegeIdList.Contains(CollegeConfigExcel.ID) != false)
