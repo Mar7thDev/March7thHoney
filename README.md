@@ -167,7 +167,7 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 - [blamefire159-debug](https://github.com/blamefire159-debug)
 - [AzureXuanVerse](https://github.com/AzureXuanVerse)
 - [Yuki](https://github.com/Yuki8859)
-- [AcheronWife](https://github.com/AcheronWife)
+- AcheronWife
 - [Yuuki](https://github.com/akbaryahya)
 - [ShuaiyuMiao](https://github.com/ShuaiyuMiao)
 

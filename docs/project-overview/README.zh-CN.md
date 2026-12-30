@@ -153,7 +153,7 @@ publish 输出会带上 `Config/` 中纳入版本控制的默认配置，其中�
 - [blamefire159-debug](https://github.com/blamefire159-debug)
 - [AzureXuanVerse](https://github.com/AzureXuanVerse)
 - [Yuki](https://github.com/Yuki8859)
-- [AcheronWife](https://github.com/AcheronWife)
+- AcheronWife
 - [Yuuki](https://github.com/akbaryahya)
 - [ShuaiyuMiao](https://github.com/ShuaiyuMiao)
 
