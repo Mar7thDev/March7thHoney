@@ -41,6 +41,19 @@ dotnet run --project scripts/GridFightRegression/GridFightRegression.csproj -- -
 - 最终的生产资源加载阶段不得产生任何警告或错误。
 - 完整的生产加载和快照往返。
 
+### 4.8.0 导出缺少楼层文件
+
+正式版资源 `D17667796` 提供了异相仲裁（`30148001`）、虚构叙事（`30148002`）和骰子活动入口（`20581001`）的场景组，但缺少这三层的 `RuntimeFloor` 文件。对应的入口、位面、出生锚点及必要场景组齐全时，原始资源加载器从 `SharedRuntimeGroup` 和 `RuntimeGroup` 建立基础维度的组索引。已有楼层文件优先。仅凭场景组文件无法恢复其他维度或楼层存值的默认值。
+
+单独加载旧缓存不会改变其内容。使用 4.8.0 正式版导出及其配套的发布缓存时，可用 [ResourceCacheFill](../operations/resource-cache-from-client-export.zh-CN.md) 写出并验证新文件。请使用新的输出目录，检查报告中的加载告警和从基础缓存补入的行数。D17667796 实测加载了 713 层，从基础缓存补入 0 行。
+
+```powershell
+dotnet run --project scripts/ResourceCacheFill/ResourceCacheFill.csproj -c Release -- Resources <4.8.0-release-cache> artifacts/scene-fix/Resource.bin artifacts/scene-fix/report
+dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c Release -- --resource-cache artifacts/scene-fix/Resource.bin
+```
+
+切换前核对[登录与场景回归](login-scene-regression.zh-CN.md)结果，保留旧程序和旧缓存以便一并回滚。
+
 ### 可选表
 
 OSBETAWin4.7.51 客户端索引不包含 DialogueDynamicContent、DialogueEvent、GridFightGenderOverride、ItemConfigTrainDynamic、RogueDLCBossBp、RogueWolfGunMiracleTarget、TrainPartyDynamicConfig。它们是没有当前读取方的历史/动态伴随表，或已有基础性别回退的覆盖表，因此按具体文件声明为可选。主 ItemConfig 等必需表不受影响。客户端实际包含的文件仍完整解析；不存在的表不能用空 JSON 补齐。

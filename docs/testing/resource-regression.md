@@ -41,6 +41,19 @@ dotnet run --project scripts/GridFightRegression/GridFightRegression.csproj -- -
 - The final production load must produce no warning or error.
 - The full production load and the snapshot round trip.
 
+### Missing floor files in the 4.8.0 export
+
+The production export `D17667796` includes the scene groups for Anomaly Arbitration (`30148001`), Pure Fiction (`30148002`) and the DiceyDungeon entrance (`20581001`) but omits their `RuntimeFloor` files. When the corresponding entrance, plane, start anchor and required groups exist, the raw loader indexes the base groups from `SharedRuntimeGroup` and `RuntimeGroup`. An existing floor file takes precedence. The group files alone cannot recover alternate dimensions or floor saved-value defaults.
+
+Loading an older cache alone leaves it unchanged. With the 4.8.0 production export and its matching release cache, [ResourceCacheFill](../operations/resource-cache-from-client-export.md) can write and verify a new file. Use a fresh output directory. Check the report for loader warnings and rows imported from the base cache. The D17667796 rebuild loaded 713 floors and needed no rows from the base.
+
+```powershell
+dotnet run --project scripts/ResourceCacheFill/ResourceCacheFill.csproj -c Release -- Resources <4.8.0-release-cache> artifacts/scene-fix/Resource.bin artifacts/scene-fix/report
+dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c Release -- --resource-cache artifacts/scene-fix/Resource.bin
+```
+
+Check the [login and scene regression](login-scene-regression.md) result before switching. Keep the previous program and cache together for rollback.
+
 ### Optional tables
 
 The OSBETAWin4.7.51 client index does not contain DialogueDynamicContent, DialogueEvent, GridFightGenderOverride, ItemConfigTrainDynamic, RogueDLCBossBp, RogueWolfGunMiracleTarget or TrainPartyDynamicConfig. They are historical or dynamic companion tables with no current reader, or override tables that already fall back to the base gender, so each file is declared optional. Required tables such as the main ItemConfig are not affected. Files the client does contain are still parsed in full; a table that does not exist must not be filled with empty JSON.

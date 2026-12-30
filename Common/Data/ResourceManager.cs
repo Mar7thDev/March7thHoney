@@ -305,57 +305,19 @@ public class ResourceManager
                 if (info == null) return;
                 GameData.FloorInfoData[name] = info;
 
-                // Load navmap infos
-                FileInfo navmapFile = new(ResourcePaths.Resource(info.NavmapConfigPath));
-                if (navmapFile.Exists)
-                    LoadJsonFile(navmapFile, navmapFile.Name, false, navmapText =>
-                    {
-                        var navmap = JsonConvert.DeserializeObject<MapInfo>(navmapText);
-                        if (navmap != null)
-                            foreach (var area in navmap.AreaList)
-                            foreach (var section in area.MinimapVolume.Sections)
-                                info.MapSections.Add(section.ID);
-                    });
-
-                // Load group infos sequentially to maintain order
-                foreach (var groupInfo in info.GroupInstanceList)
-                {
-                    if (groupInfo.IsDelete) continue;
-                    if (groupInfo.GroupPath.Contains("_D100")) continue;
-                    FileInfo groupFile = new(ResourcePaths.Resource(groupInfo.GroupPath));
-                    if (!groupFile.Exists) continue;
-
-                    LoadJsonFile(groupFile, groupFile.Name, false, groupText =>
-                    {
-                        var group = JsonConvert.DeserializeObject<GroupInfo>(groupText);
-                        if (group == null) return;
-
-                        group.Id = groupInfo.ID;
-                        // The common map carries the authoritative per-instance SaveType/Category.
-                        info.StampCommonMapFields(group);
-                        info.Groups[groupInfo.ID] = group;
-
-                        // A group graph failure is reported against the group file.
-                        var graphFile = new FileInfo(ResourcePaths.Resource(group.LevelGraph));
-                        if (graphFile.Exists)
-                        {
-                            var graphText = File.ReadAllText(graphFile.FullName).Replace("$type", "Type");
-                            group.LevelGraphConfig = LevelGraphConfigInfo.LoadFromJsonObject(JObject.Parse(graphText));
-                        }
-
-                        group.Load();
-                        // Prop InitLevelGraph fan-out (PropReqInteract) - must run while the props still
-                        // hold their ValueSource / InitLevelGraph (FloorInfo.OnLoad clears both).
-                        PropInteractGraphLoader.Populate(group, ConfigManager.Config.Path.ResourcePath);
-                    });
-                }
-
+                LoadFloorContents(info);
                 if (info.Groups.Count == 0) missingGroupInfos = true;
 
                 StampVariantLiftStates(info);
                 info.OnLoad();
             });
         });
+
+        // The 4.8 production export includes the groups of these three floors but no RuntimeFloor files.
+        // Other orphan group directories may belong to unused or superseded maps.
+        LoadGroupOnlyFloor(3014801, 30148001, [19, 20]);
+        LoadGroupOnlyFloor(3014802, 30148002, [5, 6]);
+        LoadGroupOnlyFloor(2058105, 20581001, [157, 159]);
 
         if (missingGroupInfos)
             Logger.Debug(I18NManager.Translate("Server.ServerInfo.ConfigMissing",
@@ -365,6 +327,105 @@ public class ResourceManager
 
         Logger.Info(I18NManager.Translate("Server.ServerInfo.LoadedItems", GameData.FloorInfoData.Count.ToString(),
             I18NManager.Translate("Word.FloorInfo")));
+    }
+
+    private static void LoadFloorContents(FloorInfo info)
+    {
+        // Load navmap infos
+        FileInfo navmapFile = new(ResourcePaths.Resource(info.NavmapConfigPath));
+        if (navmapFile.Exists)
+            LoadJsonFile(navmapFile, navmapFile.Name, false, navmapText =>
+            {
+                var navmap = JsonConvert.DeserializeObject<MapInfo>(navmapText);
+                if (navmap != null)
+                    foreach (var area in navmap.AreaList)
+                    foreach (var section in area.MinimapVolume.Sections)
+                        info.MapSections.Add(section.ID);
+            });
+
+        // Load group infos sequentially to maintain order
+        foreach (var groupInfo in info.GroupInstanceList)
+        {
+            if (groupInfo.IsDelete) continue;
+            if (groupInfo.GroupPath.Contains("_D100")) continue;
+            FileInfo groupFile = new(ResourcePaths.Resource(groupInfo.GroupPath));
+            if (!groupFile.Exists) continue;
+
+            LoadJsonFile(groupFile, groupFile.Name, false, groupText =>
+            {
+                var group = JsonConvert.DeserializeObject<GroupInfo>(groupText);
+                if (group == null) return;
+
+                group.Id = groupInfo.ID;
+                // The common map carries the authoritative per-instance SaveType/Category.
+                info.StampCommonMapFields(group);
+                info.Groups[groupInfo.ID] = group;
+
+                // A group graph failure is reported against the group file.
+                var graphFile = new FileInfo(ResourcePaths.Resource(group.LevelGraph));
+                if (graphFile.Exists)
+                {
+                    var graphText = File.ReadAllText(graphFile.FullName).Replace("$type", "Type");
+                    group.LevelGraphConfig = LevelGraphConfigInfo.LoadFromJsonObject(JObject.Parse(graphText));
+                }
+
+                group.Load();
+                // Prop InitLevelGraph fan-out (PropReqInteract) - must run while the props still
+                // hold their ValueSource / InitLevelGraph (FloorInfo.OnLoad clears both).
+                PropInteractGraphLoader.Populate(group, ConfigManager.Config.Path.ResourcePath);
+            });
+        }
+    }
+
+    /// <summary>
+    ///     Indexes the base groups available in a partial export. An authored floor always takes precedence.
+    ///     The unsuffixed groups belong to the base dimension. No alternate dimensions or saved values can be
+    ///     recovered from the group files alone.
+    /// </summary>
+    private static void LoadGroupOnlyFloor(int entranceId, int floorId, int[] requiredGroups)
+    {
+        if (!GameData.MapEntranceData.TryGetValue(entranceId, out var entrance) || entrance.FloorID != floorId ||
+            !GameData.MazePlaneData.ContainsKey(entrance.PlaneID)) return;
+
+        var name = $"P{entrance.PlaneID}_F{floorId}";
+        if (GameData.FloorInfoData.ContainsKey(name) ||
+            File.Exists(ResourcePaths.Resource($"Config/LevelOutput/RuntimeFloor/{name}.json"))) return;
+
+        var groups = new SortedDictionary<int, FloorGroupInfo>();
+        var prefix = $"LevelGroup_{name}_G";
+        foreach (var source in new[] { "SharedRuntimeGroup", "RuntimeGroup" })
+        {
+            var relative = $"Config/LevelOutput/{source}/Groups_{name}";
+            var directory = ResourcePaths.Resource(relative);
+            if (!Directory.Exists(directory)) continue;
+            foreach (var path in Directory.EnumerateFiles(directory, $"{prefix}*.json"))
+            {
+                // A numeric suffix excludes dimension variants such as G160_D1001.
+                var suffix = Path.GetFileNameWithoutExtension(path)[prefix.Length..];
+                if (!int.TryParse(suffix, out var id) || id <= 0) continue;
+                // A manifest is needed to disambiguate two definitions for the same group.
+                if (!groups.TryAdd(id, new FloorGroupInfo { ID = id, GroupPath = $"{relative}/{Path.GetFileName(path)}" }))
+                    return;
+            }
+        }
+
+        if (!groups.ContainsKey(1) || !requiredGroups.All(groups.ContainsKey)) return;
+        var map = $"Config/LevelOutput/Map/MapInfo_{name}.json";
+        var floor = new FloorInfo
+        {
+            FloorID = floorId,
+            GroupInstanceList = [.. groups.Values],
+            NavmapConfigPath = File.Exists(ResourcePaths.Resource(map)) ? map : "",
+            DimensionList = [new FloorDimensionInfo { GroupIndexList = [.. Enumerable.Range(0, groups.Count)] }]
+        };
+        LoadFloorContents(floor);
+        // G1 carries the PlayerStart anchor on all three floors. The arena also has a second, unrelated start in G2.
+        if (floor.Groups.Count != groups.Count || floor.GetAnchorInfo(1, 1) is not { Name: "PlayerStart", IsDelete: false })
+            return;
+        floor.StartAnchorID = 1;
+        foreach (var reference in floor.GroupInstanceList) reference.Name = floor.Groups[reference.ID].GroupName;
+        floor.OnLoad();
+        GameData.FloorInfoData.TryAdd(name, floor);
     }
 
     /// <summary>
