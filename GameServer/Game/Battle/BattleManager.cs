@@ -349,19 +349,22 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return battleInstance;
     }
 
-    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config)
+    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config, int challengeCount = 1)
     {
         if (Player.BattleInstance != null) return null;
-        if (Player.Data.Stamina < config.StaminaCost) return null;
+
+        var runs = Math.Max(challengeCount, 1);
+        if (config.StaminaCost <= 0 || runs > Player.Data.Stamina / config.StaminaCost ||
+            config.MaxChallengeCnt > 0 && runs > config.MaxChallengeCnt) return null;
 
         GameData.StageConfigData.TryGetValue(config.StageID, out var stageConfig);
         if (stageConfig == null) return null;
 
         BattleInstance battleInstance = new(Player, Player.LineupManager!.GetCurLineup()!, [stageConfig])
         {
-            StaminaCost = config.StaminaCost,
+            StaminaCost = config.StaminaCost * runs,
             WorldLevel = config.WorldLevel,
-            CocoonWave = 1,
+            CocoonWave = runs,
             MappingInfoId = config.MappingInfoID
         };
 
