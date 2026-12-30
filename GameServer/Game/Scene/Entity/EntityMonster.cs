@@ -177,9 +177,9 @@ public class EntityMonster(
         if (removeFromScene) IsAlive = false;
 
         GameData.MonsterDropData.TryGetValue(MonsterData.ID * 10 + Scene.Player.Data.WorldLevel, out var dropData);
-        if (dropData == null) return [];
-        var dropItems = dropData.CalculateDrop();
-        await Scene.Player.InventoryManager!.AddItems(dropItems, sendPacket);
+        // Some story monsters have no MonsterDrop row at any world level. Their defeat still drives the level.
+        var dropItems = dropData?.CalculateDrop() ?? [];
+        if (dropItems.Count > 0) await Scene.Player.InventoryManager!.AddItems(dropItems, sendPacket);
 
         // TODO: Rogue support
         // call mission handler; a GM-spawned copy borrows a real monster's group/instance and must not count as it
