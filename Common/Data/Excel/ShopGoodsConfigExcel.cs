@@ -14,6 +14,7 @@ public partial class ShopGoodsConfigExcel : ExcelResource
     public int ItemCount { get; set; }
     public List<int> CurrencyList { get; set; } = [];
     public List<int> CurrencyCostList { get; set; } = [];
+    public int LimitTimes { get; set; }
 
     [JsonIgnore] public Dictionary<int, int> CostList { get; set; } = [];
 
@@ -33,13 +34,14 @@ public partial class ShopGoodsConfigExcel : ExcelResource
         shopConfig.Goods.Add(this);
     }
 
-    public Goods ToProto()
+    public Goods ToProto(int buyTimes = 0)
     {
         return new Goods
         {
             EndTime = uint.MaxValue,
             GoodsId = (uint)GoodsID,
-            ItemId = (uint)ItemID
+            ItemId = (uint)ItemID,
+            BuyTimes = (uint)buyTimes
         };
     }
 }

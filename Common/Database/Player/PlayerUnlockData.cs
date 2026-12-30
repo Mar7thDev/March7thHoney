@@ -18,4 +18,7 @@ public class PlayerUnlockData : BaseDatabaseDataHelper
 
     // World shop (ShopID) -> claimed reputation level rewards, bit N = level N.
     public Dictionary<int, long> CityShopTaken { get; set; } = [];
+
+    // Shop purchase counts (GoodsID -> times bought) for goods with LimitTimes > 0.
+    public Dictionary<int, int> ShopGoodsBought { get; set; } = [];
 }
