@@ -205,7 +205,11 @@ internal static class StarFightRegression
             var quit = await Send(CmdIds.PVEBattleResultCsReq, Result(hard.BattleInfo, BattleEndStatus.BattleEndQuit, 6));
             check("a quit does not submit the claimed perfect wave count",
                 Update(quit) == null && !Done(6060101) && player.BattleInstance == null);
-            var attempt = await Start(100, 2, team);
+            var upgraded = team.Select(member => member.Clone()).ToArray();
+            upgraded[1].AvatarType = AvatarType.AvatarUpgradeAvailableType;
+            var attempt = await Start(100, 2, upgraded);
+            check("StarFight accepts an own avatar the client offers at full level", attempt is { Retcode: 0, BattleInfo: not null });
+            if (attempt.BattleInfo == null) return;
             var partial = Result(attempt.BattleInfo, BattleEndStatus.BattleEndLose, 4, 6);
             partial.Stt.EndReason = BattleEndReason.TurnLimit;
             var partialRecord = Update(await Send(CmdIds.PVEBattleResultCsReq, partial));

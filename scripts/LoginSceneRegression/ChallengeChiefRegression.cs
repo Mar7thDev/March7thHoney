@@ -152,7 +152,11 @@ internal static class ChallengeChiefRegression
                 lost is { EKFDEEHCKDH: false } && manager.Data.Challenges.Count == 0 &&
                 manager.Data.DiscoveredMonsterGroups.Count == 0);
             await Send(CmdIds.ILKKBOOJKJK);
-            var quit = await Begin(601, main);
+            var upgraded = main.Clone();
+            upgraded.AvatarType = AvatarType.AvatarUpgradeAvailableType;
+            var quit = await Begin(601, upgraded);
+            check("Ember Hunt accepts an own avatar the client offers at full level",
+                quit.BattleAvatarList.Single().Id == 1001);
             await Send(CmdIds.PVEBattleResultCsReq, Result(quit, BattleEndStatus.BattleEndQuit, 0, 0));
             check("quitting an Ember Hunt clears the transient encounter", (await Query()).IODKLFENPAL == 0);
 
