@@ -8,16 +8,16 @@ namespace March7thHoney.GameServer.Game.Tutorial;
 
 /// <summary>
 ///     Tutorial state rules for the mission-enabled server. The client drives tutorials (UnlockTutorialCsReq when
-///     one becomes relevant, FinishTutorialCsReq when it clears); the server persists every transition and, where
-///     it cannot guarantee a tutorial's finish trigger will ever fire, refuses to let it open.
+///     one becomes relevant, FinishTutorialCsReq when it clears); the server persists every transition and, on login,
+///     closes an open tutorial whose finish it cannot guarantee.
 /// </summary>
 /// <remarks>
 ///     An open tutorial holds player input until its finish trigger fires. With the story enabled three shapes
 ///     froze players until logout: an EnterBattle-only finish (2012 → battle 20002004 never produced), a
 ///     FinishMainMission finish on a chapter never reached (3006 → 1000511), and an empty finish list without
-///     AutoFinish (4003). <see cref="CanClose" /> classifies a tutorial by its config finish conditions; an
-///     un-closable one is answered TUTORIAL_FINISH on unlock so it never grabs input, and a persisted UNLOCK that
-///     fails the check is repaired to FINISH on the next GetTutorial.
+///     AutoFinish (4003). <see cref="CanClose" /> classifies a tutorial by its config finish conditions, and a
+///     persisted UNLOCK that fails the check is repaired to FINISH on the next GetTutorial. Refusing it earlier does
+///     nothing: the client starts the tutorial before it asks for the unlock.
 /// </remarks>
 public static class TutorialHelper
 {
@@ -31,6 +31,26 @@ public static class TutorialHelper
     {
         if (!player.MissionEnabled || player.TutorialData == null || player.TutorialData.Tutorials.Count > 0) return;
         foreach (var id in SeedFinishedTutorials) player.TutorialData.Tutorials[id] = TutorialStatus.TutorialFinish;
+
+        // An account that played before its tutorials were recorded has passed the ones its finished missions open. Left
+        // out, the client starts them all wherever the player stands: 2012 locks the controls and then points the camera
+        // at an anchor of its own mission area, which throws on any other map and never unlocks them.
+        foreach (var config in GameData.TutorialDataData.Values)
+            if (config.TriggerParams.Any(trigger => trigger.TriggerType == "FinishMainMission" &&
+                                                    int.TryParse(trigger.TriggerParam, out var mission) &&
+                                                    player.MissionManager?.GetMainMissionStatus(mission) ==
+                                                    MissionPhaseEnum.Finish))
+                player.TutorialData.Tutorials[config.TutorialID] = TutorialStatus.TutorialFinish;
+    }
+
+    /// <summary>Reports the open tutorials that could never close as finished, so a login always frees the player.</summary>
+    public static void CloseStuckTutorials(PlayerInstance player)
+    {
+        if (player.TutorialData is not { } data) return;
+        foreach (var id in data.Tutorials.Where(entry => entry.Value == TutorialStatus.TutorialUnlock)
+                     .Select(entry => entry.Key).ToList())
+            if (!CanClose(player, id))
+                data.Tutorials[id] = TutorialStatus.TutorialFinish;
     }
 
     /// <summary>Persists a tutorial status; a finished tutorial stays finished.</summary>
@@ -61,7 +81,7 @@ public static class TutorialHelper
     }
 
     /// <summary>
-    ///     Whether the server can safely leave the tutorial open: every finish condition must be one the client
+    ///     Whether the server can safely let the tutorial restart on login: every finish condition must be one the client
     ///     or the mission system demonstrably fires.
     /// </summary>
     public static bool CanClose(PlayerInstance player, int tutorialId)

@@ -1474,6 +1474,36 @@ GameData.TutorialDataData[99000004] = SyntheticTutorial(99000004, false, "Finish
 Check("TutorialFinish recursion takes strictness from the target tutorial's own triggers",
     !TutorialClosesWith(99000001, 1000511, MissionPhaseEnum.Accept) && TutorialClosesWith(99000003, 1000511, MissionPhaseEnum.Accept));
 foreach (var id in new[] { 99000001, 99000002, 99000003, 99000004 }) GameData.TutorialDataData.Remove(id);
+// A fresh account only reaches the tutorials its finished missions already opened, and a login frees an open one
+// whose finish cannot fire (2012 froze the controls after login).
+var seedPlayer = new PlayerInstance(60099);
+await seedPlayer.InitializeAsync();
+seedPlayer.MissionManager!.Data.EnableMissionOverride = true;
+seedPlayer.MissionManager.Data.SetMainMissionStatus(10999101, MissionPhaseEnum.Finish);
+GameData.TutorialDataData[99000011] = SyntheticTutorial(99000011, false, "EnterBattle", "20002004");
+GameData.TutorialDataData[99000012] = new TutorialDataExcel
+{
+    TutorialID = 99000012,
+    TriggerParams = [new TutorialTriggerParam { TriggerType = "FinishMainMission", TriggerParam = "10999101" }],
+    FinishTriggerParams = [new TutorialTriggerParam { TriggerType = "FinishMainMission", TriggerParam = "10999101" }]
+};
+GameData.TutorialDataData[99000013] = new TutorialDataExcel
+{
+    TutorialID = 99000013,
+    TriggerParams = [new TutorialTriggerParam { TriggerType = "FinishMainMission", TriggerParam = "10999102" }],
+    FinishTriggerParams = [new TutorialTriggerParam { TriggerType = "FinishMainMission", TriggerParam = "10999102" }]
+};
+TutorialHelper.SeedFreshAccount(seedPlayer);
+Check("a fresh account seeds the tutorials its finished missions opened, not the others",
+    seedPlayer.TutorialData!.Tutorials.GetValueOrDefault(99000012) == TutorialStatus.TutorialFinish &&
+    !seedPlayer.TutorialData.Tutorials.ContainsKey(99000013));
+seedPlayer.TutorialData.Tutorials[99000011] = TutorialStatus.TutorialUnlock;
+seedPlayer.TutorialData.Tutorials[99000012] = TutorialStatus.TutorialUnlock;
+TutorialHelper.CloseStuckTutorials(seedPlayer);
+Check("login closes an open tutorial that can never finish and keeps a closable one open",
+    seedPlayer.TutorialData.Tutorials[99000011] == TutorialStatus.TutorialFinish &&
+    seedPlayer.TutorialData.Tutorials[99000012] == TutorialStatus.TutorialUnlock);
+foreach (var id in new[] { 99000011, 99000012, 99000013 }) GameData.TutorialDataData.Remove(id);
 
 var floorPlayer = new PlayerInstance(60089);
 await floorPlayer.InitializeAsync();

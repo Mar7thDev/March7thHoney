@@ -14,7 +14,7 @@ public partial class TutorialDataExcel : ExcelResource
     public bool CanInterrupt { get; set; }
     public List<TutorialTriggerParam> TriggerParams { get; set; } = [];
 
-    /// <summary>What closes the tutorial once open; evaluated by TutorialHelper.CanClose before an unlock is granted.</summary>
+    /// <summary>What closes the tutorial once open; any one is enough, and the script can also end by itself.</summary>
     public List<TutorialTriggerParam> FinishTriggerParams { get; set; } = [];
 
     public override int GetId()

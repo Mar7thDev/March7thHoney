@@ -19,12 +19,9 @@ public class HandlerGetTutorialCsReq : PlayerHandler
         // (1xxx) are opened by the client itself and persisted from then on.
         TutorialHelper.SeedFreshAccount(player);
 
-        // Auto-repair: a persisted UNLOCK the server can never finish would hold player input forever
-        // (tutorials 2012/3006/4003 froze players until logout) - report and persist FINISH instead.
-        var tutorials = player.TutorialData!.Tutorials;
-        foreach (var id in tutorials.Where(kv => kv.Value == TutorialStatus.TutorialUnlock).Select(kv => kv.Key).ToList())
-            if (!TutorialHelper.CanClose(player, id))
-                tutorials[id] = TutorialStatus.TutorialFinish;
+        // The client restarts an open tutorial on login unless its RestoreType is AutoFinish, so one that cannot
+        // close would hold player input after every login (3006, 4003): those are reported finished.
+        TutorialHelper.CloseStuckTutorials(player);
 
         await connection.SendPacket(new PacketGetTutorialScRsp(player));
     }
