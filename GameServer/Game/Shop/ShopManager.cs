@@ -38,6 +38,9 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
     public ulong GetCityTaken(int shopId) =>
         (ulong)Player.PlayerUnlockData!.CityShopTaken.GetValueOrDefault(shopId);
 
+    public int GetGoodsBuyTimes(int goodsId) =>
+        (Player.PlayerUnlockData!.ShopGoodsBought ?? []).GetValueOrDefault(goodsId);
+
     public async ValueTask<(Retcode retcode, List<ItemData> items)> TakeCityReward(int shopId, int level)
     {
         if (!GameData.CityShopConfigData.TryGetValue(shopId, out var city)) return (Retcode.RetShopNotOpen, []);
@@ -100,10 +103,19 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
             _ => (itemConfig.PileLimit > 0 ? itemConfig.PileLimit : DefaultMaxBuyCount, Retcode.RetFail)
         };
         if (count < 1) return (Retcode.RetFail, []);
+        var bought = Player.PlayerUnlockData!.ShopGoodsBought?.GetValueOrDefault(goods.GoodsID) ?? 0;
+        if (goods.LimitTimes > 0 && bought + count > goods.LimitTimes) return (Retcode.RetBuyTimesLimit, []);
         if (count > maxCount) return (limitRetcode, []);
 
         var costs = goods.CostList.Where(cost => cost.Value != 0).Select(cost => (cost.Key, (long)cost.Value * count));
         if (!await inventory.TryRemoveItems(costs)) return (Retcode.RetItemNotEnough, []);
+
+        if (goods.LimitTimes > 0)
+        {
+            Player.PlayerUnlockData.ShopGoodsBought ??= [];
+            Player.PlayerUnlockData.ShopGoodsBought[goods.GoodsID] = bought + (int)count;
+            DatabaseHelper.MarkDirty(Player.Uid);
+        }
 
         var items = new List<ItemData>();
         if (itemConfig.ItemMainType is ItemMainTypeEnum.Equipment or ItemMainTypeEnum.Relic)
