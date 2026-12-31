@@ -474,6 +474,19 @@ Check("a negative use count grants nothing", useRetcode == Retcode.RetItemNotEno
 (useRetcode, rewards) = await inventory.UseItem(GiftPack, 1);
 Check("using an owned item consumes it and grants its reward", useRetcode == Retcode.RetSucc &&
                                                                 Owned(GiftPack) == 1 && Owned(RewardMaterial) == 5);
+SetBalance(0, 0, (GiftPack, 5));
+(useRetcode, rewards) = await inventory.UseItem(GiftPack, 4);
+Check("using several items at once grants the reward of each", useRetcode == Retcode.RetSucc && Owned(GiftPack) == 1 &&
+    Owned(RewardMaterial) == 20 && rewards?.Sum(item => item.Count) == 20);
+// The packs of shop 900 open on purchase, up to eight in one request.
+GameData.ItemUseDataData[GiftPack].IsAutoUse = true;
+goods.ItemID = GiftPack;
+SetBalance(1000, 0);
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 5);
+Check("several packs bought at once are all opened", retcode == Retcode.RetSucc && player.Data.Hcoin == 200 &&
+    Owned(GiftPack) == 0 && Owned(RewardMaterial) == 25 && bought.Sum(item => item.Count) == 25);
+goods.ItemID = Output;
+GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
 
 // Mission completion through ConsumeMissionItem must validate the sub before debiting materials.
 {
