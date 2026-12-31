@@ -4,6 +4,7 @@ using March7thHoney.Data.Config.Task;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Player;
 using March7thHoney.Enums.Avatar;
+using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
 using March7thHoney.Enums.Task;
 using March7thHoney.GameServer.Game.Mission;
@@ -151,6 +152,54 @@ Check("the button keeps its client-only scope after the asynchronous task",
     probe.StateAfterButton == PropStateEnum.Closed);
 Check("the graph resumes after the asynchronous callback and applies its own state",
     prop.State == PropStateEnum.Open);
+
+// A treasure chest that a PropState sub expects in ChestUsed must be revealed as ChestClosed and left for the
+// player's interact; placing it straight on ChestUsed hides the chest and closes the sub before it can be opened.
+var chestGroup = new GroupInfo { Id = 52, SaveType = SaveTypeEnum.Reset };
+var chestExcel = new MazePropExcel
+{
+    ID = 300006,
+    PropType = PropTypeEnum.PROP_TREASURE_CHEST,
+    PropStateList =
+        [PropStateEnum.ChestLocked, PropStateEnum.ChestClosed, PropStateEnum.ChestUsed, PropStateEnum.Hidden]
+};
+var chestInfo = new PropInfo
+{
+    ID = 300006,
+    PropID = 300006,
+    InitLevelGraph = "Config/Level/Props/Test/InitLevelGraph_Chest.json",
+    State = PropStateEnum.Hidden
+};
+var chest = new EntityProp(scene, chestExcel, chestGroup, chestInfo)
+{
+    GroupId = 52,
+    InstId = 300006,
+    State = PropStateEnum.Hidden
+};
+scene.Entities[2] = chest;
+var chestSub = new SubMissionData(940001)
+{
+    MainMissionId = 1,
+    SubMissionInfo = new SubMissionInfo
+    {
+        ID = 940001,
+        FinishType = MissionFinishTypeEnum.PropState,
+        ParamInt1 = 52,
+        ParamInt2 = 300006,
+        ParamInt3 = (int)PropStateEnum.ChestUsed,
+        LevelFloorID = 9981
+    }
+};
+await levelTask.ApplyMissionPropState(chestSub);
+Check("a hidden treasure chest that a PropState sub wants in ChestUsed is revealed as ChestClosed",
+    chest.State == PropStateEnum.ChestClosed);
+await levelTask.ApplyMissionPropState(chestSub);
+Check("an already revealed treasure chest is not forced to ChestUsed by a scene rebuild",
+    chest.State == PropStateEnum.ChestClosed);
+chest.State = PropStateEnum.ChestLocked;
+await levelTask.ApplyMissionPropState(chestSub);
+Check("a locked treasure chest that a PropState sub wants in ChestUsed is revealed as ChestClosed",
+    chest.State == PropStateEnum.ChestClosed);
 
 Console.WriteLine($"Mission graph regression checks: {checks}, failures: {failures.Count}");
 return failures.Count == 0 ? 0 : 1;
