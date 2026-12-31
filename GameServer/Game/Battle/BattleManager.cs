@@ -282,8 +282,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         wave = Math.Max(wave, 1);
 
+        if (config.StaminaCost <= 0 || wave > Player.Data.Stamina / config.StaminaCost ||
+            config.StageIDList.Count == 0 || (config.MaxWave > 0 && wave > config.MaxWave)) return null;
         var cost = config.StaminaCost * wave;
-        if (Player.Data.Stamina < cost) return null;
 
         List<StageConfigExcel> stageConfigExcels = [];
         for (var i = 0; i < wave; i++)
@@ -295,7 +296,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             stageConfigExcels.Add(stageConfig);
         }
 
-        if (stageConfigExcels.Count == 0) return null;
+        if (stageConfigExcels.Count != wave) return null;
 
         BattleInstance battleInstance = new(Player, Player.LineupManager!.GetCurLineup()!, stageConfigExcels)
         {
