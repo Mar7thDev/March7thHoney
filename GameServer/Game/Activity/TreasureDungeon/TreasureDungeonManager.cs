@@ -77,7 +77,7 @@ public sealed partial class TreasureDungeonManager(PlayerInstance player) : Base
             foreach (var member in request.AvatarList)
             {
                 var trial = member.AvatarType == AvatarType.AvatarTrialType;
-                if (member.AvatarType is not (AvatarType.AvatarTrialType or AvatarType.AvatarFormalType) ||
+                if (member.AvatarType is not (AvatarType.AvatarTrialType or AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType) ||
                     trial && !rule.Trials.Contains(member.AvatarId) ||
                     !TryAddMember(run, member.AvatarId, trial)) return Invalid;
                 run.Selected.Add(member.AvatarId);

@@ -106,7 +106,7 @@ public sealed class StarFightManager(PlayerInstance player) : BasePlayerComponen
                 BaseAvatarInfo? avatar;
                 switch (member.AvatarType)
                 {
-                    case AvatarType.AvatarFormalType:
+                    case AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType:
                         avatar = avatars.GetFormalAvatar(id);
                         if (avatar != null && id != avatar.AvatarId && id != avatar.BaseAvatarId)
                             return (Retcode.RetAvatarNotExist, null);

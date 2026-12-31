@@ -23,7 +23,7 @@ public sealed partial class BoxingClubManager
     {
         if (members.Count == 0) return Retcode.RetChallengeLineupEmpty;
         if (members.Count > GameConstants.MAX_LINEUP_AVATAR_COUNT) return Retcode.RetReqParaInvalid;
-        if (members.Any(member => member.AvatarType is not (AvatarType.AvatarTrialType or AvatarType.AvatarFormalType)))
+        if (members.Any(member => member.AvatarType is not (AvatarType.AvatarTrialType or AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType)))
             return Retcode.RetChallengeLineupAvatarTypeInvalid;
         if (members.Any(member => member.AvatarId is 0 or > int.MaxValue) ||
             members.DistinctBy(member => member.AvatarId).Count() != members.Count) return Retcode.RetReqParaInvalid;
