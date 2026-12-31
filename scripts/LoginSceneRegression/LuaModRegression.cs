@@ -67,6 +67,8 @@ internal static class LuaModRegression
             string Lua(IEnumerable<(ushort Id, byte[] Body)> frames) => string.Join('\n', frames
                 .Where(frame => frame.Id == CmdIds.ClientDownloadDataScNotify)
                 .Select(frame => ClientDownloadDataScNotify.Parser.ParseFrom(frame.Body).DownloadData.Data.ToStringUtf8()));
+            LuaFight Request(TimeSpan age) =>
+                new() { ModId = "arena", EventId = ArenaEvent, RequestedAt = DateTime.UtcNow - age };
             async Task<bool> Announced() => Lua(await capture(() => LuaModEngine.OnBattleEndAsync(player,
                     player.BattleInstance ?? throw new InvalidOperationException("Missing battle."),
                     new PVEBattleResultCsReq { EndStatus = BattleEndStatus.BattleEndWin })))
@@ -101,6 +103,11 @@ internal static class LuaModRegression
                 await Boss($"lv={LuaModEngine.MaxFightLevel}", $"hp={LuaModEngine.MaxFightHp}") == "" &&
                 battles.PendingLuaFight is { Level: LuaModEngine.MaxFightLevel, Hp: LuaModEngine.MaxFightHp });
 
+            check("an unknown monster or avatar is refused, 0 included",
+                await Mod("boss", "0") == Range("Game.Command.Mod.FightUnknownMonster", 0) &&
+                await Mod("boss", $"{Cocolia}", "vs", "0") == Range("Game.Command.Mod.FightMissingAvatar", 0) &&
+                await Mod("avatars", "1001", "vs", "0") == Range("Game.Command.Mod.FightMissingAvatar", 0));
+
             check("a stage that does not start drops the request",
                 await EnterStage(1) != 0 && player.BattleInstance == null && battles.PendingLuaFight == null);
             await Boss();
@@ -109,6 +116,10 @@ internal static class LuaModRegression
             scene.GameModeType = overworld;
             check("a fight asked for in the overworld does not start in a run entered since",
                 movedAway != 0 && player.BattleInstance == null && battles.PendingLuaFight == null);
+            battles.PendingLuaFight = Request(TimeSpan.FromMinutes(2));
+            check("a request older than a minute does not take over the event's own battle",
+                await EnterStage(ArenaEvent) == 0 && player.BattleInstance is { LuaFight: null });
+            player.BattleInstance = null;
             check("the event's own battle is an ordinary one after a fight that did not start",
                 await EnterStage(ArenaEvent) == 0 &&
                 player.BattleInstance is { LuaFight: null, CustomWaves: null, CustomLevel: 0 } && !await Announced());
@@ -143,12 +154,21 @@ internal static class LuaModRegression
             check("the scripts are sent again after five seconds and then after twice the time",
                 !await Resent(TimeSpan.FromSeconds(4)) && await Resent(TimeSpan.FromSeconds(6)) &&
                 !await Resent(TimeSpan.FromSeconds(9)) && await Resent(TimeSpan.FromSeconds(11)));
+            check("a client that is still loading never waits longer than half a minute for the next resend",
+                await Resent(TimeSpan.FromSeconds(21)) && !await Resent(TimeSpan.FromSeconds(29)) &&
+                await Resent(TimeSpan.FromSeconds(31)) && await Resent(TimeSpan.FromSeconds(31)));
             var resends = session.ModResends;
-            while (resends <= LuaModEngine.MaxModResends && await Resent(hour)) resends++;
+            while (resends <= LuaModEngine.MaxModResends && await Resent(TimeSpan.FromSeconds(31))) resends++;
             check("a client that never confirms the scripts stops getting them",
                 resends == LuaModEngine.MaxModResends && session.ModsSentAt == null);
             await capture(() => LuaModEngine.SendClientModsAsync(player));
             check("a new login or reload starts the resends over", session.ModResends == 0 && await Resent(hour));
+            battles.PendingLuaFight = Request(TimeSpan.FromSeconds(5));
+            var held = !await Resent(hour);
+            battles.PendingLuaFight = Request(TimeSpan.FromSeconds(20));
+            check("a fight that a client without the scripts did not start holds the resends back only briefly",
+                held && await Resent(hour));
+            battles.PendingLuaFight = null;
             session.HasModForms = true;
             check("a client that confirmed the scripts does not get them again", !await Resent(hour));
         }

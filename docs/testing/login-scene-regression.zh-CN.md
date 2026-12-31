@@ -190,8 +190,9 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 
 - `/mod boss` 在 Town、Maze、Train、TownRoom 以外的所有场景类型、副本进行中和战斗中都被拒绝。在大世界里发起的对战，玩家进入模拟宇宙一类的场景后不会再开始。
 - `lv=` 超出 1–100、`hp=` 超出 1–1000000000、小数和文字都被拒绝，并提示允许的范围。
+- 不存在的怪物和玩家没有的角色都被拒绝，包括 ID `0`。
 - 关卡没能开始的请求不留下任何东西：同一事件的下一场战斗是普通战斗，结束时不提示胜负。用 `/mod stop` 退出的对战也没有胜负。
-- 客户端脚本里的回报地址由 `HttpServer.PublicBaseUrl` 得出。未确认的脚本按逐次加长的间隔重发，模组对战中不重发，最多 `LuaModEngine.MaxModResends` 次；重新登录或重新加载后重新计数。
+- 客户端脚本里的回报地址由 `HttpServer.PublicBaseUrl` 得出。未确认的脚本按逐次加长、最长半分钟的间隔重发，模组对战中不重发，最多 `LuaModEngine.MaxModResends` 次；重新登录或重新加载后重新计数。发起后客户端一直没有开始的对战，只会让重发推迟几秒。
 
 ### 宠物
 

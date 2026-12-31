@@ -190,8 +190,9 @@ Code: `scripts/LoginSceneRegression/LuaModRegression.cs`. It runs the scripts of
 
 - `/mod boss` is refused in every scene type other than Town, Maze, Train and TownRoom, while a raid is running and during a battle. A fight asked for in the overworld does not start after the player moved into a run.
 - `lv=` and `hp=` outside 1–100 and 1–1000000000, fractions and text are refused with the accepted range.
+- An unknown monster and a character the player does not own are refused, the ID `0` included.
 - A request whose stage does not start leaves nothing behind: the next battle of the same event is an ordinary one and its end announces no winner. A fight left with `/mod stop` has no winner either.
-- The client scripts carry the report address built from `HttpServer.PublicBaseUrl`. Unconfirmed scripts are sent again with a growing wait, not during a mod fight, and at most `LuaModEngine.MaxModResends` times; a new login or reload starts over.
+- The client scripts carry the report address built from `HttpServer.PublicBaseUrl`. Unconfirmed scripts are sent again with a wait that grows to half a minute, not during a mod fight, and at most `LuaModEngine.MaxModResends` times; a new login or reload starts over. A requested fight that the client never starts holds them back for a few seconds only.
 
 ### Pets
 

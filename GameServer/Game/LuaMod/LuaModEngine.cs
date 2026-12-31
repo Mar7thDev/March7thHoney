@@ -32,10 +32,16 @@ public static class LuaModEngine
     private static readonly string[] RuntimeFiles = ["runtime.client.lua", "forms.client.lua"];
     private const string ReadyReport = "ready";
 
-    // The first resend comes after five seconds and every further one after twice the time, about five minutes in all.
-    // A client that has not answered by then cannot reach the report address.
-    public const int MaxModResends = 6;
+    // The first resend comes after five seconds and every further one after twice the time, but at the latest after half
+    // a minute: a client that loads slowly takes no script until it is done, and then waits for the next resend. After
+    // about five minutes in all, a client that has not answered cannot reach the report address.
+    public const int MaxModResends = 12;
     private static readonly TimeSpan FirstResendDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongestResendDelay = TimeSpan.FromSeconds(30);
+
+    // How long a requested fight holds the resends back. The client asks for the stage as soon as it gets the signal,
+    // so an older request met a client without the scripts, which needs them all the more.
+    private static readonly TimeSpan FightStartTime = TimeSpan.FromSeconds(10);
 
     /// <summary>
     ///     The levels and the health <c>player:fight</c> accepts: the level curve of ordinary stages ends at 100, and the
@@ -270,15 +276,15 @@ public static class LuaModEngine
             foreach (var wave in ReadArray(waveTable))
                 if (wave.TryRead<LuaTable>(out var monsters))
                     waves.Add(ReadArray(monsters).Select(id => id.Read<int>()).ToList());
-        var unknown = waves.SelectMany(ids => ids).FirstOrDefault(id => !GameData.MonsterConfigData.ContainsKey(id));
-        if (unknown != 0)
-            return (null, I18NManager.Translate("Game.Command.Mod.FightUnknownMonster", unknown.ToString()));
+        foreach (var id in waves.SelectMany(ids => ids))
+            if (!GameData.MonsterConfigData.ContainsKey(id))
+                return (null, I18NManager.Translate("Game.Command.Mod.FightUnknownMonster", id.ToString()));
         var avatars = request["avatars"].TryRead<LuaTable>(out var avatarTable)
             ? ReadArray(avatarTable).Select(id => id.Read<int>()).ToList()
             : [];
-        var missing = avatars.FirstOrDefault(id => player.AvatarManager?.GetFormalAvatar(id) == null);
-        if (missing != 0)
-            return (null, I18NManager.Translate("Game.Command.Mod.FightMissingAvatar", missing.ToString()));
+        foreach (var id in avatars)
+            if (player.AvatarManager?.GetFormalAvatar(id) == null)
+                return (null, I18NManager.Translate("Game.Command.Mod.FightMissingAvatar", id.ToString()));
         return (new LuaFight
         {
             ModId = mod.Id, EventId = ReadInt(request, "event"), Waves = waves, AvatarIds = avatars,
@@ -502,7 +508,7 @@ public static class LuaModEngine
     public static async Task ResendUnconfirmedAsync(PlayerInstance player)
     {
         if (player.Connection?.ClientLua is not { HasModForms: false, ModsSentAt: { } sent } session ||
-            DateTime.UtcNow - sent <= FirstResendDelay * (1 << session.ModResends) || IsInModFight(player)) return;
+            DateTime.UtcNow - sent <= ResendDelay(session.ModResends) || IsInModFight(player)) return;
         if (session.ModResends >= MaxModResends)
         {
             session.ModsSentAt = null;
@@ -515,9 +521,16 @@ public static class LuaModEngine
         await PushClientModsAsync(player);
     }
 
+    private static TimeSpan ResendDelay(int resends)
+    {
+        var delay = FirstResendDelay * (1 << resends);
+        return delay < LongestResendDelay ? delay : LongestResendDelay;
+    }
+
     // Loading the runtime again unloads every mod, and with it the rules of a fight that is running or about to start.
     private static bool IsInModFight(PlayerInstance player) =>
-        player.BattleInstance?.LuaFight != null || player.BattleManager?.PendingLuaFight is { IsExpired: false };
+        player.BattleInstance?.LuaFight != null || player.BattleManager?.PendingLuaFight is { } fight &&
+        DateTime.UtcNow - fight.RequestedAt < FightStartTime;
 
     // Only now can the client show the characters that use a form or an ExRank of a mod.
     private static async Task OnClientReadyAsync(int uid)

@@ -23,9 +23,9 @@ public sealed class LuaFight
 {
     // The client asks for the stage at once. When it does not, the player's next battle of the event is an ordinary one.
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(60);
-    private readonly DateTime _requestedAt = DateTime.UtcNow;
 
-    public bool IsExpired => DateTime.UtcNow - _requestedAt > Lifetime;
+    public DateTime RequestedAt { get; init; } = DateTime.UtcNow;
+    public bool IsExpired => DateTime.UtcNow - RequestedAt > Lifetime;
     public required string ModId { get; init; }
     public required int EventId { get; init; }
 
