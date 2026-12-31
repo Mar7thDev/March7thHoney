@@ -31,6 +31,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         Player.QuestManager!.OnBattleStart(battleInstance);
     }
 
+    // FarmElementConfig.ID of the last Stagnant Shadow started from the guide or fought again.
+    private int _lastFarmElementId;
+
     public StageConfigExcel? NextBattleStageConfig { get; set; }
     public List<int> NextBattleMonsterIds { get; set; } = [];
 
@@ -133,6 +136,8 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
                 {
                     mazeBuff = new MazeBuff((int)avatarExcel.DamageType, 1, index);
                     mazeBuff.DynamicValues.Add("SkillIndex", isSkill ? 2 : 1);
+                    battleInstance.OpenedOnWeakness =
+                        HitsWeakness(avatarExcel.DamageType.ToString(), battleInstance.Stages);
                 }
             }
             else
@@ -268,6 +273,13 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return null;
     }
 
+    /// <summary>
+    ///     Number of attempts a cocoon or Stagnant Shadow request asks for. The 4.8+ client sends it in HECCOBFBJFI and
+    ///     leaves wave at 0; older ones send it as wave.
+    /// </summary>
+    public static int RequestedRuns(uint wave, uint challengeCount) =>
+        (int)Math.Clamp(wave > 0 ? wave : challengeCount, 1, int.MaxValue);
+
     public async ValueTask<BattleInstance?> StartCocoonStage(int cocoonId, int wave, int worldLevel)
     {
         if (Player.BattleInstance != null) return null;
@@ -280,8 +292,10 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         wave = Math.Max(wave, 1);
 
+        var maxWave = config.MaxChallengeCnt > 0 ? config.MaxChallengeCnt : config.MaxWave;
+        if (config.StaminaCost <= 0 || wave > Player.Data.Stamina / config.StaminaCost ||
+            config.StageIDList.Count == 0 || (maxWave > 0 && wave > maxWave)) return null;
         var cost = config.StaminaCost * wave;
-        if (Player.Data.Stamina < cost) return null;
 
         List<StageConfigExcel> stageConfigExcels = [];
         for (var i = 0; i < wave; i++)
@@ -293,7 +307,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             stageConfigExcels.Add(stageConfig);
         }
 
-        if (stageConfigExcels.Count == 0) return null;
+        if (stageConfigExcels.Count != wave) return null;
 
         BattleInstance battleInstance = new(Player, Player.LineupManager!.GetCurLineup()!, stageConfigExcels)
         {
@@ -326,21 +340,47 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return battleInstance;
     }
 
-    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config)
+    /// <summary>
+    ///     The shadow a ReEnterLastElementStage request means. The request names only the stage, which two shadows can
+    ///     share (1129 and 1903 in the 4.8.0 table) while each pays its own material. The shadow activated on the map
+    ///     decides, then the last one started here; the stage table answers for the rest.
+    /// </summary>
+    public FarmElementConfigExcel? ResolveFarmElementStage(int stageId)
+    {
+        if (!GameData.FarmElementConfigData.TryGetValue(stageId, out var row)) return null;
+
+        var activatedId = Player.SceneInstance?.Entities.GetValueOrDefault((int)Player.ActiveFarmElementEntityId) is
+            EntityMonster activated
+            ? activated.Info.FarmElementID
+            : 0;
+        foreach (var id in new[] { activatedId, _lastFarmElementId })
+            if (FarmElementConfigExcel.Find(id, row.WorldLevel) is { } named && named.StageID == stageId)
+                return named;
+        return row;
+    }
+
+    /// <param name="sourceEntityId">The shadow activated on the map, or 0 for a fight started from the guide.</param>
+    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config, int challengeCount = 1,
+        int sourceEntityId = 0)
     {
         if (Player.BattleInstance != null) return null;
-        if (Player.Data.Stamina < config.StaminaCost) return null;
+
+        var runs = Math.Max(challengeCount, 1);
+        if (config.StaminaCost <= 0 || runs > Player.Data.Stamina / config.StaminaCost ||
+            config.MaxChallengeCnt > 0 && runs > config.MaxChallengeCnt) return null;
 
         GameData.StageConfigData.TryGetValue(config.StageID, out var stageConfig);
         if (stageConfig == null) return null;
 
         BattleInstance battleInstance = new(Player, Player.LineupManager!.GetCurLineup()!, [stageConfig])
         {
-            StaminaCost = config.StaminaCost,
+            StaminaCost = config.StaminaCost * runs,
             WorldLevel = config.WorldLevel,
-            CocoonWave = 1,
+            CocoonWave = runs,
+            FarmSourceEntityId = sourceEntityId,
             MappingInfoId = config.MappingInfoID
         };
+        _lastFarmElementId = config.ID;
 
         var avatarList = Player.LineupManager!.GetCurLineup()!.BaseAvatars!.Select(item =>
                 Player.SceneInstance!.AvatarInfo.Values.FirstOrDefault(x => x.AvatarInfo.BaseAvatarId == item.BaseAvatarId))
@@ -384,6 +424,14 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return (Retcode.RetSucc, battleInstance);
     }
 
+    /// <summary>Whether any enemy of the battle's opening waves is weak to the element.</summary>
+    public static bool HitsWeakness(string element, IEnumerable<StageConfigExcel> stages) =>
+        stages.Where(stage => stage.MonsterList.Count > 0)
+            .Select(stage => stage.MonsterList[0])
+            .SelectMany(wave => new[] { wave.Monster0, wave.Monster1, wave.Monster2, wave.Monster3, wave.Monster4 })
+            .Any(id => GameData.MonsterConfigData.TryGetValue(id, out var monster) &&
+                       monster.StanceWeakList?.Contains(element) == true);
+
     public async ValueTask EndBattle(PVEBattleResultCsReq req)
     {
 
@@ -406,8 +454,12 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         {
             case BattleEndStatus.BattleEndWin:
                 RecordArchiveMonsters(battle);
-                if (battle.EntityMonsters.Count == 0)
-                    battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId);
+                // A shadow fought from the guide is not the one standing on the map: that one must neither disappear
+                // nor pay its own drop. Fighting on from the map only concerns the shadow the player activated.
+                if (battle.EntityMonsters.Count == 0 && battle.FarmSourceEntityId != 0)
+                    battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId)
+                        .Where(monster => battle.FarmSourceEntityId is not { } source || monster.EntityId == source)
+                        .ToList();
 
                 // Drops
                 var farmEntityId = (int)Player.ActiveFarmElementEntityId;
@@ -506,6 +558,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             req.Stt.BattleAvatarList.Any(avatar =>
                 avatar.AvatarType is AvatarType.AvatarAssistType or AvatarType.AvatarReturnAssistType))
             await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.WinBattleWithAssistAvatarCnt);
+        if (!battle.IsGmSpawnedEncounter && battle.OpenedOnWeakness &&
+            req.EndStatus == BattleEndStatus.BattleEndWin)
+            await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.ExcellentEnterBattleAndWin);
         await battle.TriggerOnBattleEnd();
 
         // Only a won trial battle clears the trial. The clear notifies and the return scene go out before the

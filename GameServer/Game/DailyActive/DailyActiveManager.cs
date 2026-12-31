@@ -1,3 +1,4 @@
+using March7thHoney.Configuration;
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
@@ -37,6 +38,8 @@ public class DailyActiveManager(PlayerInstance player) : BasePlayerComponent(pla
     ///     eligible; no Excel column holds the number.
     /// </summary>
     public const int DailyQuestCount = 8;
+
+    private static DailyTrainingOption Options => ConfigManager.Config.ServerOption.DailyTraining;
 
     /// <summary>Virtual item paid by the daily quests.</summary>
     public const int DailyActivePointItemId = 23;
@@ -109,6 +112,8 @@ public class DailyActiveManager(PlayerInstance player) : BasePlayerComponent(pla
     /// </summary>
     public List<int> EligibleQuests()
     {
+        if (Options.RequireMissions && Player.MissionManager is not { Enabled: true }) return [];
+
         var level = Player.Data.Level;
         var pool = new SortedSet<int>();
         foreach (var row in GameData.DailyQuestData.Values)
@@ -121,6 +126,7 @@ public class DailyActiveManager(PlayerInstance player) : BasePlayerComponent(pla
                     pool.Add(questId);
         }
 
+        pool.ExceptWith(Options.ExcludedQuests);
         return [.. pool];
     }
 
@@ -139,7 +145,7 @@ public class DailyActiveManager(PlayerInstance player) : BasePlayerComponent(pla
     private async ValueTask RollQuests(bool sync)
     {
         var seed = DailySeededShuffle.Seed(Player.Uid, Data.DayKey, Data.Nonce);
-        Data.QuestIds = DailySeededShuffle.Pick(EligibleQuests(), DailyQuestCount, seed);
+        Data.QuestIds = DailySeededShuffle.Pick(EligibleQuests(), Options.ValidQuestCount(), seed);
         MarkDirty();
         await ApplyQuestSet(sync);
     }
@@ -250,7 +256,10 @@ public class DailyActiveManager(PlayerInstance player) : BasePlayerComponent(pla
     private async ValueTask<List<ItemData>> GrantTierReward(DailyActiveTier tier)
     {
         if (tier.RewardId == 0 || Player.InventoryManager == null) return [];
-        return await Player.InventoryManager.HandleReward(tier.RewardId);
+        var items = new List<ItemData>();
+        for (var i = 0; i < Options.ValidRewardMultiplier(); i++)
+            items.AddRange(await Player.InventoryManager.HandleReward(tier.RewardId));
+        return items;
     }
 
     public List<DailyActivityInfo> BuildLevelList()

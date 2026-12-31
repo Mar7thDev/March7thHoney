@@ -1,3 +1,5 @@
+using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.Mission.FinishType.Handler;
 using March7thHoney.Data;
 using March7thHoney.Database.Inventory;
 using March7thHoney.GameServer.Game.Scene;
@@ -107,10 +109,15 @@ public partial class InventoryManager
                         await info.AddBuff(new SceneBuff(useConfig.MazeBuffID2, 1, info.AvatarInfo.AvatarId));
         }
 
+        // Every used item pays: five portions of Fuel restore five times its power.
         if (GameData.ItemUseDataData.TryGetValue(dataId, out var useData))
-            foreach (var rewardId in useData.UseParam)
-                resItemDatas.AddRange(await HandleReward(rewardId, true));
+            for (var i = 0; i < count; i++)
+                foreach (var rewardId in useData.UseParam)
+                    resItemDatas.AddRange(await HandleReward(rewardId, true));
 
+        if (Player.MissionManager != null)
+            await Player.MissionManager.HandleFinishType(MissionFinishTypeEnum.UseItemWithType,
+                new ItemUsed(itemConfig.ItemSubType));
         return (Retcode.RetSucc, resItemDatas);
     }
 }

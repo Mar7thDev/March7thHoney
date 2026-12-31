@@ -2,11 +2,11 @@
 
 <a href="https://github.com/Mar7thDev/March7thHoney"><img src="docs/assets/banner.svg" alt="March7thHoney" width="100%" /></a>
 
-[Quick start](#quick-start) · [Features](#features) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Discord](https://discord.gg/CyreneEchoes)
+[Quick start](#quick-start) · [Features](#features) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Discord](https://discord.gg/versezero)
 
 <a href="https://github.com/Mar7thDev/March7thHoney/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mar7thDev/March7thHoney/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=for-the-badge&labelColor=161b33&color=ff8fb1" alt="CI" /></a>
 <a href="https://github.com/Mar7thDev/March7thHoney/stargazers"><img src="https://img.shields.io/github/stars/Mar7thDev/March7thHoney?logo=github&logoColor=white&style=for-the-badge&labelColor=161b33&color=ff8fb1" alt="Stars" /></a>
-<a href="https://discord.gg/CyreneEchoes"><img src="https://img.shields.io/badge/Discord-Join-7fd8ff?logo=discord&logoColor=white&style=for-the-badge&labelColor=161b33" alt="Discord" /></a>
+<a href="https://discord.gg/versezero"><img src="https://img.shields.io/badge/Discord-Join-7fd8ff?logo=discord&logoColor=white&style=for-the-badge&labelColor=161b33" alt="Discord" /></a>
 
 English | [简体中文](docs/project-overview/README.zh-CN.md) | [繁體中文](docs/project-overview/README.zh-TW.md) | [日本語](docs/project-overview/README.ja-JP.md)
 
@@ -141,7 +141,7 @@ and the conventions for commits and pull requests. Report vulnerabilities privat
 - Check the server logs under your configured log path.
 - `/scene reload` solves most scene problems.
 - If behavior looks inconsistent after updating, clear the runtime cache and data and retest with a fresh account.
-- Community support: <https://discord.gg/CyreneEchoes>
+- Community support: <https://discord.gg/versezero>
 
 ## Credits
 

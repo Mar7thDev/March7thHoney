@@ -1,3 +1,4 @@
+using March7thHoney.Util;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
@@ -34,7 +35,8 @@ public partial class InventoryManager
                 break;
             case VirtualItemEnum.DailyActivePoint:
                 // Daily active points: today's window, not a stored item.
-                Player.GetComponentOrDefault<DailyActiveManager>()?.AddPoint(count);
+                Player.GetComponentOrDefault<DailyActiveManager>()?.AddPoint(count *
+                    ConfigManager.Config.ServerOption.DailyTraining.ValidPointMultiplier());
                 break;
         }
 

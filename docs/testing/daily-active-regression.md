@@ -34,6 +34,7 @@ Options:
 - `ServerOption.DailyResetHour` outside the range is clamped to 0–23.
 - The time zone offset is the one in force at that moment, so daylight saving time does not move the reset.
 - The weekly reset is Monday at the reset hour in that zone: the universe score week, the Divergent Universe weekly panel and the cake week, which is renewed once it has passed.
+- `ServerOption.DailyTraining`: `QuestCount` (8), `PointMultiplier` (1), `RewardMultiplier` (1) `ExcludedQuests` (empty) and `RequireMissions` (false: tasks are also rolled with missions off).
 
 ### Quest draw
 
@@ -69,6 +70,7 @@ Options:
 ### Trailblaze EXP of a farming run
 
 - A won calyx, Cavern of Corrosion, Stagnant Shadow or Echo of War, settled by the real battle end, pays the table's Trailblaze EXP once per run, also where the world level row lists no items.
+- Such a world level pays the materials of the nearest lower level that lists drops, or else of the nearest higher one: calyxes and Stagnant Shadows at world level 6 give materials, once per attempt, and world level 3 pays its own row.
 
 ### Daily missions
 

@@ -76,6 +76,12 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     // CocoonConfig.ID of a calyx / cavern / echo-of-war battle; 0 for everything else (including farm elements,
     // which also set CocoonWave). Read by the CocoonFinish / FarmTypeCocoonFinish / AnyCocoonFinish handlers.
     public int CocoonId { get; set; }
+    /// <summary>
+    ///     Null unless the battle is a Stagnant Shadow stage started without a scene monster. Otherwise the entity of the
+    ///     shadow the player activated on the map, or 0 when the fight came from the guide and has no such entity.
+    /// </summary>
+    public int? FarmSourceEntityId { get; set; }
+
     public int MappingInfoId { get; set; }
     public int RoundLimit { get; set; }
     public int StageId { get; set; } = stages.Count > 0 ? stages[0].StageID : 0; // Set to 0 when hit monster
@@ -109,6 +115,9 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     public Dictionary<int, BattleTargetList> BattleTargets { get; set; } = [];
     public BattleCollegeConfigExcel? CollegeConfigExcel { get; set; }
     public PVEBattleResultCsReq? BattleResult { get; set; }
+    /// <summary>An avatar opened the battle with an element one of its enemies is weak to.</summary>
+    public bool OpenedOnWeakness { get; set; }
+
     public bool IsTournRogue { get; set; }
     public bool IsTrialActivityBattle { get; set; }
     public GridFightSession? GridFightContext { get; set; }
@@ -142,6 +151,8 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
             GameData.CocoonConfigData.TryGetValue(CocoonId * 100 + WorldLevel, out var cocoon) &&
             cocoon.MappingInfoID == MappingInfoId && cocoon.StaminaCost > 0 && CocoonWave > 0 &&
             (long)cocoon.StaminaCost * CocoonWave == StaminaCost)
+            runs = CocoonWave;
+        else if (CocoonId == 0 && CalyxOverride == null && CocoonWave > 1 && StaminaCost > 0)
             runs = CocoonWave;
         for (var i = 0; i < runs; i++)
             foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))

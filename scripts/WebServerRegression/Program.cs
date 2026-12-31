@@ -202,6 +202,36 @@ manager.CommandInfo[probeInfo.Name] = probeInfo;
 generated[probeInfo.Name] = new GeneratedCommand(probeInfo, probe, [],
     new GeneratedCommandMethod("Probe", [], (_, arg) => probe.Run(arg)));
 
+// A request without a handler warns the operator once, and only for a logged-in player's client. The connection has no
+// transport, so the empty answer itself is not sent.
+{
+    March7thHoneyConnection.InitPacketNameMap();
+    var previousLog = Logger.CurrentLogFile;
+    var warningLog = new FileInfo(Path.Combine(scratch, "unhandled-requests.log"));
+    Logger.SetLogFile(warningLog);
+    var answer = typeof(Connection).Assembly.GetType("March7thHoney.GameServer.Server.UnhandledRequestResponder")!
+        .GetMethod("SendEmptyResponseAsync")!;
+    async Task Ask(TestConnection from, int opcode) =>
+        await (Task)answer.Invoke(null, [from, (ushort)opcode])!;
+    var online = new TestConnection(10003);
+    var beforeLogin = new TestConnection(10004) { State = SessionStateEnum.WAITING_FOR_TOKEN };
+    await Ask(beforeLogin, CmdIds.PlayerLoginFinishCsReq);
+    await Ask(online, CmdIds.GetTutorialCsReq);
+    await Ask(online, CmdIds.GetNpcTakenRewardCsReq);
+    await Ask(online, CmdIds.GetFirstTalkNpcCsReq);
+    await Ask(online, CmdIds.GetNpcTakenRewardCsReq);
+    await Task.Delay(TimeSpan.FromSeconds(4)); // Requests are collected for three seconds.
+    if (previousLog != null) Logger.SetLogFile(previousLog);
+    var warnings = File.ReadAllLines(warningLog.FullName)
+        .Where(line => line.Contains("[WARN]") && line.Contains("CsReq")).ToList();
+    Check("requests without a handler are reported together in one warning", warnings.Count == 1 &&
+        warnings[0].Contains(" 2 ") && warnings[0].Contains(nameof(CmdIds.GetNpcTakenRewardCsReq)) &&
+        warnings[0].Contains(nameof(CmdIds.GetFirstTalkNpcCsReq)));
+    Check("requests before login and deliberately unanswered ones are not reported",
+        warnings.All(line => !line.Contains(nameof(CmdIds.PlayerLoginFinishCsReq)) &&
+                             !line.Contains(nameof(CmdIds.GetTutorialCsReq))));
+}
+
 var terminalTarget = new TestConnection(10001);
 var webTarget = new TestConnection(fixtureUid);
 connections.Add(1, terminalTarget);

@@ -19,7 +19,7 @@ public partial class MechCraftActivityPanelExcel : ExcelResource
     }
 }
 
-[ResourceEntity("ActivityQuestRewardConfig.json")]
+[ResourceEntity("ActivityQuestRewardConfig.json,ActivityQuestRewardConfigLD.json", true, OptionalFileNames = "ActivityQuestRewardConfigLD.json")]
 [MemoryPackable]
 public partial class MechCraftRewardAssociationExcel : ExcelResource
 {
@@ -36,7 +36,7 @@ public partial class MechCraftRewardAssociationExcel : ExcelResource
     }
 }
 
-[ResourceEntity("ActivityQuestRewardTab.json")]
+[ResourceEntity("ActivityQuestRewardTab.json,ActivityQuestRewardTabLD.json", true, OptionalFileNames = "ActivityQuestRewardTabLD.json")]
 [MemoryPackable]
 public partial class MechCraftRewardGroupExcel : ExcelResource
 {
@@ -51,7 +51,7 @@ public partial class MechCraftRewardGroupExcel : ExcelResource
     }
 }
 
-[ResourceEntity("ActivityQuestRewardData.json")]
+[ResourceEntity("ActivityQuestRewardData.json,ActivityQuestRewardDataLD.json", true, OptionalFileNames = "ActivityQuestRewardDataLD.json")]
 [MemoryPackable]
 public partial class MechCraftRewardTabExcel : ExcelResource
 {

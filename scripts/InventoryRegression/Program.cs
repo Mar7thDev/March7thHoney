@@ -27,6 +27,7 @@ using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
+using March7thHoney.GameServer.Server.Packet.Send.Shop;
 using March7thHoney.Internationalization;
 using March7thHoney.Kcp;
 using March7thHoney.Kcp.KcpSharp;
@@ -446,6 +447,19 @@ Check("a negative use count grants nothing", useRetcode == Retcode.RetItemNotEno
 (useRetcode, rewards) = await inventory.UseItem(GiftPack, 1);
 Check("using an owned item consumes it and grants its reward", useRetcode == Retcode.RetSucc &&
                                                                 Owned(GiftPack) == 1 && Owned(RewardMaterial) == 5);
+SetBalance(0, 0, (GiftPack, 5));
+(useRetcode, rewards) = await inventory.UseItem(GiftPack, 4);
+Check("using several items at once grants the reward of each", useRetcode == Retcode.RetSucc && Owned(GiftPack) == 1 &&
+    Owned(RewardMaterial) == 20 && rewards?.Sum(item => item.Count) == 20);
+// The packs of shop 900 open on purchase, up to eight in one request.
+GameData.ItemUseDataData[GiftPack].IsAutoUse = true;
+goods.ItemID = GiftPack;
+SetBalance(1000, 0);
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 5);
+Check("several packs bought at once are all opened", retcode == Retcode.RetSucc && player.Data.Hcoin == 200 &&
+    Owned(GiftPack) == 0 && Owned(RewardMaterial) == 25 && bought.Sum(item => item.Count) == 25);
+goods.ItemID = Output;
+GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
 
 // Mission completion through ConsumeMissionItem must validate the sub before debiting materials.
 {
@@ -499,6 +513,111 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
     var drops = await inventory.HandleMappingInfo(7777, 1);
     Check("a run credits that EXP once", player.Data.Exp - expBefore == 200 &&
         drops.Count == 1 && drops[0] is { ItemId: 22, Count: 200 });
+
+    // World levels 0, 1, 4 and 6 list nothing; the others pay as many materials as their level.
+    GameData.CocoonConfigData[777801] = new CocoonConfigExcel { ID = 7778, MappingInfoID = 7778 };
+    for (var level = 0; level <= 6; level++)
+        new MappingInfoExcel
+        {
+            ID = 7778, WorldLevel = level,
+            DisplayItemList = level is 2 or 3 or 5
+                ? [new MappingInfoItem(22, 150), new MappingInfoItem(RewardMaterial, level)]
+                : []
+        }.Loaded();
+    foreach (var (level, source) in new[] { (0, 2), (1, 2), (2, 2), (3, 3), (4, 3), (5, 5), (6, 5) })
+    {
+        SetBalance(0, 0);
+        expBefore = player.Data.Exp;
+        drops = await inventory.HandleMappingInfo(7778, level);
+        Check($"a run at world level {level} pays the drops of level {source} once",
+            Owned(RewardMaterial) == source && player.Data.Exp - expBefore == 150 && drops.Count == 2 &&
+            drops.Single(item => item.ItemId == RewardMaterial).Count == source);
+    }
+
+    Check("a stage without drops at any world level has no row to borrow",
+        InventoryManager.DropRow(7777, 6) is { WorldLevel: 6 } && InventoryManager.DropRow(7779, 6) == null);
+}
+
+// --- World shop reputation ---------------------------------------------------------------------------------------------
+{
+    const int CityShop = 401, Reputation = 900050, CityReward = 900051;
+    Item(Reputation, ItemMainTypeEnum.Material);
+    Item(CityReward, ItemMainTypeEnum.Material);
+    GameData.RewardDataData[CityReward] = new RewardDataExcel { RewardID = CityReward, ItemID_1 = CityReward, Count_1 = 5 };
+    new CityShopConfigExcel
+        { ShopID = CityShop, RewardListGroupID = 401, ItemID = Reputation, MaxLevel = 3 }.Loaded();
+    new CityShopRewardListExcel { GroupID = 401, Level = 1, TotalItem = 10 }.Loaded();
+    new CityShopRewardListExcel { GroupID = 401, Level = 2, TotalItem = 90, RewardID = CityReward }.Loaded();
+    new CityShopRewardListExcel { GroupID = 401, Level = 3, TotalItem = 90, RewardID = CityReward }.Loaded();
+    GameData.ShopConfigData[CityShop] = new ShopConfigExcel
+        { ShopID = CityShop, ShopType = 401, Goods = [new ShopGoodsConfigExcel { GoodsID = 1, ItemID = Material }] };
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.PlayerUnlockData))!.SetValue(player,
+        DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerUnlockData>(player.Uid));
+    var shops = player.ShopManager!;
+    March7thHoney.Proto.Shop Listed() => GetShopListScRsp.Parser.ParseFrom(new PacketGetShopListScRsp(401, player).Data).ShopList[0];
+
+    SetBalance(0, 0, (Reputation, 9));
+    var city = GameData.CityShopConfigData[CityShop];
+    Check("level 1 cannot claim the level 2 reward", shops.GetCityLevel(city) == (1, 9) &&
+        (await shops.TakeCityReward(CityShop, 2)).retcode == Retcode.RetCityLevelNotMeet);
+    Check("a level without a reward cannot be claimed",
+        (await shops.TakeCityReward(CityShop, 1)).retcode == Retcode.RetFail);
+    SetBalance(0, 0, (Reputation, 100));
+    var taken = await shops.TakeCityReward(CityShop, 3);
+    Check("reaching a level pays its reward", shops.GetCityLevel(city) == (3, 10) &&
+        taken.retcode == Retcode.RetSucc && Owned(CityReward) == 5 && shops.GetCityTaken(CityShop) == 8);
+    Check("a level reward is paid once",
+        (await shops.TakeCityReward(CityShop, 3)).retcode == Retcode.RetCityLevelRewardTaken &&
+        Owned(CityReward) == 5);
+    Check("the shop list carries level, EXP and the claimed levels",
+        Listed() is { CityLevel: 3, CityExp: 10, CityTakenLevelReward: 8 });
+
+    // A database from before these rewards has rows but no such column.
+    using var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}");
+    db.Open();
+    using (var drop = db.CreateCommand())
+    {
+        drop.CommandText = "alter table UnlockData drop column CityShopTaken";
+        drop.ExecuteNonQuery();
+    }
+
+    var store = EntityStores.Map[typeof(PlayerUnlockData)];
+    store.EnsureTable(db);
+    var older = store.LoadAll(db).OfType<PlayerUnlockData>().Single(row => row.Uid == player.Uid);
+    Check("an unlock row from before the reward column loads with nothing claimed and can be saved",
+        older.CityShopTaken.Count == 0 && older.HeadIcons.SequenceEqual(player.PlayerUnlockData!.HeadIcons));
+    older.CityShopTaken[CityShop] = 8;
+    store.Update(db, older);
+    Check("the added column keeps a claim", store.LoadAll(db).OfType<PlayerUnlockData>()
+        .Single(row => row.Uid == player.Uid).CityShopTaken.GetValueOrDefault(CityShop) == 8);
+}
+
+// --- Stagnant Shadow lookup --------------------------------------------------------------------------------------------
+{
+    // 4.8.0 FarmElementConfig: shadows 1129 and 1903 share stages 1012290-1012296, and 1903 is the later row.
+    foreach (var id in new[] { 1129, 1903 })
+        for (var level = 0; level <= 6; level++)
+            new FarmElementConfigExcel
+                { ID = id, MappingInfoID = id, WorldLevel = level, StaminaCost = 30, StageID = 1012290 + level }.Loaded();
+    bool Found(int id, int level) => FarmElementConfigExcel.Find(id, level) is { StageID: var stage } row &&
+        row.MappingInfoID == id && stage == 1012290 + level;
+    Check("shadows that share their stages are found by ID and world level",
+        Enumerable.Range(0, 7).All(level => Found(1129, level) && Found(1903, level)));
+    Check("a stage number, an unknown shadow or an unknown world level finds nothing",
+        FarmElementConfigExcel.Find(1012290, 0) == null && FarmElementConfigExcel.Find(1130, 0) == null &&
+        FarmElementConfigExcel.Find(1129, 7) == null && FarmElementConfigExcel.Find(1128, 10) == null);
+
+    // ResourceCache registers the formatters a snapshot needs.
+    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ResourceCache).TypeHandle);
+    GameDataSnapshot Cached() => MemoryPackSerializer.Deserialize<GameDataSnapshot>(
+        MemoryPackSerializer.Serialize(GameData.CreateSnapshot()))!;
+    var older = Cached();
+    GameData.ApplySnapshot(Cached());
+    Check("the resource cache keeps both shadows", Found(1129, 6) && Found(1903, 6));
+    older.ActivityRuntimeData!.FarmElementByIdData = null;
+    GameData.ApplySnapshot(older);
+    Check("a cache without the index still finds every shadow of the stage table",
+        Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");

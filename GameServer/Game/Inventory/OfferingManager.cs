@@ -1,6 +1,7 @@
 using March7thHoney.Data;
 using March7thHoney.Database;
 using March7thHoney.Database.Inventory;
+using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.Offering;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
@@ -91,6 +92,7 @@ public class OfferingManager(PlayerInstance player) : BasePlayerManager<Offering
         }
 
         await Player.InventoryManager!.RemoveItem(item.ItemId, item.Count - exp);
+        await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.OfferingLevel);
 
         return (Retcode.RetSucc, offering);
     }

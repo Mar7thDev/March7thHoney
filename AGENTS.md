@@ -38,7 +38,7 @@ The project is mostly C# on .NET 10 and its solution is `March7thHoney.sln`; onl
 | `CONTRIBUTING.md`, `SECURITY.md` | The contribution process and how to report a vulnerability; each has a `.zh-CN.md` translation |
 | `global.json`, `Directory.Build.props`, `Directory.Packages.props` | Repository-level build configuration: the minimum SDK version, default properties shared by every project and centrally managed NuGet package versions |
 | `.editorconfig`, `.gitattributes` | Editor formatting conventions, and how Git handles line endings and binary files |
-| `.github/workflows/ci.yml` | CI: a Release build with warnings as errors and the regressions that need no private resources; a push to `main` or a version tag also publishes self-contained builds for three platforms |
+| `.github/workflows/ci.yml` | CI: a Release build with warnings as errors and the regressions that need no private resources; a push to `main` or `4.8`, or a `v*` or `prod-*` tag, also publishes self-contained builds for three platforms |
 
 ## Environment, build and run
 

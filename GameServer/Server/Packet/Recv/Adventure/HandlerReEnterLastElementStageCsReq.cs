@@ -1,4 +1,3 @@
-using March7thHoney.Data;
 using March7thHoney.GameServer.Server.Packet.Send.Adventure;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
@@ -12,10 +11,11 @@ public class HandlerReEnterLastElementStageCsReq : Handler<ReEnterLastElementSta
     {
         var stageId = (int)req.StageId;
 
-        GameData.FarmElementConfigData.TryGetValue(stageId, out var config);
+        var config = player.BattleManager!.ResolveFarmElementStage(stageId);
 
         var battle = config != null
-            ? await player.BattleManager!.StartFarmElementStage(config)
+            ? await player.BattleManager.StartFarmElementStage(config,
+                sourceEntityId: (int)player.ActiveFarmElementEntityId)
             : null;
 
         if (battle != null)

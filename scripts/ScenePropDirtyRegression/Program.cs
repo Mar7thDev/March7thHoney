@@ -1,9 +1,12 @@
+using March7thHoney.Data;
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.Generated;
 using March7thHoney.Database.Scene;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Inventory;
+using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
@@ -88,6 +91,54 @@ DatabaseHelper.ClearDirty(Uid);
 await MakeProp(54, 300008, SaveTypeEnum.Reset).SetState(PropStateEnum.Open);
 Check("EntityProp.SetState in a Reset group is client-only and leaves the player clean",
     DatabaseHelper.DirtyCount == baseline && !sceneData.ScenePropData[FloorId].ContainsKey(54));
+
+// Pressing a prop also reports to the mission and plane-event managers; both run on empty data here.
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.InventoryManager))!.SetValue(player, new InventoryManager(player));
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.MissionManager))!.SetValue(player, new MissionManager(player));
+var floorInfo = new FloorInfo { FloorID = FloorId };
+scene.FloorInfo = floorInfo;
+void Interact(int id, PropStateEnum source, PropStateEnum target) =>
+    GameData.InteractConfigData[id] = new InteractConfigExcel { InteractID = id, SrcState = source, TargetState = target };
+Interact(1100, PropStateEnum.Open, PropStateEnum.Closed);
+Interact(1010, PropStateEnum.Closed, PropStateEnum.Open);
+
+// Energy bridges: floor 20003001 g4/300005 authors its console Locked, a state its graph never answers. Two consoles
+// face one red and one blue bridge; every press swaps the bridges and moves both consoles together.
+{
+    const string BridgeGraph = "Config/Level/SceneProp/InitLevelGraph_Prop_Chap00_Console02_EnergyBridge_03.json";
+    const int ConsoleProp = 900110, BridgeProp = 900111;
+    GameData.MazePropData[ConsoleProp] = new MazePropExcel { ID = ConsoleProp, PropType = PropTypeEnum.PROP_ORDINARY };
+    GameData.MazePropData[BridgeProp] = new MazePropExcel { ID = BridgeProp, PropType = PropTypeEnum.PROP_ORDINARY };
+    var bridges = new GroupInfo { Id = 59, SaveType = SaveTypeEnum.Permanent };
+    floorInfo.Groups[bridges.Id] = bridges;
+    var loader = new SceneEntityLoader(scene);
+    async Task<EntityProp> Load(int id, int propId, PropStateEnum state, string? graph = null, int paired = 0) =>
+        await loader.LoadProp(new PropInfo
+        {
+            ID = id, PropID = propId, State = state, InitLevelGraph = graph,
+            UnlockDoorID = paired == 0 ? [] : new() { [bridges.Id] = [300003, 300004] },
+            // Exports list the console itself next to its pair.
+            UnlockControllerID = paired == 0 ? [] : new() { [bridges.Id] = [id, paired] }
+        }, bridges) ?? throw new InvalidDataException($"Prop {id} was not created");
+
+    var near = await Load(300001, ConsoleProp, PropStateEnum.Locked, BridgeGraph, 300002);
+    var far = await Load(300002, ConsoleProp, PropStateEnum.Closed, BridgeGraph, 300001);
+    var red = await Load(300003, BridgeProp, PropStateEnum.Open);
+    var blue = await Load(300004, BridgeProp, PropStateEnum.Closed);
+    var rotating = await Load(300005, ConsoleProp, PropStateEnum.Locked,
+        "Config/Level/SceneProp/InitLevelGraph_Prop_Chap01_RotateBridge_Controller.json");
+    Check("a Locked energy-bridge console without saved state loads Closed", near.State == PropStateEnum.Closed);
+    Check("any other Locked console keeps its authored state", rotating.State == PropStateEnum.Locked);
+
+    await scene.InteractProp(near.EntityId, 1010);
+    Check("pressing one console swaps the bridges and moves its pair",
+        red.State == PropStateEnum.Closed && blue.State == PropStateEnum.Open &&
+        near.State == PropStateEnum.Open && far.State == PropStateEnum.Open);
+    await scene.InteractProp(far.EntityId, 1100);
+    Check("pressing the pair swaps the bridges back",
+        red.State == PropStateEnum.Open && blue.State == PropStateEnum.Closed &&
+        near.State == PropStateEnum.Closed && far.State == PropStateEnum.Closed);
+}
 
 // Periodic flush: only dirty uids are written, so the prop states must be in the database afterwards.
 DatabaseHelper.ClearDirty(Uid);

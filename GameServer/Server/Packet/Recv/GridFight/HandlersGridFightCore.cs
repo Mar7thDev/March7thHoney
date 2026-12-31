@@ -686,3 +686,14 @@ public sealed class HandlerGridFightShopLockCsReq : GridFightHandler<GridFightLo
         }));
     }
 }
+
+/// <summary>The official server answers this with an empty success.</summary>
+[Opcode(CmdIds.GridFightUpdateGameRefCsReq)]
+public class HandlerGridFightUpdateGameRefCsReq : Handler
+{
+    public override async Task OnHandle(Connection connection, byte[] header, byte[] data)
+    {
+        await connection.SendPacket(BasePacket.Create(CmdIds.GridFightUpdateGameRefScRsp,
+            new GridFightUpdateGameRefScRsp()));
+    }
+}

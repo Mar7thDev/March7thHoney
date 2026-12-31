@@ -1617,6 +1617,8 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     ServerUtils.InitializeHandlers();
     await MainFixRegression.Run(scratch, serverPeer, Check, SentFrames);
     await SharedConfigRegression.Run(Check);
+    await CalyxAttemptsRegression.Run(serverPeer, Check, SentFrames);
+    await FarmElementRegression.Run(serverPeer, Check, SentFrames);
     await ActivityBangbooRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await RealityShowRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     // 4.7 activity data queries sent at login (obfuscated names, so the generic empty reply skips them): both
@@ -3214,7 +3216,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     }
     // Any level-1 blessing rows: the draft mechanics, not the pool contents, are under test here.
     var draftPool = GameData.RogueBuffData.Values.Where(buff => buff.MazeBuffLevel == 1).Take(5).ToList();
-    rogueInst.BuffSelect = RogueBuffSelectMenu.Create(rogueInst, draftPool);
+    rogueInst.BuffSelect = RogueBuffSelectMenu.Create(rogueInst, draftPool, 0);
     var pickedBuff = rogueInst.BuffSelect.SelectBuffs[0].MazeBuffID;
     Check("Rogue exit stays shut while a blessing draft is pending",
         !await roguePlayer.RogueManager.OpenRoomExit() &&
@@ -3269,6 +3271,8 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
         rogueInst.Buffs.TryGetValue(draftedPick.MazeBuffID, out var ownedPick) &&
         ownedPick.Level == draftedPick.MazeBuffLevel);
     rogueInst.BuffSelect = null;
+
+    await RogueTalentRegression.Run(Check, roguePlayer, rogueConnection, SentFrames);
 
     // A won run is dropped on relog while login restores its room scene: LeaveRogue has no run to settle.
     typeof(RogueManager).GetProperty(nameof(RogueManager.RogueInstance))!.SetValue(roguePlayer.RogueManager, null);

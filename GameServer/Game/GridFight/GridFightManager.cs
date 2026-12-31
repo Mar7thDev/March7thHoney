@@ -1,3 +1,4 @@
+using March7thHoney.Data.GridFight;
 using Google.Protobuf;
 using MemoryPack;
 using March7thHoney.Data;
@@ -295,6 +296,20 @@ public sealed partial class GridFightManager : BasePlayerManager
         };
     }
 
+    /// <summary>The run's Ascension points: up to its last cleared node.</summary>
+    private uint AscensionGain(GridFightSession session, GridFightSettleReason reason)
+    {
+        if (session.BattlesFinished == 0) return 0;
+        var node = session.CurrentNode;
+        // Only a victory cleared the node the run is standing on.
+        if (reason != GridFightSettleReason.Victory)
+            node = Catalog.StandardRoute.TakeWhile(n => n.ChapterId != node.ChapterId || n.SectionId != node.SectionId)
+                .LastOrDefault();
+        return node == null
+            ? 0
+            : GridFightAscensionPoints.For(session.DivisionId, session.IsOverlock, node.ChapterId, node.SectionId);
+    }
+
     public GridFightSettleNotify BuildSettleNotify(GridFightSettleReason reason)
     {
         var session = Session ?? throw new InvalidOperationException("GridFight session is not active");
@@ -361,6 +376,7 @@ public sealed partial class GridFightManager : BasePlayerManager
                 PortalBuffId = portalId,
             }));
 
+        var ascension = AscensionGain(session, reason);
         return new GridFightSettleNotify
         {
             // Field 1 becomes the player's division on the client (_OnGridFightSettleNotify ->
@@ -370,6 +386,9 @@ public sealed partial class GridFightManager : BasePlayerManager
             DivisionId = Catalog.HighestDivision.ID,
             HighestDivisionId = Catalog.HighestDivision.ID,
             SeasonExp = Catalog.SeasonExpLimit,
+            // Ascension points; an official settle carries the same number in both fields.
+            KEJGCDOGEDD = ascension,
+            CGKNDIJMOCJ = ascension,
             FinishInfo = finish,
         };
     }
