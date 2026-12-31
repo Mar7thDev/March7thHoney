@@ -215,6 +215,9 @@ public static partial class GameData
 
     public static Dictionary<int, CocoonConfigExcel> CocoonConfigData { get; private set; } = [];
     public static Dictionary<int, FarmElementConfigExcel> FarmElementConfigData { get; private set; } = [];
+
+    // The same rows by ID * 10 + WorldLevel; read through FarmElementConfigExcel.Find.
+    public static Dictionary<int, FarmElementConfigExcel> FarmElementByIdData { get; private set; } = [];
     public static Dictionary<int, StageConfigExcel> StageConfigData { get; private set; } = [];
     public static Dictionary<int, RaidConfigExcel> RaidConfigData { get; private set; } = [];
     public static Dictionary<int, MazeBuffExcel> MazeBuffData { get; private set; } = [];
