@@ -19,6 +19,7 @@ using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Challenge;
+using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.Inventory;
 using March7thHoney.GameServer.Game.Lineup;
@@ -653,6 +654,89 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
         drops.Count == 1 && drops[0] is { ItemId: 22, Count: 200 });
     Check("a bonus run pays no EXP", (await inventory.HandleMappingInfo(7777, 1, true)).Count == 0 &&
         player.Data.Exp - expBefore == 200);
+}
+
+// --- Limited shop goods ------------------------------------------------------------------------------------------------
+{
+    long At(int day, int hour) => new DateTimeOffset(2026, 3, day, hour, 0, 0, TimeSpan.FromHours(8)).ToUnixTimeSeconds();
+    Check("a purchase week begins at the reset hour of its Monday",
+        DailyResetClock.WeekKey(At(2, 3), 8, 4) == 20260223 && DailyResetClock.WeekKey(At(2, 4), 8, 4) == 20260302 &&
+        DailyResetClock.WeekKey(At(9, 3), 8, 4) == 20260302 && DailyResetClock.WeekKey(At(9, 4), 8, 4) == 20260309);
+    Check("a purchase month begins at the reset hour of its first day",
+        DailyResetClock.MonthKey(At(1, 3), 8, 4) == 20260201 && DailyResetClock.MonthKey(At(1, 4), 8, 4) == 20260301 &&
+        DailyResetClock.MonthKey(At(31, 23), 8, 4) == 20260301);
+
+    const int LimitShop = 102, Once = 1, Daily = 2, Weekly = 3, Monthly = 4, Cycle = 5, Unknown = 6;
+    var limited = new Dictionary<int, string?>
+    {
+        [Once] = null, [Daily] = "DAILY", [Weekly] = "WEEK", [Monthly] = "MONTH", [Cycle] = "CYCLE", [Unknown] = "SEASON"
+    }.Select(pair => new ShopGoodsConfigExcel
+    {
+        GoodsID = pair.Key, ShopID = LimitShop, ItemID = Material, ItemCount = 1, LimitTimes = 3, RefreshType = pair.Value,
+        CostList = { [Hcoin] = 10 }
+    }).ToList();
+    GameData.ShopConfigData[LimitShop] = new ShopConfigExcel { ShopID = LimitShop, ShopType = LimitShop, Goods = limited };
+    var shops = player.ShopManager!;
+    async Task<Retcode> Buy(int id, long count = 1) => (await shops.BuyItem(LimitShop, id, count)).retcode;
+    uint Listed(int id) => GetShopListScRsp.Parser.ParseFrom(new PacketGetShopListScRsp(LimitShop, player).Data)
+        .ShopList[0].GoodsList.Single(row => row.GoodsId == id).BuyTimes;
+
+    var resetHour = config.ServerOption.DailyResetHour;
+    // The account clock stands at local midnight. With a reset at noon that is well inside the previous day, also when
+    // the date and the present differ in daylight saving time.
+    config.ServerOption.DailyResetHour = 12;
+    void Day(int month, int day) => player.Data.FakeTimeDate =
+        int.Parse(new DateTime(2026, month, day).AddDays(1).ToString("yyyyMMdd"));
+    // A Wednesday. The following days cross a day, a week and a month in turn.
+    Day(3, 25);
+    SetBalance(10_000, 0);
+    Check("one purchase above the limit is refused without a charge",
+        await Buy(Once, 4) == Retcode.RetBuyTimesLimit && player.Data.Hcoin == 10_000 && Owned(Material) == 0 &&
+        Listed(Once) == 0);
+    Check("purchases count towards the limit and show in the shop list",
+        await Buy(Once, 2) == Retcode.RetSucc && Listed(Once) == 2 && player.Data.Hcoin == 9_980 && Owned(Material) == 2);
+    Check("the rest of the limit can be bought, and nothing more",
+        await Buy(Once, 2) == Retcode.RetBuyTimesLimit && await Buy(Once) == Retcode.RetSucc &&
+        await Buy(Once) == Retcode.RetBuyTimesLimit && Listed(Once) == 3 && player.Data.Hcoin == 9_970 &&
+        Owned(Material) == 3);
+    SetBalance(20, 0);
+    Check("a purchase the balance does not cover leaves the count alone",
+        await Buy(Daily, 3) == Retcode.RetItemNotEnough && Listed(Daily) == 0 && player.Data.Hcoin == 20);
+    SetBalance(10_000, 0);
+    foreach (var id in new[] { Daily, Weekly, Monthly })
+        Check($"{limited[id - 1].RefreshType} goods sell out within their period",
+            await Buy(id, 3) == Retcode.RetSucc && await Buy(id) == Retcode.RetBuyTimesLimit && Listed(id) == 3);
+    Day(3, 26);
+    Check("the next day restores daily goods only",
+        Listed(Daily) == 0 && await Buy(Daily, 3) == Retcode.RetSucc && await Buy(Daily) == Retcode.RetBuyTimesLimit &&
+        await Buy(Weekly) == Retcode.RetBuyTimesLimit && await Buy(Monthly) == Retcode.RetBuyTimesLimit);
+    Day(3, 30);
+    Check("Monday restores weekly goods, not monthly ones",
+        Listed(Weekly) == 0 && await Buy(Weekly, 3) == Retcode.RetSucc && await Buy(Monthly) == Retcode.RetBuyTimesLimit);
+    Day(4, 1);
+    Check("a new month restores monthly goods and never a permanent limit",
+        Listed(Monthly) == 0 && await Buy(Monthly, 3) == Retcode.RetSucc && await Buy(Weekly) == Retcode.RetBuyTimesLimit &&
+        await Buy(Once) == Retcode.RetBuyTimesLimit);
+    Check("goods on a cycle or an unknown refresh stay unlimited and report no purchases",
+        await Buy(Cycle, 4) == Retcode.RetSucc && await Buy(Cycle, 4) == Retcode.RetSucc && Listed(Cycle) == 0 &&
+        await Buy(Unknown, 4) == Retcode.RetSucc && Listed(Unknown) == 0);
+
+    DatabaseHelper.Instance!.SaveUidData(player.Uid);
+    using (var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}"))
+    {
+        db.Open();
+        PlayerUnlockData Stored() => EntityStores.Map[typeof(PlayerUnlockData)].LoadAll(db).OfType<PlayerUnlockData>()
+            .Single(saved => saved.Uid == player.Uid);
+        Check("the count and its period are read back from the database",
+            Stored().ShopGoodsBought[Monthly] is { Count: 3, Period: 20260401 } &&
+            Stored().ShopGoodsBought[Once] is { Count: 3, Period: 0 });
+        using var clear = db.CreateCommand();
+        clear.CommandText = "UPDATE UnlockData SET ShopGoodsBought = NULL";
+        clear.ExecuteNonQuery();
+        Check("a save from before the column loads without purchases", Stored().ShopGoodsBought.Count == 0);
+    }
+    player.Data.FakeTimeDate = 0;
+    config.ServerOption.DailyResetHour = resetHour;
 }
 
 // --- Stagnant Shadow lookup --------------------------------------------------------------------------------------------

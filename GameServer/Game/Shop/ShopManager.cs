@@ -2,8 +2,10 @@ using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.Inventory;
+using March7thHoney.Database.Player;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.Proto;
 using March7thHoney.Util;
@@ -38,8 +40,35 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
     public ulong GetCityTaken(int shopId) =>
         (ulong)Player.PlayerUnlockData!.CityShopTaken.GetValueOrDefault(shopId);
 
-    public int GetGoodsBuyTimes(int goodsId) =>
-        (Player.PlayerUnlockData!.ShopGoodsBought ?? []).GetValueOrDefault(goodsId);
+    /// <summary>How often a limited goods was bought in its current refresh period; 0 for goods without a limit.</summary>
+    public int GetGoodsBuyTimes(ShopGoodsConfigExcel goods) => GetPurchases(goods).Count;
+
+    private (int? Period, int Count) GetPurchases(ShopGoodsConfigExcel goods)
+    {
+        if (LimitPeriod(goods) is not { } period) return (null, 0);
+        var bought = Player.PlayerUnlockData!.ShopGoodsBought.GetValueOrDefault(goods.GoodsID);
+        return (period, bought?.Period == period ? bought.Count : 0);
+    }
+
+    /// <summary>
+    ///     First day (yyyyMMdd) of the refresh period a goods limit counts in now, 0 when it never refreshes, or null
+    ///     when the server does not limit the goods. CYCLE goods (shop 203, CycleDays 42) belong to the last group:
+    ///     nothing states when a cycle begins, and the schedule of the same goods starts on 2023-12-25 in the 4.8.0
+    ///     export but on 2023-10-30 in the 4.8.51 one, which is not a whole number of cycles apart.
+    /// </summary>
+    private int? LimitPeriod(ShopGoodsConfigExcel goods)
+    {
+        if (goods.LimitTimes <= 0) return null;
+        var now = ServerTimeProvider.GetServerUnixSec(Player.Data);
+        return goods.RefreshType switch
+        {
+            null or "" => 0,
+            "DAILY" => DailyResetClock.DayKey(now, DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour),
+            "WEEK" => DailyResetClock.WeekKey(now, DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour),
+            "MONTH" => DailyResetClock.MonthKey(now, DailyResetClock.UtcOffsetHours, DailyResetClock.ResetHour),
+            _ => null
+        };
+    }
 
     public async ValueTask<(Retcode retcode, List<ItemData> items)> TakeCityReward(int shopId, int level)
     {
@@ -103,17 +132,17 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
             _ => (itemConfig.PileLimit > 0 ? itemConfig.PileLimit : DefaultMaxBuyCount, Retcode.RetFail)
         };
         if (count < 1) return (Retcode.RetFail, []);
-        var bought = Player.PlayerUnlockData!.ShopGoodsBought?.GetValueOrDefault(goods.GoodsID) ?? 0;
-        if (goods.LimitTimes > 0 && bought + count > goods.LimitTimes) return (Retcode.RetBuyTimesLimit, []);
+        var (period, bought) = GetPurchases(goods);
+        if (period != null && bought + count > goods.LimitTimes) return (Retcode.RetBuyTimesLimit, []);
         if (count > maxCount) return (limitRetcode, []);
 
         var costs = goods.CostList.Where(cost => cost.Value != 0).Select(cost => (cost.Key, (long)cost.Value * count));
         if (!await inventory.TryRemoveItems(costs)) return (Retcode.RetItemNotEnough, []);
 
-        if (goods.LimitTimes > 0)
+        if (period != null)
         {
-            Player.PlayerUnlockData.ShopGoodsBought ??= [];
-            Player.PlayerUnlockData.ShopGoodsBought[goods.GoodsID] = bought + (int)count;
+            Player.PlayerUnlockData!.ShopGoodsBought[goods.GoodsID] = new ShopPurchaseCount
+                { Period = period.Value, Count = bought + (int)count };
             DatabaseHelper.MarkDirty(Player.Uid);
         }
 

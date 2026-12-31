@@ -26,7 +26,7 @@ public class PacketGetShopListScRsp : BasePacket
                     {
                         item.Goods.Where(x => x.ItemID != 0).Select(goods =>
                         {
-                            var entry = goods.ToProto(player?.ShopManager?.GetGoodsBuyTimes(goods.GoodsID) ?? 0);
+                            var entry = goods.ToProto(player?.ShopManager?.GetGoodsBuyTimes(goods) ?? 0);
                             if (player?.ShopManager?.OwnsSaucerSkin(goods.ItemID) == true) entry.BuyTimes = 1;
                             return entry;
                         })
