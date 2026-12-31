@@ -535,6 +535,25 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
         Owned(CityReward) == 5);
     Check("the shop list carries level, EXP and the claimed levels",
         Listed() is { CityLevel: 3, CityExp: 10, CityTakenLevelReward: 8 });
+
+    // A database from before these rewards has rows but no such column.
+    using var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}");
+    db.Open();
+    using (var drop = db.CreateCommand())
+    {
+        drop.CommandText = "alter table UnlockData drop column CityShopTaken";
+        drop.ExecuteNonQuery();
+    }
+
+    var store = EntityStores.Map[typeof(PlayerUnlockData)];
+    store.EnsureTable(db);
+    var older = store.LoadAll(db).OfType<PlayerUnlockData>().Single(row => row.Uid == player.Uid);
+    Check("an unlock row from before the reward column loads with nothing claimed and can be saved",
+        older.CityShopTaken.Count == 0 && older.HeadIcons.SequenceEqual(player.PlayerUnlockData!.HeadIcons));
+    older.CityShopTaken[CityShop] = 8;
+    store.Update(db, older);
+    Check("the added column keeps a claim", store.LoadAll(db).OfType<PlayerUnlockData>()
+        .Single(row => row.Uid == player.Uid).CityShopTaken.GetValueOrDefault(CityShop) == 8);
 }
 
 // --- Stagnant Shadow lookup --------------------------------------------------------------------------------------------

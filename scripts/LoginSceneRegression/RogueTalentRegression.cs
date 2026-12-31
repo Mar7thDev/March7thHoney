@@ -10,6 +10,8 @@ using March7thHoney.GameServer.Server.Packet.Recv.Rogue;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
 using Google.Protobuf;
+using March7thHoney.GameServer.Game.RogueCommon;
+using MemoryPack;
 using System.Reflection;
 
 /// <summary>
@@ -95,6 +97,7 @@ internal static class RogueTalentRegression
                 { Detail.PCHGEGFBKLF.FIMMFJCKCNK: 11 });
 
         await CheckOccurrenceReset(check, manager, connection, sentFrames);
+        CheckOlderSave(check, run);
         await CheckFormations(check, manager);
 
         run.Status = RogueStatus.Finish;
@@ -130,6 +133,29 @@ internal static class RogueTalentRegression
             again.Response.Retcode == (uint)Retcode.RetFail && run.Coin == 70);
         run.Dialogues.Remove(900);
         run.BuffSelect = null;
+    }
+
+    // BattlesWon and PendingResets are the last members of their types, so today's bytes without them, and with the
+    // member counts one lower, are what an older build saved.
+    private static void CheckOlderSave(Action<string, bool> check, RogueInstance run)
+    {
+        var dialogue = new RogueDialogueData { Handle = 901, PendingGroup = 7, PendingOffer = [11, 12], PendingResets = 1 };
+        run.Dialogues[901] = dialogue;
+        var today = MemoryPackSerializer.Serialize(run);
+        var row = MemoryPackSerializer.Serialize(dialogue);
+        run.Dialogues.Remove(901);
+
+        // Behind the only dialogue follow DialogueSeq and BattlesWon, four bytes each.
+        var start = today.Length - 2 * sizeof(int) - row.Length;
+        byte[] older = [.. today[..start], .. row[..^sizeof(int)], .. today[^(2 * sizeof(int))..^sizeof(int)]];
+        older[0]--;
+        older[start]--;
+        var loaded = RogueRunBlob.TryLoad<RogueInstance>(Convert.ToBase64String(older), out var old);
+        check("Ability Tree: a run saved before the appended members existed loads with them at 0",
+            run.BattlesWon > 0 && today.AsSpan(start, row.Length).SequenceEqual(row) && loaded &&
+            old is { BattlesWon: 0 } && old.Coin == run.Coin && old.DialogueSeq == run.DialogueSeq &&
+            old.Rooms.Count == run.Rooms.Count && old.Buffs.Count == run.Buffs.Count &&
+            old.Dialogues.GetValueOrDefault(901) is { Handle: 901, PendingGroup: 7, PendingResets: 0, PendingOffer: [11, 12] });
     }
 
     // Six blessings of the chosen Path open the first Resonance Formation, only with its talent (6).

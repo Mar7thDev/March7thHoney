@@ -34,7 +34,7 @@ Expect `Inventory regression checks: <n>, failures: 0`. `scripts/verify-security
 - Nameless Honor EXP, concurrent claims, missing or invalid tables, repeat claims and mixed rewards.
 - ExRank toggling, protected avatar deletion, equipment release and active team repair.
 - A farming run takes its Trailblaze EXP from MappingInfo, borrows it from another world level of the same stage when the row lists no items, and credits it once.
-- World shop reputation: the level follows from the reputation held, a level reward is paid once and only when reached, and the shop list carries level, EXP and the claimed levels.
+- World shop reputation: the level follows from the reputation held, a level reward is paid once and only when reached, and the shop list carries level, EXP and the claimed levels. An `UnlockData` table without the `CityShopTaken` column gets it added; its rows load with nothing claimed.
 - Stagnant Shadows are found by ID and world level when two of them share their stages, from fresh tables, from a cache with the index and, as far as its stage table allows, from an older cache.
 
 ## Not covered
