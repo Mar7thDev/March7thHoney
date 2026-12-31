@@ -112,6 +112,21 @@ internal static class FarmElementRegression
             check("shadow 1129 opens and settles with its own rewards",
                 other != null && (await Guide(1129, 1)).Retcode == 0 &&
                 player.BattleInstance?.MappingInfoId == 1129 && (await Win()).Exp > 0);
+
+            // 1129 and 1903 share this stage, and a request to fight again names nothing else.
+            player.Data.Stamina = row.StaminaCost * 4;
+            check("fighting shadow 1129 again pays its own rewards, not those of 1903 on the same stage",
+                other != null && (await Again(other.StageID)).Retcode == 0 &&
+                player.BattleInstance?.MappingInfoId == 1129 && (await Win()).Exp > 0);
+            check("fighting shadow 1903 again after it pays the rewards of 1903",
+                other != null && (await Guide(1903, 1)).Retcode == 0 && (await Win()).Exp > 0 &&
+                (await Again(other.StageID)).Retcode == 0 && player.BattleInstance?.MappingInfoId == 1903 &&
+                (await Win()).Exp > 0);
+            standing.Info.FarmElementID = 1129;
+            player.ActiveFarmElementEntityId = (uint)standing.EntityId;
+            check("the shadow activated on the map decides over the last one started from the guide",
+                other != null && (await Again(other.StageID)).Retcode == 0 &&
+                player.BattleInstance?.MappingInfoId == 1129 && (await Win()).Exp > 0);
         }
         finally
         {

@@ -31,6 +31,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         Player.QuestManager!.OnBattleStart(battleInstance);
     }
 
+    // FarmElementConfig.ID of the last Stagnant Shadow started from the guide or fought again.
+    private int _lastFarmElementId;
+
     public StageConfigExcel? NextBattleStageConfig { get; set; }
     public List<int> NextBattleMonsterIds { get; set; } = [];
 
@@ -337,6 +340,25 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return battleInstance;
     }
 
+    /// <summary>
+    ///     The shadow a ReEnterLastElementStage request means. The request names only the stage, which two shadows can
+    ///     share (1129 and 1903 in the 4.8.0 table) while each pays its own material. The shadow activated on the map
+    ///     decides, then the last one started here; the stage table answers for the rest.
+    /// </summary>
+    public FarmElementConfigExcel? ResolveFarmElementStage(int stageId)
+    {
+        if (!GameData.FarmElementConfigData.TryGetValue(stageId, out var row)) return null;
+
+        var activatedId = Player.SceneInstance?.Entities.GetValueOrDefault((int)Player.ActiveFarmElementEntityId) is
+            EntityMonster activated
+            ? activated.Info.FarmElementID
+            : 0;
+        foreach (var id in new[] { activatedId, _lastFarmElementId })
+            if (FarmElementConfigExcel.Find(id, row.WorldLevel) is { } named && named.StageID == stageId)
+                return named;
+        return row;
+    }
+
     /// <param name="sourceEntityId">The shadow activated on the map, or 0 for a fight started from the guide.</param>
     public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config, int challengeCount = 1,
         int sourceEntityId = 0)
@@ -358,6 +380,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             FarmSourceEntityId = sourceEntityId,
             MappingInfoId = config.MappingInfoID
         };
+        _lastFarmElementId = config.ID;
 
         var avatarList = Player.LineupManager!.GetCurLineup()!.BaseAvatars!.Select(item =>
                 Player.SceneInstance!.AvatarInfo.Values.FirstOrDefault(x => x.AvatarInfo.BaseAvatarId == item.BaseAvatarId))
