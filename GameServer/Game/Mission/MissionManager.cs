@@ -494,6 +494,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (mission.SubMissionInfo?.FinishType == MissionFinishTypeEnum.WaitDays)
             StartWait(missionId);
         if (missionId == SceneCompatRules.RogueGalleryUnlockSubMission) await RefreshRogueGalleryProps();
+        await ApplyHssKeyScannerState(missionId, sendPacket);
 
         var sync = new MissionSync();
         MissionSyncBuilder.NoteAcceptedSub(sync, missionId, opensMain);

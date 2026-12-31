@@ -60,4 +60,42 @@ public partial class MissionManager
         if (Player.GetScenePropData(floorId, info.ParamInt1, info.ParamInt2)?.State == target) return;
         Player.SetScenePropData(floorId, info.ParamInt1, info.ParamInt2, target);
     }
+
+    /// <summary>
+    ///     Applies the stripped bare ChangePropState steps for the HSS triple-authentication keyscanner
+    ///     (MainMission 2000107, floor 20001001, group 5, prop 300016 SecretKey): 200010602 unlocks
+    ///     Locked → Closed so the hand-in UI triggers; 200010603 moves it Closed → Open to open the door.
+    /// </summary>
+    private async ValueTask ApplyHssKeyScannerState(int subMissionId, bool sendPacket)
+    {
+        const int floorId = 20001001;
+        const int groupId = 5;
+        const int instId = 300016;
+
+        PropStateEnum target;
+        if (subMissionId == 200010602) target = PropStateEnum.Closed;
+        else if (subMissionId == 200010603) target = PropStateEnum.Open;
+        else return;
+
+        var scene = Player.SceneInstance;
+        if (scene != null && scene.FloorId == floorId)
+        {
+            var prop = scene.GetEntitiesInGroup<EntityProp>(groupId)
+                .FirstOrDefault(p => p.InstId == instId && !p.IsGmSpawned);
+            if (prop != null)
+            {
+                var shouldMove = target == PropStateEnum.Closed
+                    ? prop.State == PropStateEnum.Locked
+                    : prop.State is PropStateEnum.Locked or PropStateEnum.Closed;
+                if (shouldMove) await prop.SetState(target, sendPacket);
+                return;
+            }
+        }
+
+        var saved = Player.GetScenePropData(floorId, groupId, instId)?.State ?? PropStateEnum.Locked;
+        var shouldSave = target == PropStateEnum.Closed
+            ? saved == PropStateEnum.Locked
+            : saved is PropStateEnum.Locked or PropStateEnum.Closed;
+        if (shouldSave) Player.SetScenePropData(floorId, groupId, instId, target);
+    }
 }
