@@ -69,6 +69,9 @@ public partial class SceneInstance
                     await Player.InventoryManager!.AddItems(items);
                     await Player.SendPacket(new PacketOpenChestScNotify(prop.PropInfo.ChestID));
 
+                    if (GameData.MazeChestData.TryGetValue(prop.PropInfo.ChestID, out var openedChest))
+                        await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, openedChest);
+
                     var notifyMark = false;
                     foreach (var markedChest in Player.SceneData!.MarkedChestData.Values)
                     {

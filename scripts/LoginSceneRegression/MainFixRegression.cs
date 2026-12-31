@@ -830,6 +830,47 @@ internal static class MainFixRegression
                 GameData.QuestDataData.Remove(acceptQuestId);
             }
         }
+
+        // P-112: a chest opened while the quest runs counts for its listed chest types, not for other types.
+        {
+            const int questId = 9980004, wayId = 9980004, chestId = 9980001;
+            var qm = player.QuestManager!;
+            var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+            try
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = true;
+                var otherChest = new MazeChestExcel
+                {
+                    ID = chestId, WorldID = 1, ChestType = [ChestTypeEnum.CHEST_WORLD_TWO]
+                };
+                var matchingChest = new MazeChestExcel
+                {
+                    ID = chestId, WorldID = 1, ChestType = [ChestTypeEnum.CHEST_WORLD_ONE]
+                };
+                GameData.FinishWayData[wayId] = new FinishWayExcel
+                {
+                    ID = wayId, FinishType = MissionFinishTypeEnum.TreasureChestOpenCnt,
+                    ParamIntList = [(int)ChestTypeEnum.CHEST_WORLD_ONE], Progress = 1
+                };
+                GameData.QuestDataData[questId] = new QuestDataExcel
+                {
+                    QuestID = questId, FinishWayID = wayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+                await qm.AcceptQuest(questId, false);
+                await player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, otherChest);
+                check("P-112: a non-matching chest type leaves the chest-count quest doing",
+                    qm.GetQuestStatus(questId) == QuestStatus.QuestDoing);
+                await player.MissionManager.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, matchingChest);
+                check("P-112: opening a listed chest type finishes its TreasureChestOpenCnt achievement",
+                    qm.GetQuestStatus(questId) == QuestStatus.QuestFinish);
+            }
+            finally
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                GameData.FinishWayData.Remove(wayId);
+                GameData.QuestDataData.Remove(questId);
+            }
+        }
         player.Connection = null;
     }
 }
