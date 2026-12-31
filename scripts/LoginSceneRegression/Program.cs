@@ -298,6 +298,7 @@ Check("map entrance loader includes the 4.5 LD table", mapEntranceFiles.Contains
 var cacheConfigPath = config.Path.ConfigPath;
 config.Path.ConfigPath = Path.Combine(repository, "Config");
 GameData.RogueMapGenData = ResourceManager.LoadCustomFile<Dictionary<int, List<int>>>("Rogue Map", "RogueMapGen")!;
+GameData.RogueAreaMapData = ResourceManager.LoadCustomFile<Dictionary<int, int>>("Rogue Area Map", "RogueAreaMap")!;
 ResourceManager.LoadRogueMagicRoomData();
 ResourceManager.LoadChessRogueRoomData();
 ResourceManager.LoadChessRogueDiceSurfaceEffectData();
@@ -2609,6 +2610,37 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
             .Select(slot => (slot.BaseAvatarId, slot.SpecialAvatarId)).SequenceEqual(new[] { (8001, 0), (1001, 0) }) &&
         formalRogueRelogin.LineupManager.GetCurLineup()!.Mp == 1 &&
         formalRogueRelogin.AvatarManager!.GetFormalAvatar(1001) is { ExtraLineupHp: 6500, ExtraLineupSp: 2100 });
+    formalRoguePlayer.Connection = new ProbeConnection(serverPeer) { Player = formalRoguePlayer };
+    RogueRoomData? finalWorldRoom = null;
+    for (var siteId = 2; siteId <= 7; siteId++)
+    {
+        var entered = await formalRoguePlayer.RogueManager.EnterRoom(siteId);
+        finalWorldRoom = entered.Room;
+        if (entered.Ret != Retcode.RetSucc) break;
+    }
+    var finalWorldScene = formalRoguePlayer.SceneInstance!;
+    var finalWorldExcel = formalRoguePlayer.RogueManager.GetActiveRoomExcel(finalWorldScene.EntryId);
+    var finalWorldDoor = finalWorldExcel == null ? null : finalWorldScene
+        .GetEntitiesInGroup<EntityProp>(finalWorldExcel.GroupID)
+        .SingleOrDefault(prop => prop.Excel.PropType == PropTypeEnum.PROP_ROGUE_DOOR);
+    Check("World 1 final boss room loads its final portal Closed without a next-room destination",
+        finalWorldRoom?.RoomId == 307 && finalWorldDoor is { State: PropStateEnum.Closed, RogueDoorTarget: null });
+    var finalWorldMonsters = finalWorldScene.Entities.Values.OfType<EntityMonster>().Take(1).ToList();
+    var finalWorldBattle = new BattleInstance(formalRoguePlayer, formalRoguePlayer.LineupManager!.GetCurLineup()!, finalWorldMonsters);
+    var finalWorldBattleEnd = typeof(RogueManager).GetMethod("OnBattleEnd", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    var finalWorldFrames = await SentFrames(async () => await (ValueTask)finalWorldBattleEnd.Invoke(
+        formalRoguePlayer.RogueManager, [finalWorldBattle, new PVEBattleResultCsReq { EndStatus = BattleEndStatus.BattleEndWin }])!);
+    var finalWorldRun = formalRoguePlayer.RogueManager.RogueInstance!;
+    bool FinalWorldDoorRefreshedOpen() => finalWorldFrames.Where(frame => frame.Id == CmdIds.SceneGroupRefreshScNotify)
+        .Select(frame => SceneGroupRefreshScNotify.Parser.ParseFrom(frame.Body)).SelectMany(notify => notify.GroupRefreshList)
+        .SelectMany(delta => delta.RefreshEntity).Any(refresh => refresh.AddEntity is { } entity &&
+            finalWorldDoor != null && entity.GroupId == finalWorldDoor.GroupId && entity.InstId == finalWorldDoor.InstId &&
+            entity.Prop?.PropState == (uint)PropStateEnum.Open);
+    Check("World 1 final boss win opens the final portal and sends exploration victory",
+        finalWorldMonsters.Count > 0 && finalWorldRun.IsWin && finalWorldRun.GetCurrentRoom()?.Status == RogueRoomStatus.Finish &&
+        finalWorldDoor is { State: PropStateEnum.Open } && FinalWorldDoorRefreshedOpen() &&
+        finalWorldFrames.Any(frame => frame.Id == CmdIds.SyncRogueExploreWinScNotify));
+    formalRoguePlayer.Connection = null;
     Check("first tutorial starts with all three linked barriers closed",
         tutorialFlowPlayer.SceneInstance!.GetEntitiesInGroup<EntityProp>(10)
             .Count(prop => prop.InstId is 300005 or 300006 or 300007 && prop.State == PropStateEnum.Closed) == 3);
