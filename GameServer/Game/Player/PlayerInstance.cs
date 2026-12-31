@@ -150,6 +150,7 @@ public partial class PlayerInstance(PlayerData data)
     public BattleCollegeData? BattleCollegeData { get; private set; }
     public CalyxOverrideData? CalyxOverrideData { get; private set; }
     public ServerPrefsData? ServerPrefsData { get; private set; }
+    public LuaModData? LuaModData { get; private set; }
     public SceneInstance? SceneInstance { get; private set; }
     public List<BasePlayerComponent> Components { get; } = [];
     public int Uid { get; set; }
@@ -268,6 +269,7 @@ public partial class PlayerInstance(PlayerData data)
         TutorialData = InitializeDatabase<TutorialData>();
         TutorialGuideData = InitializeDatabase<TutorialGuideData>();
         ServerPrefsData = InitializeDatabase<ServerPrefsData>();
+        LuaModData = InitializeDatabase<LuaModData>();
         BattleCollegeData = InitializeDatabase<BattleCollegeData>();
         CalyxOverrideData = InitializeDatabase<CalyxOverrideData>();
         CalyxOverrideManager!.AttachData(CalyxOverrideData);

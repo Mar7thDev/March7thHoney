@@ -11,6 +11,7 @@ using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.Internationalization;
 using March7thHoney.Proto;
 using March7thHoney.Util;
+using March7thHoney.GameServer.Game.LuaMod;
 
 namespace March7thHoney.GameServer.Game.Avatar;
 
@@ -288,6 +289,7 @@ public partial class AvatarManager
     {
         PacketPlayerSyncScNotify notification;
         int count;
+        List<int> changedPaths = [];
         // Use the same gate as material activation so these two ways of writing
         // the sidecar cannot race and overwrite one another.
         lock (_exRankActivationGate)
@@ -309,6 +311,7 @@ public partial class AvatarManager
                 if (selected.Count == 0) updated.Remove(avatar.BaseAvatarId);
                 else updated[avatar.BaseAvatarId] = selected;
                 owned[avatar.BaseAvatarId] = avatar;
+                changedPaths.Add(group.Key);
             }
             count = owned.Count;
             if (count == 0) return (avatarId.HasValue ? Retcode.RetAvatarNotExist : Retcode.RetSucc, 0);
@@ -335,6 +338,7 @@ public partial class AvatarManager
             notification = new PacketPlayerSyncScNotify(owned.Values.ToList());
         }
         await Player.SendPacket(notification);
+        foreach (var id in changedPaths) await LuaModEngine.OnExRankAsync(Player, id);
         return (Retcode.RetSucc, count);
     }
 
@@ -344,6 +348,9 @@ public partial class AvatarManager
     /// </summary>
     public async ValueTask<Retcode> ActivateExRank(int exRankId)
     {
+        if (AvatarExRankMaterials.Definitions.TryGetValue(exRankId, out var free) && free.MaterialId == 0)
+            return await ActivateFreeExRank(free);
+
         ItemData material;
         FormalAvatarInfo owned;
         lock (_exRankActivationGate)
@@ -389,6 +396,26 @@ public partial class AvatarManager
         }
         // One notify contains both the consumed material (including zero) and activated avatar path.
         await Player.SendPacket(new PacketPlayerSyncScNotify(new ItemSyncData(material), new AvatarSyncData(owned)));
+        return Retcode.RetSucc;
+    }
+
+    /// <summary>Activates an ExRank of a Lua mod, which has no material.</summary>
+    private async ValueTask<Retcode> ActivateFreeExRank(AvatarExRankDefinition definition)
+    {
+        FormalAvatarInfo owned;
+        lock (_exRankActivationGate)
+        {
+            if (GetFormalAvatar(definition.AvatarId) is not { } avatar || avatar.GetPathInfo(definition.AvatarId) == null)
+                return Retcode.RetAvatarNotExist;
+            var current = Data.ExRankIds.GetValueOrDefault(avatar.BaseAvatarId) ?? [];
+            if (current.Contains(definition.Id)) return Retcode.RetAvatarRankReachMax;
+            Data.ExRankIds[avatar.BaseAvatarId] = [.. current, definition.Id];
+            DatabaseHelper.MarkDirty(Player.Uid);
+            owned = GetFormalAvatar(definition.AvatarId)!;
+        }
+
+        await Player.SendPacket(new PacketPlayerSyncScNotify(owned));
+        await LuaModEngine.OnExRankAsync(Player, definition.AvatarId);
         return Retcode.RetSucc;
     }
 

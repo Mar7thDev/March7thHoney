@@ -21,8 +21,20 @@ public static class AvatarExRankMaterials
     public static IReadOnlyDictionary<int, AvatarExRankDefinition> Definitions { get; private set; } =
         new ReadOnlyDictionary<int, AvatarExRankDefinition>(new Dictionary<int, AvatarExRankDefinition>());
     private static HashSet<int> _materialIds = [];
+    private static IReadOnlyDictionary<int, AvatarExRankDefinition> _official = Definitions;
 
     public static bool IsMaterial(int itemId) => _materialIds.Contains(itemId);
+
+    /// <summary>
+    ///     Adds the ExRanks of Lua mods next to the official ones. A mod's rank costs nothing (material 0) unless it
+    ///     names an official ExRank material.
+    /// </summary>
+    public static void SetModDefinitions(IEnumerable<AvatarExRankDefinition> definitions)
+    {
+        var merged = _official.ToDictionary();
+        foreach (var definition in definitions) merged.TryAdd(definition.Id, definition);
+        Definitions = new ReadOnlyDictionary<int, AvatarExRankDefinition>(merged);
+    }
 
     public static void Apply()
     {
@@ -97,7 +109,8 @@ public static class AvatarExRankMaterials
 
         // Validate the entire file before changing live definitions; replace only these material IDs.
         foreach (var (id, item) in stagedItems) GameData.ItemConfigData[id] = item;
-        Definitions = new ReadOnlyDictionary<int, AvatarExRankDefinition>(stagedRanks);
+        _official = new ReadOnlyDictionary<int, AvatarExRankDefinition>(stagedRanks);
+        Definitions = _official;
         _materialIds = stagedItems.Keys.ToHashSet();
     }
 }

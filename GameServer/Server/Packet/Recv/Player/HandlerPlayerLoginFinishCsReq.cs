@@ -1,4 +1,5 @@
 using March7thHoney.GameServer.Game.DailyActive;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.Kcp;
 using March7thHoney.GameServer.Server.ClientLua;
 using March7thHoney.GameServer.Server.Packet.Send.DailyActive;
@@ -28,6 +29,7 @@ public class HandlerPlayerLoginFinishCsReq : PlayerHandler
         if (daily != null) await connection.SendPacket(new PacketDailyActiveInfoNotify(daily));
         if (player?.MissionManager != null) await player.MissionManager.ApplyRunningRaidSceneTransfers();
         await SendHoyoToonLuaAutoRun(connection);
+        if (player != null) await LuaModEngine.SendClientModsAsync(player);
     }
 
     private static async Task SendHoyoToonLuaAutoRun(Connection connection)

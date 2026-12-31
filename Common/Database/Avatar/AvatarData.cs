@@ -852,7 +852,9 @@ public partial class PathInfo(int pathId)
 
         var mismatched = enhance.SkillTree
             .Where(kv => GameData.AvatarSkillTreeConfigData.TryGetValue(kv.Key * 100 + 1, out var ex)
-                         && ex.EnhancedID != EnhanceId)
+                         && ex.EnhancedID != EnhanceId
+                         // The form of a Lua mod shares the base form's points.
+                         && !authoritative.Exists(point => point.PointID == kv.Key))
             .ToList();
         if (mismatched.Count == 0) return;
 

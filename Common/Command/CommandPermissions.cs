@@ -38,6 +38,7 @@ public static class CommandPermissions
     public const string Unstuck = "command.unstuck";
     public const string Windy = "command.windy";
     public const string Htl = "command.htl";
+    public const string Mod = "command.mod";
 
     public const string Player = "command.player";
     public const string Inventory = "command.inventory";
@@ -149,6 +150,7 @@ public static class CommandPermissions
             Unstuck,
             Windy,
             Htl,
+            Mod,
             Player,
             Inventory,
             Progress,

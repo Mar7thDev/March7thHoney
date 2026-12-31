@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using March7thHoney.GameServer.Server.Packet.Send.Player;
 using March7thHoney.Util;
@@ -11,13 +12,28 @@ namespace March7thHoney.GameServer.Server.ClientLua;
 /// </summary>
 public sealed class ClientLuaSession(Connection connection)
 {
+    // The time of the last chunk per player. It outlives the connection: a client that reconnects keeps comparing
+    // with the last chunk it ran.
+    private static readonly ConcurrentDictionary<int, long> LastPushTimes = new();
+
     private readonly Lock _sentScriptsLock = new();
     private readonly HashSet<string> _sentScripts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Whether the client has the forms and ExRanks of the Lua mods. Before that it cannot show a character that
+    ///     uses one, so the login data leaves them out.
+    /// </summary>
+    public bool HasModForms { get; set; }
+
+    /// <summary>When the scripts of the Lua mods were last sent; null before the login is finished.</summary>
+    public DateTime? ModsSentAt { get; set; }
 
     /// <summary>Pushes an anonymous Lua chunk; it is not recorded as a sent script.</summary>
     public Task SendAsync(byte[] lua)
     {
-        return connection.SendPacket(new PacketClientDownloadDataScNotify(lua));
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var time = LastPushTimes.AddOrUpdate(connection.Player?.Uid ?? 0, now, (_, last) => Math.Max(now, last + 1));
+        return connection.SendPacket(new PacketClientDownloadDataScNotify(lua, time));
     }
 
     /// <summary>Pushes the script at <paramref name="relativePath" /> (under the Lua folder) and records it.</summary>

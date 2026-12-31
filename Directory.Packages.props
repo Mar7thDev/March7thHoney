@@ -16,6 +16,7 @@
     <!-- The runtime and the protoc tools move together; the protocol build expects protoc 33.1. -->
     <PackageVersion Include="Google.Protobuf" Version="3.33.1" />
     <PackageVersion Include="Google.Protobuf.Tools" Version="3.33.1" />
+    <PackageVersion Include="LuaCSharp" Version="0.5.8" />
     <PackageVersion Include="MailKit" Version="5.2.0" />
     <PackageVersion Include="MemoryPack" Version="1.22.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />

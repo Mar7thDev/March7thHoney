@@ -108,6 +108,7 @@ public class WebProgram
         app.MapServerExchangeRoutes();
         app.MapWebAccountRoutes();
         app.MapMuipServerRoutes();
+        app.MapLuaModRoutes();
         app.MapHandbookRoutes();
         app.MapJsonRoutes();
         app.MapConsoleRoutes();

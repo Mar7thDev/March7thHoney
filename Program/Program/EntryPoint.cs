@@ -6,6 +6,7 @@ using March7thHoney.Database;
 using March7thHoney.Database.Migrations;
 using March7thHoney.Database.Quests;
 using March7thHoney.Enums;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Command;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet;
@@ -159,6 +160,8 @@ public class EntryPoint
                 return StartupFailedExitCode;
             }
         }
+
+        if (ConfigManager.Config.ServerOption.ServerConfig.RunGateway) await LuaModEngine.ReloadAsync();
 
         // Register the command handlers
         try

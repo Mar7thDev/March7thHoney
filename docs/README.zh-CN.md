@@ -24,6 +24,7 @@
 - [玩家组件](development/player-components.zh-CN.md)
 - [任务系统](development/mission-system.zh-CN.md)
 - [枚举命名约定](development/enum-conventions.zh-CN.md)
+- [Lua 模组](development/lua-mods.zh-CN.md)
 - [活动入口与开放条件](development/activity-access.zh-CN.md)
   - [初花习剑录](development/sword-training.zh-CN.md)
   - [异宠拾遗](development/space-zoo.zh-CN.md)

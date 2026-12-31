@@ -8,6 +8,7 @@ using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Friend;
 using March7thHoney.GameServer.Game.GridFight;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
@@ -31,6 +32,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         Player.ChessRogueManager?.OnBattleStart(battleInstance);
         Player.QuestManager!.OnBattleStart(battleInstance);
     }
+
+    /// <summary>A fight a Lua mod asked for; the stage request for its event consumes it.</summary>
+    public LuaFight? PendingLuaFight { get; set; }
 
     public StageConfigExcel? NextBattleStageConfig { get; set; }
     public List<int> NextBattleMonsterIds { get; set; } = [];
@@ -163,6 +167,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
             // A mode's own level override (challenge/rogue) always wins over the /spawn lvN request.
             if (gmSpawnLevel > 0 && battleInstance.CustomLevel == 0) battleInstance.CustomLevel = gmSpawnLevel;
+            await LuaModEngine.OnBattleStartAsync(Player, battleInstance);
 
             Player.BattleInstance = battleInstance;
 
@@ -246,6 +251,13 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         // call battle start
         NotifyBattleStart(battleInstance);
+        if (PendingLuaFight is { } luaFight)
+        {
+            PendingLuaFight = null;
+            if (luaFight.EventId == eventId) LuaModEngine.ApplyFight(Player, battleInstance, luaFight);
+        }
+
+        await LuaModEngine.OnBattleStartAsync(Player, battleInstance);
 
         Player.BattleInstance = battleInstance;
 
@@ -344,8 +356,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         Player.BattleInstance = battleInstance;
         Player.QuestManager!.OnBattleStart(battleInstance);
-
-        await ValueTask.CompletedTask;
+        await LuaModEngine.OnBattleStartAsync(Player, battleInstance);
         return battleInstance;
     }
 
@@ -373,8 +384,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         Player.BattleInstance = battleInstance;
         Player.QuestManager!.OnBattleStart(battleInstance);
-
-        await ValueTask.CompletedTask;
+        await LuaModEngine.OnBattleStartAsync(Player, battleInstance);
         return battleInstance;
     }
 
@@ -454,6 +464,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             }
         }
         battle.BattleEndStatus = req.EndStatus;
+        await LuaModEngine.OnBattleEndAsync(Player, battle, req);
         var updateStatus = true;
         var teleportToAnchor = false;
         var isActiveFarmBattle = false;

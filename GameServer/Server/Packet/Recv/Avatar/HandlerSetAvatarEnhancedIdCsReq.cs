@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Server.Packet.Send.Avatar;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.Kcp;
@@ -25,5 +26,6 @@ public class HandlerSetAvatarEnhancedIdCsReq : Handler<SetAvatarEnhancedIdCsReq>
 
         await connection.SendPacket(new PacketSetAvatarEnhancedIdScRsp((uint)path.PathId, path.EnhanceId));
         await player.SendPacket(new PacketPlayerSyncScNotify(avatar));
+        await LuaModEngine.OnEnhancedAsync(player, path.PathId, path.EnhanceId);
     }
 }

@@ -1,6 +1,7 @@
 using March7thHoney.Data;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database.Avatar;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.Proto;
 
 namespace March7thHoney.GameServer.Game.Avatar;
@@ -41,6 +42,9 @@ public partial class AvatarManager
             if (next == null) return (Retcode.RetReqParaInvalid, null, null);
             path.EnhanceInfos[mode] = next;
         }
+        else if (LuaModEngine.IsCustomEnhancement(path.PathId, mode) ||
+                 LuaModEngine.IsCustomEnhancement(path.PathId, path.EnhanceId))
+            LuaModEngine.CopyTraces(path, path.EnhanceId, mode);
         path.EnhanceId = mode;
         _ = path.GetSkillTree();
         MarkDirty();

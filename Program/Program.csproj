@@ -52,6 +52,7 @@
     <ServerConfigDefault Include="..\Config\Custom\*.json" TargetFolder="Config\Custom" />
     <ServerConfigDefault Include="..\Config\Json\*.json" TargetFolder="Config\Json" />
     <ServerConfigDefault Include="..\Config\Languages\*.json" TargetFolder="Config\Languages" />
+    <ServerConfigDefault Include="..\Config\Mods\**\*.lua" TargetFolder="Config\Mods\%(RecursiveDir)" />
     <ServerConfigDefault Include="..\Config\Security\*.pem" TargetFolder="Config\Security" />
     <None Include="@(ServerConfigDefault)"
           Link="%(TargetFolder)\%(Filename)%(Extension)"

@@ -26,6 +26,7 @@ The project overview is the [README](../README.md), also available in
 - [Player components](development/player-components.md)
 - [Mission system](development/mission-system.md)
 - [Enum conventions](development/enum-conventions.md)
+- [Lua mods](development/lua-mods.md)
 - [Activity entrances and prerequisites](development/activity-access.md)
   - [Saga of Primaveral Blade](development/sword-training.md)
   - [Critter Pick](development/space-zoo.md)

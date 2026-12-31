@@ -1,4 +1,5 @@
 using March7thHoney.Data;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.Data.Avatar;
 using March7thHoney.Database;
 using March7thHoney.Database.Avatar;
@@ -359,6 +360,9 @@ public class CommandAvatar : ICommand
         // GetFormalAvatar binds the new ExRank list before the path data is serialized.
         var synced = changedAvatars.Select(manager.GetFormalAvatar).OfType<FormalAvatarInfo>().ToList();
         await arg.Target.SendPacket(new PacketPlayerSyncScNotify(synced));
+        foreach (var avatar in synced)
+        foreach (var pathId in avatar.PathInfos.Keys)
+            await LuaModEngine.OnExRankAsync(arg.Target.Player, pathId);
         await arg.SendMsg(I18NManager.Translate(unlock
             ? "Game.Command.Avatar.ExRankUnlocked"
             : "Game.Command.Avatar.ExRankLocked", changed.ToString()));

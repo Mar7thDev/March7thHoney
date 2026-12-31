@@ -56,6 +56,7 @@ public static class CommandRoles
             [
                 RoleReferencePrefix + Administrator,
                 CommandPermissions.Windy,
+                CommandPermissions.Mod,
                 CommandPermissions.Htl,
                 CommandPermissions.Debug,
                 CommandPermissions.Clear

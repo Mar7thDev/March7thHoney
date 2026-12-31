@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Server.Packet.Send.Player;
 using March7thHoney.GameServer.Server.Packet.Send.GridFight;
 using March7thHoney.Kcp;
@@ -14,6 +15,7 @@ public class HandlerPlayerHeartBeatCsReq : Handler<PlayerHeartBeatCsReq>
             await connection.SendPacket(new PacketPlayerHeartBeatScRsp((long)req.ClientTimeMs, player.Data));
 
         await player.OnHeartBeat();
+        await LuaModEngine.ResendUnconfirmedAsync(player);
         if (player.GridFightManager?.BuildOwlbertGoldTick() is { } gold)
             await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(gold));
     }

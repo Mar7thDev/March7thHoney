@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net;
 using March7thHoney.Database;
 using March7thHoney.Database.Account;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.ClientLua;
 using March7thHoney.GameServer.Server.Packet;
@@ -192,7 +193,8 @@ public class Connection : March7thHoneyConnection
     // The 4.x client repaints its version/watermark overlay after the SetClientPaused answer lands.
     protected override async Task OnPacketSentAsync(BasePacket packet)
     {
-        if (packet.CmdId == CmdIds.SetClientPausedScRsp)
-            await ClientLua.SendClientUiAsync();
+        if (packet.CmdId != CmdIds.SetClientPausedScRsp) return;
+        await ClientLua.SendClientUiAsync();
+        if (Player is { } player) await LuaModEngine.ResendUnconfirmedAsync(player);
     }
 }

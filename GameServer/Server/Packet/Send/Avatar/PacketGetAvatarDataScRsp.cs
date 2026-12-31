@@ -1,5 +1,6 @@
 using March7thHoney.Data;
 using March7thHoney.GameServer.Game.Avatar;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
@@ -28,6 +29,7 @@ public class PacketGetAvatarDataScRsp : BasePacket
             if (hideHero && avatar.BaseAvatarId == TrailblazerAvatar.BaseAvatarId) continue;
             proto.AvatarList.Add(avatar.ToProto());
             var pathProtos = avatar.ToAvatarPathDataProto();
+            if (player.Connection?.ClientLua.HasModForms != true) pathProtos.ForEach(LuaModEngine.HideForms);
             proto.AvatarPathDataInfoList.AddRange(pathProtos);
 
             foreach (var path in pathProtos)
