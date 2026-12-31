@@ -1,3 +1,4 @@
+using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Excel;
 using March7thHoney.Enums.Scene;
 
@@ -27,6 +28,13 @@ public static class ScenePropRules
 
         return !bridgeFamily;
     }
+
+    /// <summary>
+    ///     A console whose graph drives the red and blue energy bridges (Console02_EnergyBridge_01/03/06/08). The
+    ///     name is read from <see cref="PropInfo.InitLevelGraph" />, which every resource cache already carries.
+    /// </summary>
+    public static bool IsEnergyBridgeConsole(PropInfo info) =>
+        info.InitLevelGraph?.Contains("Console02_EnergyBridge_", StringComparison.Ordinal) == true;
 
     /// <summary>
     ///     A rogue door only moves to a state its own PropStateList declares. Classic portals open on Open;

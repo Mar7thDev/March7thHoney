@@ -38,7 +38,7 @@ The tests use only temporary databases, in-memory resources and each regression'
 
 ### Scene state and exploration
 
-Run `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` separately to focus on field interactions. Synthetic groups and a temporary SQLite database exercise defeat records, missing drop rows, repeatable farm targets, GM copies, grouped and listed kills, mode-specific quests, event-stage targets, puzzle chests and prop collection. The checks read the flushed scene back from disk. They do not run the game client or validate the timing of its camera and battle animations.
+Run `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` separately to focus on field interactions. Synthetic groups and a temporary SQLite database exercise defeat records, missing drop rows, repeatable farm targets, GM copies, grouped and listed kills, mode-specific quests, event-stage targets, puzzle chests, prop collection and the paired consoles of energy bridges. The checks read the flushed scene back from disk. They do not run the game client or validate the timing of its camera and battle animations.
 
 ### UDP session boundary
 

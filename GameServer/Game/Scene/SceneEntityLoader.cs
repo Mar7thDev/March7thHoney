@@ -470,6 +470,13 @@ public class SceneEntityLoader(SceneInstance scene)
                 !PropStateSubTargets().Contains((group.Id, info.ID)) &&
                 !LockedConsoleTargets().Contains((group.Id, info.ID)))
                 prop.State = PropStateEnum.Closed;
+
+            // The energy-bridge graphs only handle Closed and Open, behind a predicate the graph loader does not
+            // walk, so a Locked console offers a button that never answers (floor 20003001 g4/300005). Limited to
+            // these graphs: other consoles that keep the same shape are Locked on purpose, such as the rotating
+            // bridges of floor 20132001.
+            if (prop.State == PropStateEnum.Locked && ScenePropRules.IsEnergyBridgeConsole(info))
+                prop.State = PropStateEnum.Closed;
         }
 
         if (!hasSavedState)

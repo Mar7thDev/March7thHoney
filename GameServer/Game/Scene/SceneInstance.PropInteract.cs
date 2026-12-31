@@ -199,8 +199,7 @@ public partial class SceneInstance
         await ApplyPropInteractFanOut(prop);
 
         // for door unlock
-        var isEnergyBridgeConsole =
-            prop.PropInfo.InitLevelGraph?.Contains("Console02_EnergyBridge_", StringComparison.Ordinal) == true;
+        var isEnergyBridgeConsole = ScenePropRules.IsEnergyBridgeConsole(prop.PropInfo);
         if (prop.PropInfo.UnlockDoorID.Count > 0)
             foreach (var p in prop.PropInfo.UnlockDoorID.SelectMany(id =>
                          GetEntitiesInGroup<EntityProp>(id.Key)

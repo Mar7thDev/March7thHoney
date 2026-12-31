@@ -176,10 +176,6 @@ public static class PropInteractGraphLoader
                     Walk(task["ButtonCallback"] as JArray, guards, result);
                     Walk(task["TaskList"] as JArray, guards, result);
                     break;
-                case "PredicateTaskList":
-                    Walk(task["SuccessTaskList"] as JArray, guards, result);
-                    Walk(task["FailedTaskList"] as JArray, guards, result);
-                    break;
             }
         }
     }
