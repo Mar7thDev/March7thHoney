@@ -95,7 +95,7 @@ public partial class InventoryManager
 
         var exp = Listed(worldLevel);
         if (exp > 0 || !(GameData.CocoonConfigData.Values.Any(c => c.MappingInfoID == mappingId) ||
-                         GameData.FarmElementConfigData.Values.Any(f => f.MappingInfoID == mappingId))) return exp;
+                         GameData.FarmElementByIdData.Values.Any(f => f.MappingInfoID == mappingId))) return exp;
         for (var level = 0; exp <= 0 && level <= 6; level++) exp = Listed(level);
         return exp;
     }

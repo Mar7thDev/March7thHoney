@@ -537,6 +537,34 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
         Listed() is { CityLevel: 3, CityExp: 10, CityTakenLevelReward: 8 });
 }
 
+// --- Stagnant Shadow lookup --------------------------------------------------------------------------------------------
+{
+    // 4.8.0 FarmElementConfig: shadows 1129 and 1903 share stages 1012290-1012296, and 1903 is the later row.
+    foreach (var id in new[] { 1129, 1903 })
+        for (var level = 0; level <= 6; level++)
+            new FarmElementConfigExcel
+                { ID = id, MappingInfoID = id, WorldLevel = level, StaminaCost = 30, StageID = 1012290 + level }.Loaded();
+    bool Found(int id, int level) => FarmElementConfigExcel.Find(id, level) is { StageID: var stage } row &&
+        row.MappingInfoID == id && stage == 1012290 + level;
+    Check("shadows that share their stages are found by ID and world level",
+        Enumerable.Range(0, 7).All(level => Found(1129, level) && Found(1903, level)));
+    Check("a stage number, an unknown shadow or an unknown world level finds nothing",
+        FarmElementConfigExcel.Find(1012290, 0) == null && FarmElementConfigExcel.Find(1130, 0) == null &&
+        FarmElementConfigExcel.Find(1129, 7) == null && FarmElementConfigExcel.Find(1128, 10) == null);
+
+    // ResourceCache registers the formatters a snapshot needs.
+    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ResourceCache).TypeHandle);
+    GameDataSnapshot Cached() => MemoryPackSerializer.Deserialize<GameDataSnapshot>(
+        MemoryPackSerializer.Serialize(GameData.CreateSnapshot()))!;
+    var older = Cached();
+    GameData.ApplySnapshot(Cached());
+    Check("the resource cache keeps both shadows", Found(1129, 6) && Found(1903, 6));
+    older.ActivityRuntimeData!.FarmElementByIdData = null;
+    GameData.ApplySnapshot(older);
+    Check("a cache without the index still finds every shadow of the stage table",
+        Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
+}
+
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }

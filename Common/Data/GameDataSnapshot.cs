@@ -298,6 +298,9 @@ public partial class ActivityRuntimeDataSnapshot
     public Dictionary<int, ActivityQuestRewardConfigExcel>? ActivityQuestRewardConfigData { get; set; } = [];
     public Dictionary<int, ActivityQuestRewardTabExcel>? ActivityQuestRewardTabData { get; set; } = [];
     public Dictionary<int, ActivityQuestRewardDataExcel>? ActivityQuestRewardDataData { get; set; } = [];
+
+    // Stagnant Shadows by ID and world level. Older caches deserialize this as null (see ApplySnapshot).
+    public Dictionary<int, FarmElementConfigExcel>? FarmElementByIdData { get; set; } = [];
 }
 
 [MemoryPackable]
@@ -694,6 +697,7 @@ public static partial class GameData
                 ActivityQuestRewardConfigData = GameData.ActivityQuestRewardConfigData,
                 ActivityQuestRewardTabData = GameData.ActivityQuestRewardTabData,
                 ActivityQuestRewardDataData = GameData.ActivityQuestRewardDataData,
+                FarmElementByIdData = GameData.FarmElementByIdData,
                 MechCraftData = new MechCraftRuntimeDataSnapshot
                 {
                     MechCraftOrderData = GameData.MechCraftOrderData,
@@ -1013,6 +1017,11 @@ public static partial class GameData
         GameData.ActivityQuestRewardConfigData = activityRuntimeData.ActivityQuestRewardConfigData ?? [];
         GameData.ActivityQuestRewardTabData = activityRuntimeData.ActivityQuestRewardTabData ?? [];
         GameData.ActivityQuestRewardDataData = activityRuntimeData.ActivityQuestRewardDataData ?? [];
+        // A cache without the index still has the stage-keyed rows. Only shadows whose stages another one shares stay
+        // unknown until the cache is rebuilt.
+        GameData.FarmElementByIdData = activityRuntimeData.FarmElementByIdData is { Count: > 0 } farmElements
+            ? farmElements
+            : snapshot.FarmElementConfigData.Values.DistinctBy(row => row.ByIdKey).ToDictionary(row => row.ByIdKey);
         var mechCraftData = activityRuntimeData.MechCraftData ?? new MechCraftRuntimeDataSnapshot();
         GameData.MechCraftOrderData = mechCraftData.MechCraftOrderData;
         GameData.MechCraftExamData = mechCraftData.MechCraftExamData;

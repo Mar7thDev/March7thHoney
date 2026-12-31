@@ -1,4 +1,5 @@
-using March7thHoney.Data;
+using March7thHoney.Data.Excel;
+using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Server.Packet.Send.Adventure;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
@@ -13,13 +14,10 @@ public class HandlerQuickStartFarmElementCsReq : Handler<QuickStartFarmElementCs
     {
         var id = (int)req.PAOFHFLFFHD;
         var worldLevel = (int)req.WorldLevel;
-        var count = (int)(req.HECCOBFBJFI > 0 ? req.HECCOBFBJFI : 1);
-        if (!GameData.FarmElementConfigData.TryGetValue(id, out var config))
-            config = GameData.FarmElementConfigData.Values.FirstOrDefault(x =>
-                x.ID == id && x.WorldLevel == worldLevel);
+        var config = FarmElementConfigExcel.Find(id, worldLevel);
 
         var battle = config != null
-            ? await player.BattleManager!.StartFarmElementStage(config, count)
+            ? await player.BattleManager!.StartFarmElementStage(config, BattleManager.RequestedRuns(0, req.HECCOBFBJFI))
             : null;
 
         if (battle != null)
