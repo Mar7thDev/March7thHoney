@@ -6,8 +6,11 @@ using March7thHoney.Database.Lineup;
 using March7thHoney.Database.Player;
 using March7thHoney.Database.Scene;
 using March7thHoney.Database.TrainCakeCatch;
+using March7thHoney.Data.Config;
+using March7thHoney.Data.Excel;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.Enums.Quest;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.Mission;
@@ -734,6 +737,99 @@ internal static class MainFixRegression
         check("login puts the worn head frame of an old save into the bag", Owned(frames[0]) == 1);
         await capture(async () => await player.OnLogin());
         check("a second login does not add the worn head frame twice", Owned(frames[0]) == 1);
+
+        // P-112: finishing or cancelling a sub-mission must re-evaluate running achievement quests whose
+        // condition counts finished/cancelled sub-missions, and a newly accepted quest must evaluate stored state.
+        {
+            const int mainId = 9980001, subFinish = 998000101, subCancel = 998000102;
+            const int finishQuestId = 9980001, cancelQuestId = 9980002, acceptQuestId = 9980003;
+            const int finishWayId = 9980001, cancelWayId = 9980002, acceptWayId = 9980003;
+            var mm = player.MissionManager!;
+            var qm = player.QuestManager!;
+            var oldOverride = mm.Data.EnableMissionOverride;
+            var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+            try
+            {
+                mm.Data.EnableMissionOverride = true;
+                ConfigManager.Config.ServerOption.EnableQuest = true;
+                var main = new MainMissionExcel { MainMissionID = mainId };
+                var sub1 = new SubMissionInfo
+                {
+                    ID = subFinish, MainMissionID = mainId, FinishType = MissionFinishTypeEnum.Talk, Progress = 1
+                };
+                var sub2 = new SubMissionInfo
+                {
+                    ID = subCancel, MainMissionID = mainId, FinishType = MissionFinishTypeEnum.Talk, Progress = 1
+                };
+                main.SetMissionInfo(new MissionInfo
+                {
+                    MainMissionID = mainId, SubMissionList = [sub1, sub2]
+                });
+                GameData.MainMissionData[mainId] = main;
+                mm.Data.SetMainMissionStatus(mainId, MissionPhaseEnum.Accept);
+                mm.Data.SetSubMissionStatus(subFinish, MissionPhaseEnum.Accept);
+                mm.Data.SetSubMissionStatus(subCancel, MissionPhaseEnum.Accept);
+
+                GameData.FinishWayData[finishWayId] = new FinishWayExcel
+                {
+                    ID = finishWayId, FinishType = MissionFinishTypeEnum.SubMissionFinishCnt,
+                    ParamIntList = [subFinish], Progress = 1
+                };
+                GameData.QuestDataData[finishQuestId] = new QuestDataExcel
+                {
+                    QuestID = finishQuestId, FinishWayID = finishWayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+                GameData.FinishWayData[cancelWayId] = new FinishWayExcel
+                {
+                    ID = cancelWayId, FinishType = MissionFinishTypeEnum.SubMissionFinishCnt,
+                    ParamIntList = [subCancel], Progress = 1
+                };
+                GameData.QuestDataData[cancelQuestId] = new QuestDataExcel
+                {
+                    QuestID = cancelQuestId, FinishWayID = cancelWayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+                GameData.FinishWayData[acceptWayId] = new FinishWayExcel
+                {
+                    ID = acceptWayId, FinishType = MissionFinishTypeEnum.SubMissionFinishCnt,
+                    ParamIntList = [subFinish], Progress = 1
+                };
+                GameData.QuestDataData[acceptQuestId] = new QuestDataExcel
+                {
+                    QuestID = acceptQuestId, FinishWayID = acceptWayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+
+                await qm.AcceptQuest(finishQuestId, false);
+                await qm.AcceptQuest(cancelQuestId, false);
+                check("P-112: sub-mission count quests stay doing while the sub is only accepted",
+                    qm.GetQuestStatus(finishQuestId) == QuestStatus.QuestDoing &&
+                    qm.GetQuestStatus(cancelQuestId) == QuestStatus.QuestDoing);
+
+                await capture(async () => await mm.FinishSubMission(subFinish));
+                check("P-112: finishing a sub-mission finishes a SubMissionFinishCnt quest",
+                    qm.GetQuestStatus(finishQuestId) == QuestStatus.QuestFinish);
+                await capture(async () => await mm.DeleteSubMission(subCancel));
+                check("P-112: cancelling a sub-mission finishes a SubMissionFinishCnt quest",
+                    qm.GetQuestStatus(cancelQuestId) == QuestStatus.QuestFinish);
+
+                await qm.AcceptQuest(acceptQuestId, false);
+                check("P-112: accepting an achievement quest evaluates already stored sub-mission state",
+                    qm.GetQuestStatus(acceptQuestId) == QuestStatus.QuestFinish);
+            }
+            finally
+            {
+                mm.Data.EnableMissionOverride = oldOverride;
+                ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                GameData.MainMissionData.Remove(mainId);
+                GameData.SubMissionInfoData.TryRemove(subFinish, out _);
+                GameData.SubMissionInfoData.TryRemove(subCancel, out _);
+                GameData.FinishWayData.Remove(finishWayId);
+                GameData.FinishWayData.Remove(cancelWayId);
+                GameData.FinishWayData.Remove(acceptWayId);
+                GameData.QuestDataData.Remove(finishQuestId);
+                GameData.QuestDataData.Remove(cancelQuestId);
+                GameData.QuestDataData.Remove(acceptQuestId);
+            }
+        }
         player.Connection = null;
     }
 }
