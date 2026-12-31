@@ -16,14 +16,14 @@ public class PacketStartCocoonStageScRsp : BasePacket
         SetData(rsp);
     }
 
-    public PacketStartCocoonStageScRsp(BattleInstance battle, int cocoonId, int wave, int challengeCnt = 0) : base(
+    public PacketStartCocoonStageScRsp(BattleInstance battle, int cocoonId, int wave) : base(
         CmdIds.StartCocoonStageScRsp)
     {
         var rsp = new StartCocoonStageScRsp
         {
             CocoonId = (uint)cocoonId,
             Wave = (uint)wave,
-            ChallengeCnt = (uint)(challengeCnt > 0 ? challengeCnt : wave),
+            ChallengeCnt = (uint)wave,
             BattleInfo = battle.ToProto()
         };
 
