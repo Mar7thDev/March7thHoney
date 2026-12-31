@@ -64,7 +64,7 @@ NPC 变体引用公共、原型怪物或 FakePlayer 配置，实体文件名不�
 
 ### GridFight 表
 
-- 新版 GridFight 枚举值。
+- GridFight 枚举值与 4.8.0 客户端一致。按旧的服务端占位值生成的缓存必须配合更新后的程序重新生成。
 - GridFightCampSeason 的 MonsterList 与基础阵营表合并。当前赛季按阵营 ID 查询，其他赛季以内部复合键保留，发送给客户端的 ID 不变。
 - 角色表没有重复 ID：第二赛季使用六位角色 ID，AvatarID 仍是基础角色 ID。
 - 新版不再要求 RoleSavedValueList，按原表 GridFightRoleStar 解析技能，缓存记录该布局标志。
@@ -79,12 +79,5 @@ NPC 变体引用公共、原型怪物或 FakePlayer 配置，实体文件名不�
 
 ## 已知缺口
 
-- **GridFight 枚举值与客户端不一致。** 当前代码中 `GridFightBonusTypeEnum`、`GridFightTraitEffectTypeEnum`、`GridFightConsumeTypeEnum` 的高位成员和 `GridFightEquipFuncTypeEnum.AddTraitLayer` 使用服务端占位值，现有的 `Config/Resource.bin` 也按占位值生成。因此 “beta bonus enum values match the client” 这一项失败，`--cache-out` 不会写出缓存。OSBETAWin4.7.51 客户端的取值为：
-  - BonusType：SpecificAvatarWithEquip 16、SpecificAvatarWithRandomEquip 17、SpotLightReplaceCnt 18、Augment 19、SpotLightFreeRefreshCnt 20、TrailblazeShopCoin 21、ElationGoods 22、GlobalHp 23、ElationItem 24、AllAvatarByRarity 25。
-  - TraitEffectType：BandRoleChoose 19、MoonGame 24、MoonGameSpotLight 25、DanHengTwoInOne 28、JadeShop 29、ClaraEnhance 31、AdditionalTraitRoleChoose 32、AhaUnique 33、GainOtherRoleTrait 34。
-  - ConsumeType：UpgradeChimera 7、CopyChimera 8。
-  - EquipFuncType：AddTraitLayer 12。
-
-  OSBETAWin4.6.51 的四组 GridFight 枚举同样取自同一 DLL 的显式枚举值（SpecificAvatarWithEquip 16、SpecificAvatarWithRandomEquip 17）。这些枚举只按名称读表、不上协议，但改回客户端数值会改变缓存中整数的含义，必须与重新生成的缓存一起发布。更新程序后，应使用同版本资源生成新缓存；回滚时同时恢复配套的程序和缓存。
 - 帕姆 604202 的 NPC 专属战斗逻辑尚未实现。
 - 只读加载和缓存验证不能替代客户端实机的任务或战斗验证。
