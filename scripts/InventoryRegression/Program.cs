@@ -358,6 +358,18 @@ Check("buying more than the balance covers is rejected", retcode == Retcode.RetI
 Check("an affordable purchase is charged in full", retcode == Retcode.RetSucc && Owned(Output) == 6 &&
                                                    player.Data.Hcoin == 40);
 
+// Goods 102006 sells 10000 credits and 505005 480 enemy materials per piece.
+SetBalance(1000, 0);
+goods.ItemCount = 480;
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 2);
+Check("a goods row grants its item count per piece and charges the price once per piece",
+    retcode == Retcode.RetSucc && Owned(Output) == 960 && player.Data.Hcoin == 680);
+SetBalance(1_000_000, 0);
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 209);
+Check("a purchase that exceeds the pile limit in items is refused without a charge",
+    retcode != Retcode.RetSucc && Owned(Output) == 0 && player.Data.Hcoin == 1_000_000);
+goods.ItemCount = 0;
+
 // Caches up to v1.4.3 store seven members per goods row and end with CostList. The row of a goods whose limit columns are
 // at their default ends with exactly those two members: a four-byte count and a null string.
 {

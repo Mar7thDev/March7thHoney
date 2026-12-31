@@ -125,13 +125,17 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
         ItemConfigExcel itemConfig, long count)
     {
         var inventory = Player.InventoryManager!;
+        // The request counts goods rows, and a row can hold several items: 10000 credits, 480 enemy materials.
+        var size = Math.Max(goods.ItemCount, 1);
         var (maxCount, limitRetcode) = itemConfig.ItemMainType switch
         {
-            ItemMainTypeEnum.Equipment => (GameConstants.INVENTORY_MAX_EQUIPMENT - inventory.Data.EquipmentItems.Count,
+            ItemMainTypeEnum.Equipment => (
+                (GameConstants.INVENTORY_MAX_EQUIPMENT - inventory.Data.EquipmentItems.Count) / size,
                 Retcode.RetEquipmentExceedLimit),
-            ItemMainTypeEnum.Relic => (GameConstants.INVENTORY_MAX_RELIC - inventory.Data.RelicItems.Count,
+            ItemMainTypeEnum.Relic => ((GameConstants.INVENTORY_MAX_RELIC - inventory.Data.RelicItems.Count) / size,
                 Retcode.RetRelicExceedLimit),
-            _ => (itemConfig.PileLimit > 0 ? itemConfig.PileLimit : DefaultMaxBuyCount, Retcode.RetFail)
+            _ => (itemConfig.PileLimit > 0 ? itemConfig.PileLimit / size
+                : Math.Min(DefaultMaxBuyCount, int.MaxValue / size), Retcode.RetFail)
         };
         if (count < 1) return (Retcode.RetFail, []);
         var (period, bought) = GetPurchases(goods);
@@ -157,10 +161,11 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
             return (Retcode.RetItemNotEnough, []);
         }
 
+        var amount = (int)count * size;
         var items = new List<ItemData>();
         if (itemConfig.ItemMainType is ItemMainTypeEnum.Equipment or ItemMainTypeEnum.Relic)
         {
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < amount; i++)
             {
                 var item = await Player.InventoryManager!.AddItem(itemConfig.ID, 1, false);
                 if (item != null) items.Add(item);
@@ -168,7 +173,7 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
         }
         else
         {
-            var item = await Player.InventoryManager!.AddItem(itemConfig.ID, (int)count, false);
+            var item = await Player.InventoryManager!.AddItem(itemConfig.ID, amount, false);
             if (item != null)
             {
                 if (GameData.ItemUseDataData.TryGetValue(item.ItemId, out var useData) && useData.IsAutoUse)
