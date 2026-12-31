@@ -76,6 +76,12 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     // CocoonConfig.ID of a calyx / cavern / echo-of-war battle; 0 for everything else (including farm elements,
     // which also set CocoonWave). Read by the CocoonFinish / FarmTypeCocoonFinish / AnyCocoonFinish handlers.
     public int CocoonId { get; set; }
+    /// <summary>
+    ///     Null unless the battle is a Stagnant Shadow stage started without a scene monster. Otherwise the entity of the
+    ///     shadow the player activated on the map, or 0 when the fight came from the guide and has no such entity.
+    /// </summary>
+    public int? FarmSourceEntityId { get; set; }
+
     public int MappingInfoId { get; set; }
     public int RoundLimit { get; set; }
     public int StageId { get; set; } = stages.Count > 0 ? stages[0].StageID : 0; // Set to 0 when hit monster
