@@ -21,7 +21,16 @@ public sealed record LuaExRank(string ModId, int Id, int AvatarId, LuaTable Defi
 /// <summary>A fight requested by <c>player:fight</c>; the client's stage request for <see cref="EventId" /> starts it.</summary>
 public sealed class LuaFight
 {
+    // The client asks for the stage at once. When it does not, the player's next battle of the event is an ordinary one.
+    private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(60);
+
+    public DateTime RequestedAt { get; init; } = DateTime.UtcNow;
+    public bool IsExpired => DateTime.UtcNow - RequestedAt > Lifetime;
+    public required string ModId { get; init; }
     public required int EventId { get; init; }
+
+    /// <summary>The mod's own name for the fight; it reads the name back from the battle as <c>battle.tag</c>.</summary>
+    public string? Tag { get; init; }
     public List<List<int>> Waves { get; init; } = [];
     public List<int> AvatarIds { get; init; } = [];
     public int Level { get; init; }

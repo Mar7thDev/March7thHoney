@@ -1665,6 +1665,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     await ActivityBangbooRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await RealityShowRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await ForgottenHallRegression.Run(serverPeer, Check, SentFrames);
+    await LuaModRegression.Run(repository, serverPeer, Check, SentFrames);
     // 4.7 activity data queries sent at login (obfuscated names, so the generic empty reply skips them): both
     // must be answered or the client keeps its loading spinner up.
     var activityQueryReplies = (await SentFrames(() => new March7thHoney.GameServer.Server.Packet.Recv.RealityShow

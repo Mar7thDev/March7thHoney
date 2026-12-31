@@ -47,6 +47,9 @@ public class HttpServerConfig
 {
     public string BindAddress { get; set; } = "0.0.0.0";
     public string PublicAddress { get; set; } = "127.0.0.1";
+    // The address clients reach this service at when a reverse proxy uses another scheme, host or port,
+    // e.g. https://sr.example.com:8443. Empty builds it from UseSSL, PublicAddress and Port.
+    public string PublicBaseUrl { get; set; } = "";
     public int Port { get; set; } = 21000;
     public bool UseSSL { get; set; } = false;
     public bool SendHotfix { get; set; } = true;
@@ -56,6 +59,7 @@ public class HttpServerConfig
 
     public string GetDisplayAddress()
     {
+        if (!string.IsNullOrWhiteSpace(PublicBaseUrl)) return PublicBaseUrl.Trim().TrimEnd('/');
         return (UseSSL ? "https" : "http") + "://" + PublicAddress + ":" + Port;
     }
 
