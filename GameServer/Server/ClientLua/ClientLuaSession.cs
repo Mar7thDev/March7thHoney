@@ -25,8 +25,14 @@ public sealed class ClientLuaSession(Connection connection)
     /// </summary>
     public bool HasModForms { get; set; }
 
-    /// <summary>When the scripts of the Lua mods were last sent; null before the login is finished.</summary>
+    /// <summary>
+    ///     When the scripts of the Lua mods were last sent; null before the login is finished and once the server has
+    ///     given up waiting for the client to confirm them.
+    /// </summary>
     public DateTime? ModsSentAt { get; set; }
+
+    /// <summary>How often the scripts were sent again because the client had not confirmed them.</summary>
+    public int ModResends { get; set; }
 
     /// <summary>Pushes an anonymous Lua chunk; it is not recorded as a sent script.</summary>
     public Task SendAsync(byte[] lua)

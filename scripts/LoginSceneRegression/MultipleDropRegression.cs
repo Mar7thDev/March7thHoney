@@ -4,6 +4,7 @@ using March7thHoney.Data.Custom;
 using March7thHoney.Database;
 using March7thHoney.Database.Activity;
 using March7thHoney.Database.Generated;
+using March7thHoney.GameServer.Game.Inventory;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet;
 using March7thHoney.Kcp;
@@ -80,6 +81,50 @@ internal static class MultipleDropRegression
                 .Single(x => x.Uid == player.Uid);
             check("a database reload retains spent attempts", stored.MultipleDropCounts[10001].Used == 4);
             GameData.ActivityConfig.ScheduleData.RemoveAll(row => row.ActivityId == 1010801);
+
+            // The 4.8+ client leaves wave at 0 and sends the number of attempts in HECCOBFBJFI. Trailblaze EXP is paid
+            // once per attempt, so it counts the rewards whatever the drop rolls give.
+            async Task<uint> PaidExp()
+            {
+                var battle = player.BattleInstance ?? throw new InvalidDataException("No calyx battle.");
+                var frames = await Send(CmdIds.PVEBattleResultCsReq, new PVEBattleResultCsReq
+                {
+                    StageId = (uint)battle.StageId, BattleId = (uint)battle.BattleId,
+                    EndStatus = BattleEndStatus.BattleEndWin, Stt = new BattleStatistics()
+                });
+                return (uint)PVEBattleResultScRsp.Parser.ParseFrom(
+                        frames.Single(f => f.Id == CmdIds.PVEBattleResultScRsp).Body).DropData.ItemList_
+                    .Where(item => item.ItemId == 22).Sum(item => (long)item.Num);
+            }
+            var perRun = (uint)InventoryManager.ClearExp(GameData.CocoonConfigData[1001 * 100].MappingInfoID, 0);
+            player.Data.Stamina = 40;
+            var guideFrames = await Send(CmdIds.QuickStartCocoonStageCsReq,
+                new QuickStartCocoonStageCsReq { CocoonId = 1001, HECCOBFBJFI = 2 });
+            var guide = QuickStartCocoonStageScRsp.Parser.ParseFrom(
+                guideFrames.Single(f => f.Id == CmdIds.QuickStartCocoonStageScRsp).Body);
+            check("a guide calyx request for two attempts spends and pays two",
+                guide is { Retcode: 0, Wave: 2 } && perRun > 0 && await PaidExp() == perRun * 2 && player.Data.Stamina == 20);
+            async Task<StartCocoonStageScRsp> Console(StartCocoonStageCsReq request)
+            {
+                var frames = await Send(CmdIds.StartCocoonStageCsReq, request);
+                return StartCocoonStageScRsp.Parser.ParseFrom(frames.Single(f => f.Id == CmdIds.StartCocoonStageScRsp).Body);
+            }
+            var both = await Console(new StartCocoonStageCsReq { CocoonId = 1001, Wave = 1, HECCOBFBJFI = 2 });
+            check("the calyx response reports the attempts that are fought and charged, not the ones requested",
+                both is { Retcode: 0, Wave: 1, ChallengeCnt: 1 } && await PaidExp() == perRun && player.Data.Stamina == 10);
+            check("more attempts than the stamina covers start nothing",
+                (await Console(new StartCocoonStageCsReq { CocoonId = 1001, HECCOBFBJFI = 2 })).Retcode != 0 &&
+                (await Console(new StartCocoonStageCsReq { CocoonId = 1001, HECCOBFBJFI = uint.MaxValue })).Retcode != 0 &&
+                player.BattleInstance == null && player.Data.Stamina == 10);
+            // Caches from before MaxChallengeCnt carry no cap.
+            if (GameData.CocoonConfigData[1001 * 100].MaxChallengeCnt is > 0 and var cap)
+            {
+                player.Data.Stamina = (cap + 1) * 10;
+                check("a calyx cannot be fought more often at once than its table allows",
+                    (await Console(new StartCocoonStageCsReq { CocoonId = 1001, HECCOBFBJFI = (uint)cap + 1 })).Retcode != 0 &&
+                    player.BattleInstance == null && player.Data.Stamina == (cap + 1) * 10);
+            }
+
             player.Data.Stamina = 10;
             check("an unscheduled calyx has only base loot", (await Sweep()).MultipleDropData.ItemList_.Count == 0 &&
                 (await Query()).MOPAGKNEMOD.All(row => row.Id != 10001));

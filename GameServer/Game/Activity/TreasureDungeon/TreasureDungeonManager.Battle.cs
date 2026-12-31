@@ -50,7 +50,9 @@ public sealed partial class TreasureDungeonManager
         {
             var member = run.Members.FirstOrDefault(m => m.Id == entry.AvatarId);
             if (member is not { Hp: > 0 } || team.Contains(member.Id) ||
-                entry.AvatarType != (member.Trial ? AvatarType.AvatarTrialType : AvatarType.AvatarFormalType))
+                (member.Trial
+                    ? entry.AvatarType != AvatarType.AvatarTrialType
+                    : entry.AvatarType is not (AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType)))
                 return false;
             team.Add(member.Id);
         }

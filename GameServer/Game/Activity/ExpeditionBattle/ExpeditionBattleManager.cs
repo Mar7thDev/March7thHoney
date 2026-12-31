@@ -12,7 +12,7 @@ namespace March7thHoney.GameServer.Game.Activity.ExpeditionBattle;
 public class ExpeditionBattleManager(PlayerInstance player) : BasePlayerManager(player)
 {
     private const int MaxLineupMemberCount = 4;
-    private const int PassedBattleRoundCount = 100;
+    private const int PassedLevelPercent = 100;
     private const int CarryDamageMultiplier = 3;
     private const int StageLevelDamageUnit = 1000;
     private const int PowerBaseline = 1400;
@@ -132,7 +132,7 @@ public class ExpeditionBattleManager(PlayerInstance player) : BasePlayerManager(
                 if (!route.SpecialAvatarIDList.Contains(selection.Id)) return (Retcode.RetAvatarNotExist, null);
                 var trial = Player.AvatarManager!.GetTrialAvatarByWorldLevel(selection.Id, Player.Data.WorldLevel);
                 return trial == null ? (Retcode.RetAvatarNotExist, null) : (Retcode.RetSucc, trial);
-            case AvatarType.AvatarFormalType:
+            case AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType:
                 var formal = Player.AvatarManager!.GetFormalAvatar(selection.Id);
                 return formal == null ? (Retcode.RetAvatarNotExist, null) : (Retcode.RetSucc, formal);
             default:
@@ -188,8 +188,8 @@ public class ExpeditionBattleManager(PlayerInstance player) : BasePlayerManager(
 
                 result.Levels.Add(level);
                 result.PassedLevel = turn;
-                result.BattleRoundCount = PassedBattleRoundCount;
-                result.LastLevelPercent = 0;
+                result.LastLevelPercent = PassedLevelPercent;
+                result.BattleRoundCount = 0;
                 var settle = new ExpeditionBattleRouteSettleInfo
                 {
                     RouteId = (uint)result.RouteId,
@@ -226,7 +226,7 @@ public class ExpeditionBattleManager(PlayerInstance player) : BasePlayerManager(
     private static bool IsBetter(ExpeditionBattleRouteResult result, ExpeditionBattleRouteResult best)
     {
         if (result.PassedLevel != best.PassedLevel) return result.PassedLevel > best.PassedLevel;
-        return result.BattleRoundCount > best.BattleRoundCount;
+        return result.LastLevelPercent > best.LastLevelPercent;
     }
 
     private static int GetStageLevel(int levelId)

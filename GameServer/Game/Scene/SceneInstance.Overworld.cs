@@ -19,9 +19,17 @@ public partial class SceneInstance
         PlaneTypeEnum.AetherDivide, PlaneTypeEnum.TrialActivity
     ];
 
+    private static readonly GameModeTypeEnum[] OverworldModes =
+    [
+        GameModeTypeEnum.Town, GameModeTypeEnum.Maze, GameModeTypeEnum.Train, GameModeTypeEnum.TownRoom
+    ];
+
     private static HashSet<(int FloorId, int GroupId, int InstId)>? _chestMonsters;
 
     public bool IsInstanceRunPlane => InstanceRunPlanes.Contains(Excel.PlaneType);
+
+    /// <summary>Whether this is the open world, where no run or challenge settles the battles fought in it.</summary>
+    public bool IsOverworld => OverworldModes.Contains(GameModeType);
 
     /// <summary>
     ///     Ordinary overworld enemies stay dead until the daily reset. Chest guardians, trotters and mission

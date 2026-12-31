@@ -45,11 +45,12 @@ internal static class PlanarRegression
             var frames = await capture(() => handler.OnHandle(connection, [], request.ToByteArray()));
             return parser.ParseFrom(frames.Single(f => f.Id == reply).Body);
         }
-        Task<RogueTournEnterRogueCocoonSceneScRsp> Enter(uint id, uint level, uint count, uint slot = 1) =>
+        Task<RogueTournEnterRogueCocoonSceneScRsp> Enter(uint id, uint level, uint count, uint slot = 1,
+            AvatarType type = AvatarType.AvatarFormalType) =>
             Send(CmdIds.RogueTournEnterRogueCocoonSceneCsReq, new RogueTournEnterRogueCocoonSceneCsReq
             {
                 NBLMAGLGCGN = id, Difficulty = level, HECCOBFBJFI = count, DCNNFJLABPL = slot,
-                AvatarList = { new AvatarIdentifier { Id = 1001, AvatarType = AvatarType.AvatarFormalType } }
+                AvatarList = { new AvatarIdentifier { Id = 1001, AvatarType = type } }
             }, CmdIds.RogueTournEnterRogueCocoonSceneScRsp, RogueTournEnterRogueCocoonSceneScRsp.Parser);
         Task<RogueTournGetCurRogueCocoonInfoScRsp> Current() =>
             Send(CmdIds.RogueTournGetCurRogueCocoonInfoCsReq, new RogueTournGetCurRogueCocoonInfoCsReq(),
@@ -141,7 +142,8 @@ internal static class PlanarRegression
                 (await Exchange(uint.MaxValue)).Retcode != 0 && (await Exchange(6)).Retcode != 0 && player.Data.Stamina == 200);
             check("the Simulated Universe exchange converts 40 power to one saved Immersifier",
                 (await Exchange(1)).Count == 1 && inventory.GetItem(33)?.Count == 1 && player.Data.Stamina == 160);
-            var mixed = await Enter(1016, 5, 2);
+            var mixed = await Enter(1016, 5, 2, type: AvatarType.AvatarUpgradeAvailableType);
+            check("an own avatar the client offers at full level can enter an extraction", mixed.Retcode == 0);
             if (mixed.IDCMACCPCBH?.Scene is not { } mixedScene) throw new InvalidDataException("No mixed extraction.");
             var last = await Attack(mixedScene);
             var result = await Report(last, win);

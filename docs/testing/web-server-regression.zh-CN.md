@@ -38,6 +38,14 @@ dotnet run --project scripts/WebServerRegression/WebServerRegression.csproj -- -
 - 登录保护及维护接口的内存数据。
 - 路由表中除登录、登出和会话检查以外的每个 `/admin/api` 接口，在没有会话时都以相同的 401 响应体拒绝；接口列表从运行中的应用读取，新增接口会被自动覆盖。令牌可以来自 Bearer 请求头、`X-Admin-Session` 或 `token` 查询参数，轮换管理密钥时保留调用者自己的会话。
 
+### Lua 模组
+
+代码：`scripts/WebServerRegression/LuaModChecks.cs`。
+
+- 默认的 User 角色不能用 `/mod`。加上 `command.mod` 后可以使用模组命令，但 `/mod reload` 仍被拒绝，已加载的脚本不变；它还需要 `command.reload`。
+- `HttpServer.PublicBaseUrl` 会替换显示地址，并去掉末尾的斜杠；留空时仍由各字段拼成。后台设置拒绝不是绝对 http(s) 地址的值。
+- `/lua/report` 拒绝未知令牌；随脚本下发的令牌能为该玩家确认脚本。
+
 ### MUIP 与网关
 
 - MUIP GET 与 POST；命令处理器只能注册一个。

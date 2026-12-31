@@ -309,7 +309,7 @@ internal static class BoxingClubRegression
                 won.Reward.ItemList_.Any(item => item.ItemId == 1 && item.Num == 20) &&
                 player.Data.Hcoin == jade + 20 && player.Data.Scoin == credits + 10000 &&
                 (await State(1)) is { IFHHFBIJOFC: 0, LFFBKJBJJDD: 7, MLOGJKEOCPP: true } &&
-                (await Match(2, own)).Retcode == 0);
+                (await Match(2, Member(1001, AvatarType.AvatarUpgradeAvailableType))).Retcode == 0);
             check("only the cleared league story step advances while the retired time trial stays unpaid",
                 missions.GetSubMissionStatus(201073101) == MissionPhaseEnum.Finish &&
                 missions.GetSubMissionStatus(201073201) != MissionPhaseEnum.Finish && !Done(6000060) &&

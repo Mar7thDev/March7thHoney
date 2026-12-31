@@ -18,4 +18,18 @@ public class PlayerUnlockData : BaseDatabaseDataHelper
 
     // World shop (ShopID) -> claimed reputation level rewards, bit N = level N.
     public Dictionary<int, long> CityShopTaken { get; set; } = [];
+
+    // Purchases of goods with a limit (GoodsID -> count in one refresh period). A new column; existing rows load it empty.
+    public Dictionary<int, ShopPurchaseCount> ShopGoodsBought { get; set; } = [];
+}
+
+[MemoryPackable]
+public partial class ShopPurchaseCount
+{
+    /// <summary>
+    ///     First day (yyyyMMdd) of the refresh period the purchases were made in; 0 when the limit never refreshes.
+    /// </summary>
+    public int Period { get; set; }
+
+    public int Count { get; set; }
 }

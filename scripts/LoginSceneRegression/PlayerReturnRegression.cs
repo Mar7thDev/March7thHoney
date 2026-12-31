@@ -60,14 +60,15 @@ internal static class PlayerReturnRegression
             GetAllLineupDataScRsp.Parser);
         Task<SwitchLineupIndexScRsp> SwitchReturn() => Send(CmdIds.SwitchLineupIndexCsReq,
             CmdIds.SwitchLineupIndexScRsp, SwitchLineupIndexScRsp.Parser, new SwitchLineupIndexCsReq { Index = 1000 });
-        Task<ReplaceLineupScRsp> Replace(uint index, uint first, uint second) => Send(CmdIds.ReplaceLineupCsReq,
+        Task<ReplaceLineupScRsp> Replace(uint index, uint first, uint second,
+            AvatarType secondType = AvatarType.AvatarReturnAssistType) => Send(CmdIds.ReplaceLineupCsReq,
             CmdIds.ReplaceLineupScRsp, ReplaceLineupScRsp.Parser, new ReplaceLineupCsReq
             {
                 Index = index,
                 LineupSlotList =
                 {
                     new LineupSlotData { Id = first, Slot = 0, AvatarType = AvatarType.AvatarReturnAssistType },
-                    new LineupSlotData { Id = second, Slot = 1, AvatarType = AvatarType.AvatarReturnAssistType }
+                    new LineupSlotData { Id = second, Slot = 1, AvatarType = secondType }
                 }
             });
         Task<KFFEEDHEOOH> ChooseGroup(uint group) => Send(CmdIds.CEINLELLFLF, CmdIds.KFFEEDHEOOH,
@@ -192,6 +193,9 @@ internal static class PlayerReturnRegression
                 }, []);
                 check("a return loan has no friend owner even when the result includes an unrelated UID",
                     assist.TotalAssists == beforeUnits);
+                check("an own avatar the client offers at full level can join the return team",
+                    (await Replace(1000, 3721403, (uint)rosterBefore.FirstOrDefault(),
+                        AvatarType.AvatarUpgradeAvailableType)).Retcode == 0);
                 check("switching groups retires the old team and restores the previous regular lineup",
                     (await ChooseGroup(2)).Retcode == 0 && (await Teams()).CurIndex == normalTeam &&
                     (await Replace(1000, 3721403, 3721409)).Retcode != 0 &&

@@ -90,7 +90,7 @@ public partial class ChallengeHorizManager(PlayerInstance player) : BasePlayerCo
                         AvatarType = (int)AvatarType.AvatarAssistType, Id = support.BaseAvatarId, AssistUid = owner
                     }
                     : null;
-            case AvatarType.AvatarFormalType when identifier.AssistUid == 0:
+            case AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType when identifier.AssistUid == 0:
                 var owned = Player.AvatarManager?.GetFormalAvatar(id);
                 return owned != null && (id == owned.AvatarId || id == owned.BaseAvatarId)
                     ? new ChallengeHorizMember { AvatarType = (int)AvatarType.AvatarFormalType, Id = owned.BaseAvatarId }

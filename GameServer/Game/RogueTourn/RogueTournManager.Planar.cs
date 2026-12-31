@@ -71,9 +71,9 @@ public partial class RogueTournManager
             if (member.Id is 0 or > int.MaxValue || member.AssistUid > int.MaxValue) return null;
             var id = (int)member.Id;
             var uid = (int)member.AssistUid;
-            if (uid == Player.Uid && member.AvatarType == AvatarType.AvatarFormalType) uid = 0;
+            if (uid == Player.Uid && member.AvatarType is AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType) uid = 0;
             if (uid != 0 && (owner != 0 || member.AvatarType is not (0 or AvatarType.AvatarAssistType))) return null;
-            if (uid == 0 && member.AvatarType is not (0 or AvatarType.AvatarFormalType)) return null;
+            if (uid == 0 && member.AvatarType is not (0 or AvatarType.AvatarFormalType or AvatarType.AvatarUpgradeAvailableType)) return null;
             var avatar = uid == 0 ? roster.GetFormalAvatar(id) : ChallengeSupport.Resolve(Player, uid, id);
             if (avatar == null || ids.Contains(avatar.BaseAvatarId) ||
                 (avatar.BaseAvatarId != id && avatar.AvatarId != id)) return null;

@@ -111,7 +111,8 @@ public sealed partial class PlayerReturnManager
                     member.BaseAvatarId = GameData.MultiplePathAvatarConfigData
                         .GetValueOrDefault(config.AvatarID)?.BaseAvatarID ?? config.AvatarID;
                 }
-                else if (slot.AvatarType is AvatarType.AvatarFormalType or AvatarType.AvatarFixedPathType &&
+                else if (slot.AvatarType is AvatarType.AvatarFormalType or AvatarType.AvatarFixedPathType
+                             or AvatarType.AvatarUpgradeAvailableType &&
                          roster.Data.FindByAnyId(id) is { } owned && (owned.AvatarId == id || owned.BaseAvatarId == id))
                     member.BaseAvatarId = owned.BaseAvatarId;
                 else return Retcode.RetReqParaInvalid;

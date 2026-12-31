@@ -207,6 +207,16 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             return;
         }
 
+        // Taken before anything can refuse the stage: a request left behind would turn a later battle of the same
+        // event into the mod's fight.
+        var luaFight = PendingLuaFight is { IsExpired: false } pending && pending.EventId == eventId ? pending : null;
+        PendingLuaFight = null;
+        if (luaFight != null && !LuaModEngine.CanFightHere(Player))
+        {
+            await Player.SendPacket(new PacketSceneEnterStageScRsp());
+            return;
+        }
+
         if (Player.SceneInstance?.Excel.PlaneType == March7thHoney.Enums.Scene.PlaneTypeEnum.AetherDivide &&
             eventId is >= 43103000 and <= 43103999)
         {
@@ -251,12 +261,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         // call battle start
         NotifyBattleStart(battleInstance);
-        if (PendingLuaFight is { } luaFight)
-        {
-            PendingLuaFight = null;
-            if (luaFight.EventId == eventId) LuaModEngine.ApplyFight(Player, battleInstance, luaFight);
-        }
-
+        if (luaFight != null) LuaModEngine.ApplyFight(Player, battleInstance, luaFight);
         await LuaModEngine.OnBattleStartAsync(Player, battleInstance);
 
         Player.BattleInstance = battleInstance;
@@ -302,6 +307,13 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return null;
     }
 
+    /// <summary>
+    ///     Number of attempts a cocoon or Stagnant Shadow request asks for. The 4.8+ client sends it in HECCOBFBJFI and
+    ///     leaves wave at 0; older ones send it as wave.
+    /// </summary>
+    public static int RequestedRuns(uint wave, uint challengeCount) =>
+        (int)Math.Clamp(wave > 0 ? wave : challengeCount, 1, int.MaxValue);
+
     public async ValueTask<BattleInstance?> StartCocoonStage(int cocoonId, int wave, int worldLevel)
     {
         if (Player.BattleInstance != null) return null;
@@ -314,8 +326,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         wave = Math.Max(wave, 1);
 
+        var maxWave = config.MaxChallengeCnt > 0 ? config.MaxChallengeCnt : config.MaxWave;
         if (config.StaminaCost <= 0 || wave > Player.Data.Stamina / config.StaminaCost ||
-            config.StageIDList.Count == 0 || (config.MaxWave > 0 && wave > config.MaxWave)) return null;
+            config.StageIDList.Count == 0 || (maxWave > 0 && wave > maxWave)) return null;
         var cost = config.StaminaCost * wave;
 
         List<StageConfigExcel> stageConfigExcels = [];
@@ -360,19 +373,25 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return battleInstance;
     }
 
-    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config)
+    /// <param name="sourceEntityId">The shadow activated on the map, or 0 for a fight started from the guide.</param>
+    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config, int challengeCount = 1,
+        int sourceEntityId = 0)
     {
         if (Player.BattleInstance != null) return null;
-        if (Player.Data.Stamina < config.StaminaCost) return null;
+
+        var runs = Math.Max(challengeCount, 1);
+        if (config.StaminaCost <= 0 || runs > Player.Data.Stamina / config.StaminaCost ||
+            config.MaxChallengeCnt > 0 && runs > config.MaxChallengeCnt) return null;
 
         GameData.StageConfigData.TryGetValue(config.StageID, out var stageConfig);
         if (stageConfig == null) return null;
 
         BattleInstance battleInstance = new(Player, Player.LineupManager!.GetCurLineup()!, [stageConfig])
         {
-            StaminaCost = config.StaminaCost,
+            StaminaCost = config.StaminaCost * runs,
             WorldLevel = config.WorldLevel,
-            CocoonWave = 1,
+            CocoonWave = runs,
+            FarmSourceEntityId = sourceEntityId,
             MappingInfoId = config.MappingInfoID
         };
 
@@ -477,8 +496,12 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         {
             case BattleEndStatus.BattleEndWin:
                 RecordArchiveMonsters(battle);
-                if (battle.EntityMonsters.Count == 0)
-                    battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId);
+                // A shadow fought from the guide is not the one standing on the map: that one must neither disappear
+                // nor pay its own drop. Fighting on from the map only concerns the shadow the player activated.
+                if (battle.EntityMonsters.Count == 0 && battle.FarmSourceEntityId != 0)
+                    battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId)
+                        .Where(monster => battle.FarmSourceEntityId is not { } source || monster.EntityId == source)
+                        .ToList();
 
                 // Drops
                 var farmEntityId = (int)Player.ActiveFarmElementEntityId;

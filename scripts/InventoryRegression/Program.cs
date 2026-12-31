@@ -19,6 +19,7 @@ using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Challenge;
+using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.Inventory;
 using March7thHoney.GameServer.Game.Lineup;
@@ -357,6 +358,31 @@ Check("buying more than the balance covers is rejected", retcode == Retcode.RetI
 Check("an affordable purchase is charged in full", retcode == Retcode.RetSucc && Owned(Output) == 6 &&
                                                    player.Data.Hcoin == 40);
 
+// Goods 102006 sells 10000 credits and 505005 480 enemy materials per piece.
+SetBalance(1000, 0);
+goods.ItemCount = 480;
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 2);
+Check("a goods row grants its item count per piece and charges the price once per piece",
+    retcode == Retcode.RetSucc && Owned(Output) == 960 && player.Data.Hcoin == 680);
+SetBalance(1_000_000, 0);
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 209);
+Check("a purchase that exceeds the pile limit in items is refused without a charge",
+    retcode != Retcode.RetSucc && Owned(Output) == 0 && player.Data.Hcoin == 1_000_000);
+goods.ItemCount = 0;
+
+// Caches up to v1.4.3 store seven members per goods row and end with CostList. The row of a goods whose limit columns are
+// at their default ends with exactly those two members: a four-byte count and a null string.
+{
+    var row = new ShopGoodsConfigExcel { GoodsID = 9, ShopID = 2, ItemID = Output, ItemCount = 3, CostList = { [Hcoin] = 7 } };
+    var bytes = MemoryPackSerializer.Serialize(row);
+    var old = bytes[..^8];
+    old[0] = 7;
+    var read = MemoryPackSerializer.Deserialize<ShopGoodsConfigExcel>(old);
+    Check("a goods row of an older resource cache is still readable",
+        bytes[0] == 9 && read is { GoodsID: 9, ShopID: 2, ItemCount: 3, LimitTimes: 0, RefreshType: null } &&
+        read.CostList.GetValueOrDefault(Hcoin) == 7);
+}
+
 // --- Item synthesis ----------------------------------------------------------------------------------------------
 SetBalance(0, 0);
 var (composeRetcode, composed) = await inventory.ComposeItem(NormalCompose, 1, [Pile(Hcoin, 0xC4653600u)]);
@@ -448,6 +474,19 @@ Check("a negative use count grants nothing", useRetcode == Retcode.RetItemNotEno
 (useRetcode, rewards) = await inventory.UseItem(GiftPack, 1);
 Check("using an owned item consumes it and grants its reward", useRetcode == Retcode.RetSucc &&
                                                                 Owned(GiftPack) == 1 && Owned(RewardMaterial) == 5);
+SetBalance(0, 0, (GiftPack, 5));
+(useRetcode, rewards) = await inventory.UseItem(GiftPack, 4);
+Check("using several items at once grants the reward of each", useRetcode == Retcode.RetSucc && Owned(GiftPack) == 1 &&
+    Owned(RewardMaterial) == 20 && rewards?.Sum(item => item.Count) == 20);
+// The packs of shop 900 open on purchase, up to eight in one request.
+GameData.ItemUseDataData[GiftPack].IsAutoUse = true;
+goods.ItemID = GiftPack;
+SetBalance(1000, 0);
+(retcode, bought) = await player.ShopManager.BuyItem(Shop, MaterialGoods, 5);
+Check("several packs bought at once are all opened", retcode == Retcode.RetSucc && player.Data.Hcoin == 200 &&
+    Owned(GiftPack) == 0 && Owned(RewardMaterial) == 25 && bought.Sum(item => item.Count) == 25);
+goods.ItemID = Output;
+GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
 
 // Mission completion through ConsumeMissionItem must validate the sub before debiting materials.
 {
@@ -640,6 +679,174 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
         drops.Count == 1 && drops[0] is { ItemId: 22, Count: 200 });
     Check("a bonus run pays no EXP", (await inventory.HandleMappingInfo(7777, 1, true)).Count == 0 &&
         player.Data.Exp - expBefore == 200);
+}
+
+// --- Drops of world levels the table leaves empty ----------------------------------------------------------------------
+{
+    Item(22, ItemMainTypeEnum.Virtual);
+    // World levels 0, 1, 4 and 6 list nothing; the others pay as many materials as their level.
+    GameData.CocoonConfigData[777901] = new CocoonConfigExcel { ID = 7779, MappingInfoID = 7779 };
+    for (var level = 0; level <= 6; level++)
+        new MappingInfoExcel
+        {
+            ID = 7779, WorldLevel = level,
+            DisplayItemList = level is 2 or 3 or 5
+                ? [new MappingInfoItem(22, 150), new MappingInfoItem(RewardMaterial, level)]
+                : []
+        }.Loaded();
+    foreach (var (level, source) in new[] { (0, 2), (1, 2), (2, 2), (3, 3), (4, 3), (5, 5), (6, 5) })
+    {
+        SetBalance(0, 0);
+        var expBefore = player.Data.Exp;
+        var drops = await inventory.HandleMappingInfo(7779, level);
+        Check($"a run at world level {level} pays the drops of level {source} once",
+            Owned(RewardMaterial) == source && player.Data.Exp - expBefore == 150 && drops.Count == 2 &&
+            drops.Single(item => item.ItemId == RewardMaterial).Count == source);
+    }
+
+    Check("a stage without drops at any world level has no row to borrow",
+        InventoryManager.DropRow(7777, 6) is { WorldLevel: 6 } && InventoryManager.DropRow(7790, 6) == null);
+}
+
+// --- Limited shop goods ------------------------------------------------------------------------------------------------
+{
+    long At(int day, int hour) => new DateTimeOffset(2026, 3, day, hour, 0, 0, TimeSpan.FromHours(8)).ToUnixTimeSeconds();
+    Check("a purchase week begins at the reset hour of its Monday",
+        DailyResetClock.WeekKey(At(2, 3), 8, 4) == 20260223 && DailyResetClock.WeekKey(At(2, 4), 8, 4) == 20260302 &&
+        DailyResetClock.WeekKey(At(9, 3), 8, 4) == 20260302 && DailyResetClock.WeekKey(At(9, 4), 8, 4) == 20260309);
+    Check("a purchase month begins at the reset hour of its first day",
+        DailyResetClock.MonthKey(At(1, 3), 8, 4) == 20260201 && DailyResetClock.MonthKey(At(1, 4), 8, 4) == 20260301 &&
+        DailyResetClock.MonthKey(At(31, 23), 8, 4) == 20260301);
+
+    const int LimitShop = 102, Once = 1, Daily = 2, Weekly = 3, Monthly = 4, Cycle = 5, Unknown = 6;
+    var limited = new Dictionary<int, string?>
+    {
+        [Once] = null, [Daily] = "DAILY", [Weekly] = "WEEK", [Monthly] = "MONTH", [Cycle] = "CYCLE", [Unknown] = "SEASON"
+    }.Select(pair => new ShopGoodsConfigExcel
+    {
+        GoodsID = pair.Key, ShopID = LimitShop, ItemID = Material, ItemCount = 1, LimitTimes = 3, RefreshType = pair.Value,
+        CostList = { [Hcoin] = 10 }
+    }).ToList();
+    GameData.ShopConfigData[LimitShop] = new ShopConfigExcel { ShopID = LimitShop, ShopType = LimitShop, Goods = limited };
+    var shops = player.ShopManager!;
+    async Task<Retcode> Buy(int id, long count = 1) => (await shops.BuyItem(LimitShop, id, count)).retcode;
+    uint Listed(int id) => GetShopListScRsp.Parser.ParseFrom(new PacketGetShopListScRsp(LimitShop, player).Data)
+        .ShopList[0].GoodsList.Single(row => row.GoodsId == id).BuyTimes;
+
+    var resetHour = config.ServerOption.DailyResetHour;
+    // The account clock stands at local midnight. With a reset at noon that is well inside the previous day, also when
+    // the date and the present differ in daylight saving time.
+    config.ServerOption.DailyResetHour = 12;
+    void Day(int month, int day) => player.Data.FakeTimeDate =
+        int.Parse(new DateTime(2026, month, day).AddDays(1).ToString("yyyyMMdd"));
+    // A Wednesday. The following days cross a day, a week and a month in turn.
+    Day(3, 25);
+    SetBalance(10_000, 0);
+    Check("one purchase above the limit is refused without a charge",
+        await Buy(Once, 4) == Retcode.RetBuyTimesLimit && player.Data.Hcoin == 10_000 && Owned(Material) == 0 &&
+        Listed(Once) == 0);
+    Check("purchases count towards the limit and show in the shop list",
+        await Buy(Once, 2) == Retcode.RetSucc && Listed(Once) == 2 && player.Data.Hcoin == 9_980 && Owned(Material) == 2);
+    Check("the rest of the limit can be bought, and nothing more",
+        await Buy(Once, 2) == Retcode.RetBuyTimesLimit && await Buy(Once) == Retcode.RetSucc &&
+        await Buy(Once) == Retcode.RetBuyTimesLimit && Listed(Once) == 3 && player.Data.Hcoin == 9_970 &&
+        Owned(Material) == 3);
+    SetBalance(20, 0);
+    Check("a purchase the balance does not cover leaves the count alone",
+        await Buy(Daily, 3) == Retcode.RetItemNotEnough && Listed(Daily) == 0 && player.Data.Hcoin == 20);
+    SetBalance(10_000, 0);
+    foreach (var id in new[] { Daily, Weekly, Monthly })
+        Check($"{limited[id - 1].RefreshType} goods sell out within their period",
+            await Buy(id, 3) == Retcode.RetSucc && await Buy(id) == Retcode.RetBuyTimesLimit && Listed(id) == 3);
+    Day(3, 26);
+    Check("the next day restores daily goods only",
+        Listed(Daily) == 0 && await Buy(Daily, 3) == Retcode.RetSucc && await Buy(Daily) == Retcode.RetBuyTimesLimit &&
+        await Buy(Weekly) == Retcode.RetBuyTimesLimit && await Buy(Monthly) == Retcode.RetBuyTimesLimit);
+    Day(3, 30);
+    Check("Monday restores weekly goods, not monthly ones",
+        Listed(Weekly) == 0 && await Buy(Weekly, 3) == Retcode.RetSucc && await Buy(Monthly) == Retcode.RetBuyTimesLimit);
+    Day(4, 1);
+    Check("a new month restores monthly goods and never a permanent limit",
+        Listed(Monthly) == 0 && await Buy(Monthly, 3) == Retcode.RetSucc && await Buy(Weekly) == Retcode.RetBuyTimesLimit &&
+        await Buy(Once) == Retcode.RetBuyTimesLimit);
+    Check("goods on a cycle or an unknown refresh stay unlimited and report no purchases",
+        await Buy(Cycle, 4) == Retcode.RetSucc && await Buy(Cycle, 4) == Retcode.RetSucc && Listed(Cycle) == 0 &&
+        await Buy(Unknown, 4) == Retcode.RetSucc && Listed(Unknown) == 0);
+
+    DatabaseHelper.Instance!.SaveUidData(player.Uid);
+    using (var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}"))
+    {
+        db.Open();
+        PlayerUnlockData Stored() => EntityStores.Map[typeof(PlayerUnlockData)].LoadAll(db).OfType<PlayerUnlockData>()
+            .Single(saved => saved.Uid == player.Uid);
+        Check("the count and its period are read back from the database",
+            Stored().ShopGoodsBought[Monthly] is { Count: 3, Period: 20260401 } &&
+            Stored().ShopGoodsBought[Once] is { Count: 3, Period: 0 });
+        using var clear = db.CreateCommand();
+        clear.CommandText = "UPDATE UnlockData SET ShopGoodsBought = NULL";
+        clear.ExecuteNonQuery();
+        Check("a save from before the column loads without purchases", Stored().ShopGoodsBought.Count == 0);
+    }
+
+    // Hold the sync of the first charge in flight, as a slow client would, while the save thread and a repeated
+    // request for the last piece arrive.
+    Day(4, 2);
+    SetBalance(10_000, 0);
+    using var conversation = new KcpConversation(new IPEndPoint(IPAddress.Loopback, 1), new CaptureTransport(),
+        new KcpConversationOptions());
+    var connection = new ProbeConnection(conversation) { Player = player };
+    player.Connection = connection;
+    PlayerData StoredPlayer()
+    {
+        using var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}");
+        db.Open();
+        return EntityStores.Map[typeof(PlayerData)].LoadAll(db).OfType<PlayerData>().Single(saved => saved.Uid == player.Uid);
+    }
+    DatabaseHelper.Instance.SaveUidData(player.Uid);
+    var pause = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    connection.PauseNextSync = pause;
+    var first = Buy(Daily, 3);
+    Check("the charge is not visible before the purchase is counted",
+        !first.IsCompleted && player.Data.Hcoin == 9_970 && shops.GetGoodsBuyTimes(limited[Daily - 1]) == 3);
+    DatabaseHelper.Instance.SaveDatabase();
+    Check("a periodic save during a purchase does not store the charge on its own", StoredPlayer().Hcoin == 10_000);
+    var repeat = Buy(Daily, 3);
+    pause.TrySetResult();
+    var replies = await Task.WhenAll(first, repeat).WaitAsync(TimeSpan.FromSeconds(5));
+    Check("overlapping purchases share one limit and one charge",
+        replies.SequenceEqual([Retcode.RetSucc, Retcode.RetBuyTimesLimit]) && player.Data.Hcoin == 9_970 &&
+        Owned(Material) == 3 && Listed(Daily) == 3);
+    player.Connection = null;
+    player.Data.FakeTimeDate = 0;
+    config.ServerOption.DailyResetHour = resetHour;
+}
+
+// --- Stagnant Shadow lookup --------------------------------------------------------------------------------------------
+{
+    // 4.8.0 FarmElementConfig: shadows 1129 and 1903 share stages 1012290-1012296, and 1903 is the later row.
+    foreach (var id in new[] { 1129, 1903 })
+        for (var level = 0; level <= 6; level++)
+            new FarmElementConfigExcel
+                { ID = id, MappingInfoID = id, WorldLevel = level, StaminaCost = 30, StageID = 1012290 + level }.Loaded();
+    bool Found(int id, int level) => FarmElementConfigExcel.Find(id, level) is { StageID: var stage } row &&
+        row.MappingInfoID == id && stage == 1012290 + level;
+    Check("shadows that share their stages are found by ID and world level",
+        Enumerable.Range(0, 7).All(level => Found(1129, level) && Found(1903, level)));
+    Check("a stage number, an unknown shadow or an unknown world level finds nothing",
+        FarmElementConfigExcel.Find(1012290, 0) == null && FarmElementConfigExcel.Find(1130, 0) == null &&
+        FarmElementConfigExcel.Find(1129, 7) == null && FarmElementConfigExcel.Find(1128, 10) == null);
+
+    // ResourceCache registers the formatters a snapshot needs.
+    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ResourceCache).TypeHandle);
+    GameDataSnapshot Cached() => MemoryPackSerializer.Deserialize<GameDataSnapshot>(
+        MemoryPackSerializer.Serialize(GameData.CreateSnapshot()))!;
+    var older = Cached();
+    GameData.ApplySnapshot(Cached());
+    Check("the resource cache keeps both shadows", Found(1129, 6) && Found(1903, 6));
+    older.ActivityRuntimeData!.FarmElementByIdData = null;
+    GameData.ApplySnapshot(older);
+    Check("a cache without the index still finds every shadow of the stage table",
+        Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");

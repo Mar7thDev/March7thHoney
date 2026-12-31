@@ -70,6 +70,8 @@ dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj 
 - 补缺：从 4.8.0 缓存补入 54 个成员共 2 401 行，加载器没有告警。第一版缓存里有 37 条主线的子任务未登记，全部是本版本的新任务：当时没有收集到它们的 `MissionInfo_<id>.partial` 文件。导出这些文件和它们引用的剧情图之后，未登记数降为 0，多登记 571 个子任务（51 个成员共补 2 328 行）。
 - 内存：设置 `DOTNET_GCHeapHardLimit=0x180000000` 和 `DOTNET_PROCESSOR_COUNT=8` 后，生成过程峰值约 1.6 GB，用时 94 秒。
 - 已检查：服务端在隔离环境中只用新缓存启动，用时 10 秒，没有告警，并正常响应 `OSBETAWin4.8.51` 和 `CNBETAWin4.8.51` 的 `query_dispatch` 与 `query_gateway`。这份缓存还没有跑过 GridFightRegression、LoginSceneRegression 和 DailyActiveRegression，也没有真实客户端登录过。
+- 2026-12-31 为后来的加载器新读的列重新生成，用同一份导出，以 v1.4.3 的缓存为基础：加载器没有告警，同样是 51 个成员补入 2 328 行。与基础缓存逐成员对比，没有缺失。新增的内容有副本的 `MaxChallengeCnt`、商店商品的 `LimitTimes` 和 `RefreshType`、凝滞虚影索引、2 779 个怪物的弱点、三张活动任务奖励表、11 个位面和 4 个 Raid。旧程序读不了这份缓存，替换和回滚都要连同程序一起。
+- 对重新生成的缓存已检查：服务端在隔离环境中只用它启动，用时 5 秒，没有告警，两个版本的网关都有响应。DailyActiveRegression 108 项全部通过；LoginSceneRegression 2 272 项中 30 项失败，GridFightRegression 622 项中 2 项失败，未改动的 `main` 用 v1.4.3 的缓存跑也是同样这些失败。没有真实客户端用它登录过。
 
 ## OSBETAWin4.7.51 的结果（2026-11-14）
 

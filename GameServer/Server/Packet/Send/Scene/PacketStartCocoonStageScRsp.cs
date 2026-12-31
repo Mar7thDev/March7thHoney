@@ -23,6 +23,7 @@ public class PacketStartCocoonStageScRsp : BasePacket
         {
             CocoonId = (uint)cocoonId,
             Wave = (uint)wave,
+            ChallengeCnt = (uint)wave,
             BattleInfo = battle.ToProto()
         };
 

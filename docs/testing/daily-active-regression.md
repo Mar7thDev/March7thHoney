@@ -70,6 +70,7 @@ Options:
 ### Trailblaze EXP of a farming run
 
 - A won calyx, Cavern of Corrosion, Stagnant Shadow or Echo of War, settled by the real battle end, pays the table's Trailblaze EXP once per run, also where the world level row lists no items.
+- Such a world level pays the materials of the nearest lower level that lists drops, or else of the nearest higher one: calyxes and Stagnant Shadows at world level 6 give materials, once per attempt, and world level 3 pays its own row.
 
 ### Daily missions
 

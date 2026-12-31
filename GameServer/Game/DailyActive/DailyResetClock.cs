@@ -40,6 +40,17 @@ public static class DailyResetClock
         return start + (7 - ((int)day + 6) % 7) * 24L * 60 * 60;
     }
 
+    /// <summary>yyyyMMdd of the Monday whose reset began the weekly window containing <paramref name="unixSec" />.</summary>
+    public static int WeekKey(long unixSec, int utcOffsetHours, int resetHour) =>
+        DayKey(NextWeeklyReset(unixSec, utcOffsetHours, resetHour) - 7 * 24L * 60 * 60, utcOffsetHours, resetHour);
+
+    /// <summary>
+    ///     yyyyMM01 of the calendar month containing <paramref name="unixSec" />. A month turns over at the daily reset
+    ///     hour of its first day.
+    /// </summary>
+    public static int MonthKey(long unixSec, int utcOffsetHours, int resetHour) =>
+        DayKey(unixSec, utcOffsetHours, resetHour) / 100 * 100 + 1;
+
     /// <summary>The window the player is in now (honours per-account and global fake time).</summary>
     public static int Today(PlayerData? data)
     {

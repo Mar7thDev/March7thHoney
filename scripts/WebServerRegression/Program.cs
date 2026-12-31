@@ -494,6 +494,7 @@ using (var page = await consoleClient.GetAsync("/player/index.html"))
     Check("console page renders", page.IsSuccessStatusCode && body.Contains("M7_CONSOLE_I18N"));
 }
 await PlayerConsoleFeatureChecks.Run(address, fixtureUid, consoleToken, Check);
+await LuaModChecks.Run(client, webTarget, ConsoleOutput, Check);
 
 manager.Target = null;
 connections.Clear();

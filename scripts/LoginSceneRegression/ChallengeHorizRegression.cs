@@ -309,6 +309,11 @@ internal static class ChallengeHorizRegression
             var update = await Reply(CmdIds.KEEBIHJANNK, CmdIds.NOLCKCDFBFC, NOLCKCDFBFC.Parser, squadUpdate);
             check("a valid unplayed squad can be replaced without resetting the run",
                 update.JKCOAIGJMMM == 0 && Run.Squad.Count == 8 && Run.Squad.All(m => m.AssistUid == 0));
+            var upgraded = squad.Select(member => member.Clone()).ToArray();
+            upgraded[0].AvatarType = AvatarType.AvatarUpgradeAvailableType;
+            check("an own avatar the client offers at full level joins the squad as an own avatar",
+                _manager.ReplaceSquad(upgraded) == Retcode.RetSucc && Run.Squad.Count == 8 &&
+                Run.Squad[0].AvatarType == (int)AvatarType.AvatarFormalType);
             var beforeReroll = _manager.ToPendingBuffProto();
             var roll = await Reply(CmdIds.HEAMCIPJFCG, CmdIds.NJONCJPPHJN, NJONCJPPHJN.Parser);
             check("the initial blessing offer exposes three candidates and charges only a successful reroll",

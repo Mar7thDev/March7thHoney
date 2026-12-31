@@ -15,6 +15,7 @@ using March7thHoney.GameServer.Game.Calyx;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.GridFight.Battle;
 using March7thHoney.GameServer.Game.Lineup;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
@@ -82,6 +83,12 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
     // CocoonConfig.ID of a calyx / cavern / echo-of-war battle; 0 for everything else (including farm elements,
     // which also set CocoonWave). Read by the CocoonFinish / FarmTypeCocoonFinish / AnyCocoonFinish handlers.
     public int CocoonId { get; set; }
+    /// <summary>
+    ///     Null unless the battle is a Stagnant Shadow stage started without a scene monster. Otherwise the entity of the
+    ///     shadow the player activated on the map, or 0 when the fight came from the guide and has no such entity.
+    /// </summary>
+    public int? FarmSourceEntityId { get; set; }
+
     public int MappingInfoId { get; set; }
     public int RoundLimit { get; set; }
     public int StageId { get; set; } = stages.Count > 0 ? stages[0].StageID : 0; // Set to 0 when hit monster
@@ -96,6 +103,9 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
 
     /// <summary>/spawn HP override: max and current HP of every battle monster (0 = unchanged).</summary>
     public uint CustomHp { get; set; }
+
+    /// <summary>The request of a Lua mod that this battle was started for; null for every other battle.</summary>
+    public LuaFight? LuaFight { get; set; }
 
     /// <summary>Every scene monster in this fight was created by /spawn, so it must not advance missions.</summary>
     public bool IsGmSpawnedEncounter => EntityMonsters.Count > 0 && EntityMonsters.All(monster => monster.IsGmSpawned);
@@ -169,6 +179,10 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
         {
             runs = CocoonWave;
             paid = config;
+        }
+        else if (CocoonId == 0 && CalyxOverride == null && CocoonWave > 1 && StaminaCost > 0)
+        {
+            runs = CocoonWave;
         }
         for (var i = 0; i < runs; i++)
             foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))

@@ -38,7 +38,7 @@ python3 scripts/verify-security.py
 
 ### 场景状态与探索
 
-单独运行 `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` 可检查场景交互。回归使用合成场景组和临时 SQLite 数据库，覆盖击败记录、掉落表缺行、可重复挑战的资源点、GM 复制实体、按组或列表计数的击杀、限定玩法的任务、事件关卡目标、拼图宝箱和场景物件收集，并从磁盘回读保存后的场景。回归不运行游戏客户端，无法验证镜头或战斗动画时序。
+单独运行 `dotnet run --project scripts/ScenePropDirtyRegression/ScenePropDirtyRegression.csproj -c Release` 可检查场景交互。回归使用合成场景组和临时 SQLite 数据库，覆盖击败记录、掉落表缺行、可重复挑战的资源点、GM 复制实体、按组或列表计数的击杀、限定玩法的任务、事件关卡目标、拼图宝箱、场景物件收集和成对的能量桥控制台，并从磁盘回读保存后的场景。回归不运行游戏客户端，无法验证镜头或战斗动画时序。
 
 ### UDP 会话边界
 

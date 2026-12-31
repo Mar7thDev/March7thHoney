@@ -25,6 +25,8 @@ public partial class CocoonConfigExcel : ExcelResource
     [JsonConverter(typeof(SafeStringEnumConverter<CocoonFarmTypeEnum>))]
     public CocoonFarmTypeEnum FarmType { get; set; }
 
+    public int MaxChallengeCnt { get; set; }
+
     public override int GetId()
     {
         return ID * 100 + WorldLevel;
