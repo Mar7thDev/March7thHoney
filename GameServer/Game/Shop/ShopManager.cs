@@ -22,9 +22,9 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
     /// </summary>
     public (int Level, int Exp) GetCityLevel(CityShopConfigExcel city)
     {
-        var total = Player.InventoryManager?.GetItem(city.ItemID)?.Count ?? 0;
+        var total = (Player.PlayerUnlockData!.CityShopSpent ?? []).GetValueOrDefault(city.ShopID);
         var level = 1;
-        var spent = 0;
+        var spent = 0L;
         while (level < city.MaxLevel && GameData.CityShopRewardListData.GetValueOrDefault(
                    city.RewardListGroupID * 100 + level) is { } row && total >= row.TotalItem)
         {
@@ -32,7 +32,7 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
             level++;
         }
 
-        return (level, total - spent);
+        return (level, (int)Math.Min(total - spent, int.MaxValue));
     }
 
     public ulong GetCityTaken(int shopId) =>
@@ -104,6 +104,15 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
 
         var costs = goods.CostList.Where(cost => cost.Value != 0).Select(cost => (cost.Key, (long)cost.Value * count));
         if (!await inventory.TryRemoveItems(costs)) return (Retcode.RetItemNotEnough, []);
+
+        if (GameData.CityShopConfigData.TryGetValue(goods.ShopID, out var city) &&
+            goods.CostList.TryGetValue(city.ItemID, out var unitCost) && unitCost > 0)
+        {
+            Player.PlayerUnlockData!.CityShopSpent ??= [];
+            Player.PlayerUnlockData.CityShopSpent[city.ShopID] =
+                Player.PlayerUnlockData.CityShopSpent.GetValueOrDefault(city.ShopID) + unitCost * count;
+            DatabaseHelper.MarkDirty(Player.Uid);
+        }
 
         var items = new List<ItemData>();
         if (itemConfig.ItemMainType is ItemMainTypeEnum.Equipment or ItemMainTypeEnum.Relic)

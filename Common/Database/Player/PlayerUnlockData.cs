@@ -18,4 +18,7 @@ public class PlayerUnlockData : BaseDatabaseDataHelper
 
     // World shop (ShopID) -> claimed reputation level rewards, bit N = level N.
     public Dictionary<int, long> CityShopTaken { get; set; } = [];
+
+    // World shop (ShopID) -> cumulative reputation currency spent in that shop.
+    public Dictionary<int, long> CityShopSpent { get; set; } = [];
 }
