@@ -170,6 +170,10 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
             runs = CocoonWave;
             paid = config;
         }
+        else if (CocoonId == 0 && CalyxOverride == null && CocoonWave > 1 && StaminaCost > 0)
+        {
+            runs = CocoonWave;
+        }
         for (var i = 0; i < runs; i++)
             foreach (var item in await Player.InventoryManager!.HandleMappingInfo(MappingInfoId, WorldLevel))
                 list.ItemList_.Add(item.ToProto());
