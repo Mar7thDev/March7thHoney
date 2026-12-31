@@ -165,6 +165,10 @@ Expose the UDP game port from `Config.json`:
 
 If a reverse proxy terminates HTTPS, keep `UseSSL` false in the app and proxy to
 `http://127.0.0.1:21000`. UDP game traffic still needs its own forwarding rule.
+Also set `HttpServer.PublicBaseUrl` to the address players use, for example
+`https://example.com:8443`, and forward `/lua/report`. The client scripts of the
+[Lua mods](../development/lua-mods.md#on-a-public-server) report there; empty
+means `PublicAddress` and `Port`.
 
 ## UDP handshake admission limits
 

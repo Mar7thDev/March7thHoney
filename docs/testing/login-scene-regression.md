@@ -184,6 +184,15 @@ Code: `scripts/LoginSceneRegression/ChallengeRegression.cs`.
 - Global chat: the default contact uid `98` is shown next to the command bot, online and pinned, and friend requests to it are rejected; its profile is found by exact uid. Messages are forwarded from that contact to every recipient (including the sender) as `[nickname / uid]: content` and do not go into the command bot conversation. Empty messages are ignored; over-long messages and rate limiting reply only to the sender and are not forwarded; the sliding window counts each sender separately. Each player's history is trimmed to `MaxHistory`, with a welcome message at the end. If the uid collides with the command bot or the feature is off, the contact disappears and nothing is forwarded.
 - `/language`: the console cannot pin a language. Aliases are case-insensitive and only languages with a file in `Config/Languages` are accepted. After pinning, replies use the new language, and `PlayerCommandSender` uses the pinned language; `auto` clears it and replies follow the client language again. The pinned value is written to the `Player` table; old tables get a nullable `LanguagePin` column automatically and read as not pinned.
 
+### Lua mods
+
+Code: `scripts/LoginSceneRegression/LuaModRegression.cs`. It runs the scripts of `Config/Mods` and needs the stage `103203` and the boss `1004010` in the cache.
+
+- `/mod boss` is refused in every scene type other than Town, Maze, Train and TownRoom, while a raid is running and during a battle. A fight asked for in the overworld does not start after the player moved into a run.
+- `lv=` and `hp=` outside 1–100 and 1–1000000000, fractions and text are refused with the accepted range.
+- A request whose stage does not start leaves nothing behind: the next battle of the same event is an ordinary one and its end announces no winner. A fight left with `/mod stop` has no winner either.
+- The client scripts carry the report address built from `HttpServer.PublicBaseUrl`. Unconfirmed scripts are sent again with a growing wait, not during a mod fight, and at most `LuaModEngine.MaxModResends` times; a new login or reload starts over.
+
 ### Pets
 
 - 4.6 blind-box pets: in the cache, blind-box pet items (from 251501) are distinguishable from first-generation summon pets (PetConfig items). A new account's `GetPetDataScRsp` carries an empty `cur_pet` and formation. Each blind-box pet obtained pushes one `PetDataChangeScNotify{add_pet}`; first-generation pets do not become instances. Pet items do not appear in the material lists of `PlayerSyncScNotify` and `GetBagScRsp` but are still stored in the inventory. Instance IDs are stable across re-login and the database round trip. Setting the formation pushes the notification before the response; unowned or duplicate instances, duplicate slots and more than 3 slots are rejected without changing the save. Removing a pet removes the instance and its formation references. Summoning echoes `cur_pet`; dismissing returns an empty `cur_pet`, which is remembered. `BlindBoxGetData` returns pool `1001`.

@@ -15,6 +15,7 @@ using March7thHoney.GameServer.Game.Calyx;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.GridFight.Battle;
 using March7thHoney.GameServer.Game.Lineup;
+using March7thHoney.GameServer.Game.LuaMod;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
@@ -96,6 +97,9 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
 
     /// <summary>/spawn HP override: max and current HP of every battle monster (0 = unchanged).</summary>
     public uint CustomHp { get; set; }
+
+    /// <summary>The request of a Lua mod that this battle was started for; null for every other battle.</summary>
+    public LuaFight? LuaFight { get; set; }
 
     /// <summary>Every scene monster in this fight was created by /spawn, so it must not advance missions.</summary>
     public bool IsGmSpawnedEncounter => EntityMonsters.Count > 0 && EntityMonsters.All(monster => monster.IsGmSpawned);

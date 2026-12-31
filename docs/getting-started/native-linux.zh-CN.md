@@ -121,7 +121,7 @@ python3 scripts/test-update-server.py
 }
 ```
 
-如果由反向代理终止 HTTPS，在程序中保持 `UseSSL` 为 false，并代理到 `http://127.0.0.1:21000`。UDP 游戏流量仍需要单独的转发规则。
+如果由反向代理终止 HTTPS，在程序中保持 `UseSSL` 为 false，并代理到 `http://127.0.0.1:21000`。UDP 游戏流量仍需要单独的转发规则。同时把 `HttpServer.PublicBaseUrl` 设为玩家使用的地址，例如 `https://example.com:8443`，并转发 `/lua/report`：[Lua 模组](../development/lua-mods.zh-CN.md#多人服怎么开放)的客户端脚本向它回报。留空时使用 `PublicAddress` 和 `Port`。
 
 ## UDP 握手准入限制
 

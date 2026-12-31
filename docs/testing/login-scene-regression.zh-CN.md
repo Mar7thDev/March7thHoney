@@ -184,6 +184,15 @@ dotnet run --project scripts/LoginSceneRegression/LoginSceneRegression.csproj -c
 - 全服聊天：默认联系人 uid `98` 与指令机器人并列显示，在线且置顶，向其发送的好友申请被拒绝；按 uid 精确查询其资料。消息以 `[昵称 / uid]: 内容` 的形式从该联系人转发给所有接收者（包括发送者），不进入指令机器人会话。空消息忽略；超长消息和限流只回复发送者，不转发；滑动窗口按发送者独立计数。每人的历史裁剪到 `MaxHistory`，末尾附欢迎语。uid 与指令机器人冲突或关闭功能时，联系人消失且不转发。
 - `/language`：控制台不能固定语言。别名不区分大小写，只接受 `Config/Languages` 中有对应文件的语言。固定后以新语言回复，`PlayerCommandSender` 使用固定语言；`auto` 清除固定后按客户端语言回复。固定值写入 `Player` 表；旧表自动补充可空的 `LanguagePin` 列，读为未固定。
 
+### Lua 模组
+
+代码：`scripts/LoginSceneRegression/LuaModRegression.cs`。运行 `Config/Mods` 里的脚本，缓存中需要有关卡 `103203` 和 Boss `1004010`。
+
+- `/mod boss` 在 Town、Maze、Train、TownRoom 以外的所有场景类型、副本进行中和战斗中都被拒绝。在大世界里发起的对战，玩家进入模拟宇宙一类的场景后不会再开始。
+- `lv=` 超出 1–100、`hp=` 超出 1–1000000000、小数和文字都被拒绝，并提示允许的范围。
+- 关卡没能开始的请求不留下任何东西：同一事件的下一场战斗是普通战斗，结束时不提示胜负。用 `/mod stop` 退出的对战也没有胜负。
+- 客户端脚本里的回报地址由 `HttpServer.PublicBaseUrl` 得出。未确认的脚本按逐次加长的间隔重发，模组对战中不重发，最多 `LuaModEngine.MaxModResends` 次；重新登录或重新加载后重新计数。
+
 ### 宠物
 
 - 4.6 盲盒宠物：缓存中盲盒宠物物品（251501 起）与一代召唤宠物（PetConfig 物品）可以区分。新号的 `GetPetDataScRsp` 带空的 `cur_pet` 与编队。每获得一份盲盒宠物推送一条 `PetDataChangeScNotify{add_pet}`；一代宠物不成为实例。宠物物品不出现在 `PlayerSyncScNotify` 与 `GetBagScRsp` 的材料列表中，但仍保存在背包里。实例 id 稳定，跨重新登录和数据库往返不变。设置编队时先推送通知再回包；未拥有或重复的实例、重复槽位和超过 3 个槽位都被拒绝且不改存档。移除宠物时同步删除实例和编队引用。召唤回显 `cur_pet`；收回返回空的 `cur_pet` 并被记住。`BlindBoxGetData` 返回池 `1001`。

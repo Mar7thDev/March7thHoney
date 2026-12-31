@@ -8,7 +8,7 @@ The client half depends on names of client 4.8.51 (`OSBETAWin4.8.51`), several o
 
 ## Commands
 
-All commands need the permission `command.mod`.
+All commands need the permission `command.mod`, which only the Developer role has by default. `/mod reload` changes the scripts of the whole server and needs `command.reload` as well. To let every player use the commands, see [On a public server](#on-a-public-server).
 
 | Command | Effect |
 | --- | --- |
@@ -22,6 +22,8 @@ All commands need the permission `command.mod`.
 
 In a boss fight the boss waits for you in its turn. Its skills are on copies of the client's skill buttons: click one or press `Q`, `E`, `R`, `F`, `T`, `H`, `J`, `K`, `L` in the order shown. `A` and `D` choose the target, which carries the client's own target mark. `1` to `4` remain the ultimates of the characters. Health and attack are the stock values of the level (80 without `lv=`), so a built team can defeat the boss within a turn or two; `hp=` sets another health.
 
+`lv=` takes a whole number from 1 to 100 and `hp=` one from 1 to 1000000000. Anything else is refused, and the answer names the range.
+
 ## Included mods
 
 | Folder | Content |
@@ -32,6 +34,17 @@ In a boss fight the boss waits for you in its turn. Its skills are on copies of 
 | `action_value` | `/mod av` |
 
 Enhancements are switched in **Character Details → Character Enhancement** and ExRanks are activated in **Eidolon**, on the client's own pages. An ExRank of a mod costs nothing.
+
+## On a public server
+
+The enhancements, the ExRanks and the realms need no permission. Two settings open the rest:
+
+1. Add `command.mod` to the User role: in `Config.json` add the entry to the list `ServerOption.PermissionRoles.User` and restart, or change the role on the admin page **Access**, which takes effect at once. The built-in roles above it inherit it. An existing `Config.json` keeps its own role lists, so an update of the server never adds the permission. Leave `command.reload` to the operators: a reload replaces the scripts of the whole server, and players who are online get the client half only at their next login.
+2. If players reach the web service through a reverse proxy, set `HttpServer.PublicBaseUrl` to the address they use, for example `https://sr.example.com:8443`. The client scripts report to `<that address>/lua/report`; without the setting they use `PublicAddress` and `Port` of this process. The proxy has to forward the path. Where Dispatch and the game server are separate processes, the address has to lead to the game server.
+
+If no report arrives, the server sends the scripts again after 5, 10, 20, 40, 80 and 160 seconds, never while the player is in a mod fight. After that it stops until the next login and logs a warning with the address; the forms of the mods stay hidden for that player.
+
+`command.mod` covers every mod command. `/mod av` works in every battle, challenges included, so players can use it to get better challenge results. Mod fights drop nothing, but a victory counts for missions such as "defeat enemies in battle".
 
 ## Writing a mod
 
@@ -54,7 +67,8 @@ on("battle_start", function(player, battle) battle:set { level = 90, rounds = 30
 | `player:message(text)`, `player:signal(name, args)`, `player:client(file, args)` | Shows a message, calls a handler on the client, runs a client script of the mod |
 | `player:save(key, value)`, `player:load(key)` | Values kept in the player's save, as text |
 | `player:enhanced(avatar)`, `player:has_exrank(id)`, `player:lineup()` | State of the player |
-| `player:fight { event, waves, avatars, level, hp }` | Prepares the next battle of that event |
+| `player:fight { event, waves, avatars, level, hp, tag }` | Prepares the next battle of that event. Returns `true`, or `false` and the reason. The request is dropped when that battle does not start, when another battle starts or after 60 seconds |
+| `battle.tag` | The `tag` of the fight, for the mod that asked for it; `nil` in every other battle |
 | `battle:set { level, hp, rounds, waves, buffs }` | Changes a battle before it is sent |
 
 | Client API | Use |
@@ -72,7 +86,7 @@ Everything registered through these functions is undone before a mod loads again
 ## How it stays compatible
 
 - The enhancement of a mod uses the character's own traces under the new form number. Switching carries the learned traces over.
-- The client learns about the forms only after login. The login data therefore reports such a character in its base form without the mod's ExRanks, and an avatar sync follows once the client confirms the scripts. A client that was just started ignores scripts for a few seconds, so the server repeats them until that confirmation arrives at `/lua/report`.
+- The client learns about the forms only after login. The login data therefore reports such a character in its base form without the mod's ExRanks, and an avatar sync follows once the client confirms the scripts. A client that was just started ignores scripts for a few seconds, so the server repeats them until that confirmation arrives at `/lua/report` or it gives up, see [On a public server](#on-a-public-server).
 - When a mod is removed, characters that used its form return to the base form at the next login or `/mod reload`.
 - The table `lua_mod_data` holds the saved values. It is new; no existing table changes.
 
@@ -81,9 +95,9 @@ Everything registered through these functions is undone before a mod loads again
 - In a character fight nobody gains energy. Character scripts name the enemy side outright, so an ultimate of a character on that side finds no targets and never ends.
 - In a boss fight the characters act by themselves while auto battle is on.
 - Monsters deal little damage to each other. Use `hp=` to shorten a fight.
-- Fights start only from the overworld.
+- Fights start only from the overworld. The server refuses them during a battle, in a raid, a challenge, the Simulated Universe or the Divergent Universe, and in every other scene that is not a town, a map or the Astral Express.
 - The client shows one ExRank per character. A mod should not add a second one, nor one for Jing Yuan (1204), Dan Heng • Imbibitor Lunae (1213) or Acheron (1308), who have an official one.
 
 ## Verification
 
-There is no automatic regression for the client half. The pages, the login and complete boss, monster and character fights were checked by hand on `OSBETAWin4.8.51` against a local server. Not checked yet: turning auto battle off and leaving through the pause menu in these fights, the boss skill on `T`, monster and character fights after the last change to the shared script, the realm of Himeko • Nova, and the numbers of the character enhancements and ExRanks in battle.
+There is no automatic regression for the client half. The server half (permissions, where fights start, limits, resends and the report address) is covered by [`LoginSceneRegression`](../testing/login-scene-regression.md) and [`WebServerRegression`](../testing/web-server-regression.md). The report through an HTTPS reverse proxy has not been checked with a real client. The pages, the login and complete boss, monster and character fights were checked by hand on `OSBETAWin4.8.51` against a local server. Not checked yet: turning auto battle off and leaving through the pause menu in these fights, the boss skill on `T`, monster and character fights after the last change to the shared script, the realm of Himeko • Nova, and the numbers of the character enhancements and ExRanks in battle.

@@ -128,6 +128,7 @@ public static class AdminSettingsRegistry
 
         // --- network ---
         yield return Str("HttpServer.PublicAddress", "network", () => http.PublicAddress, v => http.PublicAddress = v, 1, 253);
+        yield return BaseUrl("HttpServer.PublicBaseUrl", "network", () => http.PublicBaseUrl, v => http.PublicBaseUrl = v);
         yield return Str("GameServer.PublicAddress", "network", () => game.PublicAddress, v => game.PublicAddress = v, 1, 253);
         yield return Int("GameServer.Port", "network", () => (int)game.Port, v => game.Port = (uint)v, 1, 65535, restart: true);
         yield return Bool("ServerOption.ServerConfig.RunDispatch", "network", () => serverConfig.RunDispatch, v => serverConfig.RunDispatch = v);
@@ -187,15 +188,7 @@ public static class AdminSettingsRegistry
 
         // --- email ---
         yield return Bool("Email.Enabled", "email", () => email.Enabled, v => email.Enabled = v);
-        yield return new SettingDef("Email.PublicBaseUrl", "email", "string", () => email.PublicBaseUrl, value =>
-        {
-            var trimmed = value.Trim();
-            if (trimmed.Length > 512) return "at most 512 characters";
-            if (trimmed.Length > 0 && AccountEmailSender.ResolvePublicBaseUrl(trimmed) == null)
-                return "must be an absolute http(s) URL without a query, e.g. https://sr.example.com";
-            email.PublicBaseUrl = trimmed;
-            return null;
-        }, false, null, null);
+        yield return BaseUrl("Email.PublicBaseUrl", "email", () => email.PublicBaseUrl, v => email.PublicBaseUrl = v);
         yield return Str("Email.LogoUrl", "email", () => email.LogoUrl, v => email.LogoUrl = v, 0, 2048);
         yield return Str("Email.Smtp.Host", "email", () => smtp.Host, v => smtp.Host = v, 0, 253);
         yield return Int("Email.Smtp.Port", "email", () => smtp.Port, v => smtp.Port = v, 1, 65535);
@@ -309,6 +302,19 @@ public static class AdminSettingsRegistry
             set(trimmed);
             return null;
         }, restart, null, null);
+    }
+
+    private static SettingDef BaseUrl(string key, string group, Func<string> get, Action<string> set)
+    {
+        return new SettingDef(key, group, "string", get, value =>
+        {
+            var trimmed = value.Trim();
+            if (trimmed.Length > 512) return "at most 512 characters";
+            if (trimmed.Length > 0 && AccountEmailSender.ResolvePublicBaseUrl(trimmed) == null)
+                return "must be an absolute http(s) URL without a query, e.g. https://sr.example.com";
+            set(trimmed);
+            return null;
+        }, false, null, null);
     }
 
     private static SettingDef Text(string key, string group, Func<string> get, Action<string> set, int minLength,

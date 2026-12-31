@@ -38,6 +38,14 @@ None beyond the .NET SDK. The regression uses its own in-memory data and a tempo
 - Login protection and the in-memory data of the maintenance endpoints.
 - Every `/admin/api` endpoint in the routing table, apart from login, logout and the session check, refuses a request without a session with the same 401 body; the list is read from the running application, so new endpoints are covered automatically. The token is accepted from a Bearer header, `X-Admin-Session` or the `token` query parameter, and rotating the admin key keeps the caller's own session.
 
+### Lua mods
+
+Code: `scripts/WebServerRegression/LuaModChecks.cs`.
+
+- The default User role has no `/mod`. With `command.mod` the commands of the mods work and `/mod reload` is still refused and leaves the loaded scripts alone; it needs `command.reload` as well.
+- `HttpServer.PublicBaseUrl` replaces the display address and its trailing slash is dropped; empty keeps the address built from the fields. The admin settings refuse a value that is not an absolute http(s) URL.
+- `/lua/report` refuses an unknown token; the token sent with the scripts confirms them for that player.
+
 ### MUIP and gateway
 
 - MUIP GET and POST; only one command handler can be registered.

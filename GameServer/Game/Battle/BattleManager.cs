@@ -207,6 +207,16 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             return;
         }
 
+        // Taken before anything can refuse the stage: a request left behind would turn a later battle of the same
+        // event into the mod's fight.
+        var luaFight = PendingLuaFight is { IsExpired: false } pending && pending.EventId == eventId ? pending : null;
+        PendingLuaFight = null;
+        if (luaFight != null && !LuaModEngine.CanFightHere(Player))
+        {
+            await Player.SendPacket(new PacketSceneEnterStageScRsp());
+            return;
+        }
+
         if (Player.SceneInstance?.Excel.PlaneType == March7thHoney.Enums.Scene.PlaneTypeEnum.AetherDivide &&
             eventId is >= 43103000 and <= 43103999)
         {
@@ -251,12 +261,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
 
         // call battle start
         NotifyBattleStart(battleInstance);
-        if (PendingLuaFight is { } luaFight)
-        {
-            PendingLuaFight = null;
-            if (luaFight.EventId == eventId) LuaModEngine.ApplyFight(Player, battleInstance, luaFight);
-        }
-
+        if (luaFight != null) LuaModEngine.ApplyFight(Player, battleInstance, luaFight);
         await LuaModEngine.OnBattleStartAsync(Player, battleInstance);
 
         Player.BattleInstance = battleInstance;

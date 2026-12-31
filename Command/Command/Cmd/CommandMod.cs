@@ -21,6 +21,13 @@ public class CommandMod : ICommand
 
         if (name == "reload")
         {
+            // A reload replaces the scripts of the whole server, so /mod alone does not allow it.
+            if (!arg.Sender.HasPermission(CommandPermissions.Reload))
+            {
+                await arg.SendMsg(I18NManager.Translate("Game.Command.Notice.NoPermission"));
+                return;
+            }
+
             var errors = await LuaModEngine.ReloadAsync();
             foreach (var error in errors) await arg.SendMsg(error);
             if (arg.Target?.Player is { } self) await LuaModEngine.SendClientModsAsync(self);

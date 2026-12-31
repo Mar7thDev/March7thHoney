@@ -14,8 +14,8 @@ local function split(args)
         if type(arg) == "number" then table.insert(sides[side], arg)
         elseif arg:lower() == "vs" then side = 2
         else
-            local key, value = arg:match("^(%a+)=(%d+)$")
-            if key then options[key] = tonumber(value) end
+            local key, value = arg:match("^(%a+)=(.*)$")
+            if key then options[key] = tonumber(value) or value end -- player:fight names the numbers it accepts
         end
     end
     return sides[1], sides[2], options
@@ -30,11 +30,13 @@ local function referee_for(fighters)
     end
 end
 
+local stopped = {} -- by uid: a fight that is left with /mod stop has no winner
+
 local function start(player, mode, request, count)
-    request.event = EVENT
+    request.event, request.tag = EVENT, mode
     local ok, problem = player:fight(request)
     if not ok then player:message(problem) return end
-    player:save("side", mode)
+    stopped[player.uid] = nil
     player:signal("arena", { mode = mode, first = count, event = EVENT, stage = EVENT, area = AREA, referee = mode == "monsters" and request.avatars[1] or nil })
 end
 
@@ -78,15 +80,14 @@ command("avatars", function(player, args)
 end)
 
 command("stop", function(player)
-    player:save("side", nil) -- a fight that is left has no winner
+    stopped[player.uid] = true
     player:signal("arena_stop", {})
 end)
 
 on("battle_end", function(player, battle, won)
-    local mode = player:load("side")
-    if mode == nil then return end
-    player:save("side", nil)
-    if won == nil then return end -- left through the pause menu
+    local mode, left = battle.tag, stopped[player.uid]
+    stopped[player.uid] = nil
+    if mode == nil or left or won == nil then return end -- won is nil after leaving through the pause menu
     local text = won and "斗蛐蛐结束：左边获胜！" or "斗蛐蛐结束：右边获胜！"
     -- In a boss fight the level is won when the boss wins, see judge_boss.
     if mode == "boss" then text = won and "你操控的 Boss 赢了！" or "你操控的 Boss 被打倒了。" end

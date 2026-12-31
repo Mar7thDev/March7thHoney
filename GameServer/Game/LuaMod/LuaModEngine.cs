@@ -13,6 +13,7 @@ using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
+using March7thHoney.Internationalization;
 using March7thHoney.Proto;
 using March7thHoney.Util;
 
@@ -30,6 +31,19 @@ public static class LuaModEngine
     // The forms script needs the runtime, so the order matters.
     private static readonly string[] RuntimeFiles = ["runtime.client.lua", "forms.client.lua"];
     private const string ReadyReport = "ready";
+
+    // The first resend comes after five seconds and every further one after twice the time, about five minutes in all.
+    // A client that has not answered by then cannot reach the report address.
+    public const int MaxModResends = 6;
+    private static readonly TimeSpan FirstResendDelay = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    ///     The levels and the health <c>player:fight</c> accepts: the level curve of ordinary stages ends at 100, and the
+    ///     client counts health in fixed-point numbers that overflow at about two billion.
+    /// </summary>
+    public const int MaxFightLevel = 100;
+    public const int MaxFightHp = 1_000_000_000;
+
     private static readonly ConcurrentDictionary<string, int> ReportTokens = new();
     private static readonly Logger Logger = new("LuaMod");
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -227,7 +241,7 @@ public static class LuaModEngine
         });
         table["fight"] = Function((context, _) =>
         {
-            var (fight, problem) = ReadFight(player, context.GetArgument<LuaTable>(1));
+            var (fight, problem) = ReadFight(mod, player, context.GetArgument<LuaTable>(1));
             if (fight == null) return new ValueTask<int>(context.Return(false, problem));
             player.BattleManager!.PendingLuaFight = fight;
             return new ValueTask<int>(context.Return(true));
@@ -235,31 +249,58 @@ public static class LuaModEngine
         return table;
     }
 
-    private static (LuaFight? Fight, string Problem) ReadFight(PlayerInstance player, LuaTable request)
+    /// <summary>
+    ///     Whether a mod may start a fight where the player is. Runs and challenges settle every battle won inside them,
+    ///     so a fight there would clear a room or a stage.
+    /// </summary>
+    public static bool CanFightHere(PlayerInstance player) =>
+        player.SceneInstance is { IsOverworld: true } && player.ChallengeManager?.ChallengeInstance == null &&
+        player.RaidManager?.Data.CurRaidId is null or 0;
+
+    private static (LuaFight? Fight, string Problem) ReadFight(LuaMod mod, PlayerInstance player, LuaTable request)
     {
-        if (player.BattleInstance != null) return (null, "已经在战斗中");
+        if (player.BattleInstance != null) return (null, I18NManager.Translate("Game.Command.Mod.FightInBattle"));
+        if (!CanFightHere(player)) return (null, I18NManager.Translate("Game.Command.Mod.FightOverworldOnly"));
+        if (!TryReadLimited(request, "level", MaxFightLevel, out var level))
+            return (null, I18NManager.Translate("Game.Command.Mod.FightLevelRange", MaxFightLevel.ToString()));
+        if (!TryReadLimited(request, "hp", MaxFightHp, out var hp))
+            return (null, I18NManager.Translate("Game.Command.Mod.FightHpRange", MaxFightHp.ToString()));
         var waves = new List<List<int>>();
         if (request["waves"].TryRead<LuaTable>(out var waveTable))
             foreach (var wave in ReadArray(waveTable))
                 if (wave.TryRead<LuaTable>(out var monsters))
                     waves.Add(ReadArray(monsters).Select(id => id.Read<int>()).ToList());
         var unknown = waves.SelectMany(ids => ids).FirstOrDefault(id => !GameData.MonsterConfigData.ContainsKey(id));
-        if (unknown != 0) return (null, $"没有这个怪物：{unknown}");
+        if (unknown != 0)
+            return (null, I18NManager.Translate("Game.Command.Mod.FightUnknownMonster", unknown.ToString()));
         var avatars = request["avatars"].TryRead<LuaTable>(out var avatarTable)
             ? ReadArray(avatarTable).Select(id => id.Read<int>()).ToList()
             : [];
         var missing = avatars.FirstOrDefault(id => player.AvatarManager?.GetFormalAvatar(id) == null);
-        if (missing != 0) return (null, $"没有这个角色：{missing}");
+        if (missing != 0)
+            return (null, I18NManager.Translate("Game.Command.Mod.FightMissingAvatar", missing.ToString()));
         return (new LuaFight
         {
-            EventId = ReadInt(request, "event"), Waves = waves, AvatarIds = avatars,
-            Level = ReadInt(request, "level", 0), Hp = (uint)Math.Max(ReadInt(request, "hp", 0), 0)
+            ModId = mod.Id, EventId = ReadInt(request, "event"), Waves = waves, AvatarIds = avatars,
+            Tag = request["tag"].TryRead<string>(out var tag) ? tag : null, Level = level, Hp = (uint)hp
         }, "");
     }
 
-    private static LuaTable WrapBattle(BattleInstance battle)
+    // An absent value leaves 0, which keeps the value of the stage; a present one is a whole number from 1 to max.
+    private static bool TryReadLimited(LuaTable table, string key, int max, out int value)
+    {
+        value = 0;
+        if (table[key].Type == LuaValueType.Nil) return true;
+        if (!table[key].TryRead<double>(out var number) || number < 1 || number > max || number != Math.Floor(number))
+            return false;
+        value = (int)number;
+        return true;
+    }
+
+    private static LuaTable WrapBattle(LuaMod mod, BattleInstance battle)
     {
         var table = new LuaTable();
+        if (battle.LuaFight is { Tag: { } tag } fight && fight.ModId == mod.Id) table["tag"] = tag;
         table["stage"] = battle.StageId;
         table["event"] = battle.EventId;
         table["set"] = Function((context, _) =>
@@ -336,12 +377,16 @@ public static class LuaModEngine
         }
     }
 
-    public static Task OnBattleStartAsync(PlayerInstance player, BattleInstance battle) =>
-        RaiseAsync("battle_start", player, _ => [WrapBattle(battle)]);
+    public static Task OnBattleStartAsync(PlayerInstance player, BattleInstance battle)
+    {
+        // The player went into another battle instead of the fight a mod asked for.
+        if (player.BattleManager is { } battles) battles.PendingLuaFight = null;
+        return RaiseAsync("battle_start", player, mod => [WrapBattle(mod, battle)]);
+    }
 
     public static Task OnBattleEndAsync(PlayerInstance player, BattleInstance battle, PVEBattleResultCsReq result) =>
         RaiseAsync("battle_end", player,
-            _ => [WrapBattle(battle), result.EndStatus switch
+            mod => [WrapBattle(mod, battle), result.EndStatus switch
             {
                 BattleEndStatus.BattleEndWin => true,
                 BattleEndStatus.BattleEndQuit => LuaValue.Nil,
@@ -416,9 +461,18 @@ public static class LuaModEngine
     /// <summary>Sends the client runtime and every mod's client scripts, then raises "login".</summary>
     /// <remarks>
     ///     A client that was just started ignores scripts for a while after its login. The last script therefore
-    ///     answers through the report route, and <see cref="ResendUnconfirmedAsync" /> sends everything again until it does.
+    ///     answers through the report route, and <see cref="ResendUnconfirmedAsync" /> sends everything again until it
+    ///     does or has been asked often enough.
     /// </remarks>
-    public static async Task SendClientModsAsync(PlayerInstance player)
+    public static Task SendClientModsAsync(PlayerInstance player)
+    {
+        if (player.Connection is { } connection) connection.ClientLua.ModResends = 0;
+        return PushClientModsAsync(player);
+    }
+
+    private static string ReportUrl => ConfigManager.Config.HttpServer.GetDisplayAddress() + "/lua/report";
+
+    private static async Task PushClientModsAsync(PlayerInstance player)
     {
         if (ResetRemovedForms(player) is { Count: > 0 } reset) await player.SendPacket(new PacketPlayerSyncScNotify(reset));
         if (_current.Mods.Count == 0 || player.Connection is not { } connection) return;
@@ -427,7 +481,7 @@ public static class LuaModEngine
         foreach (var file in RuntimeFiles)
             await PushTextAsync(player, await File.ReadAllTextAsync(Path.Combine(Root, file)));
         var setup = new StringBuilder()
-            .Append("M7.report_url=").AppendLine(Quote(ConfigManager.Config.HttpServer.GetDisplayAddress() + "/lua/report"))
+            .Append("M7.report_url=").AppendLine(Quote(ReportUrl))
             .Append("M7.report_token=").AppendLine(Quote(IssueReportToken(player.Uid)));
         foreach (var form in _current.Enhancements.Values)
             setup.AppendLine($"M7.define_enhancement({Quote(form.ModId)},{Serialize(form.Definition)})");
@@ -441,13 +495,29 @@ public static class LuaModEngine
         await PushTextAsync(player, $"M7.report({Quote(ReadyReport)},'')");
     }
 
-    /// <summary>Sends the scripts again when the client has not confirmed them within a few seconds.</summary>
+    /// <summary>
+    ///     Sends the scripts again while the client has not confirmed them, each time after a longer wait, and gives up
+    ///     after <see cref="MaxModResends" /> times.
+    /// </summary>
     public static async Task ResendUnconfirmedAsync(PlayerInstance player)
     {
-        if (player.Connection?.ClientLua is { HasModForms: false, ModsSentAt: { } sent } &&
-            DateTime.UtcNow - sent > TimeSpan.FromSeconds(5))
-            await SendClientModsAsync(player);
+        if (player.Connection?.ClientLua is not { HasModForms: false, ModsSentAt: { } sent } session ||
+            DateTime.UtcNow - sent <= FirstResendDelay * (1 << session.ModResends) || IsInModFight(player)) return;
+        if (session.ModResends >= MaxModResends)
+        {
+            session.ModsSentAt = null;
+            Logger.Warn($"The client of player {player.Uid} never confirmed the mod scripts, so its mod forms stay " +
+                        $"hidden. Check that clients can reach {ReportUrl} (HttpServer.PublicBaseUrl).");
+            return;
+        }
+
+        session.ModResends++;
+        await PushClientModsAsync(player);
     }
+
+    // Loading the runtime again unloads every mod, and with it the rules of a fight that is running or about to start.
+    private static bool IsInModFight(PlayerInstance player) =>
+        player.BattleInstance?.LuaFight != null || player.BattleManager?.PendingLuaFight is { IsExpired: false };
 
     // Only now can the client show the characters that use a form or an ExRank of a mod.
     private static async Task OnClientReadyAsync(int uid)
@@ -580,6 +650,7 @@ public static class LuaModEngine
     /// <summary>Applies a pending <c>player:fight</c> to the battle that its event started.</summary>
     public static void ApplyFight(PlayerInstance player, BattleInstance battle, LuaFight fight)
     {
+        battle.LuaFight = fight;
         if (fight.Waves.Count > 0) battle.CustomWaves = fight.Waves;
         if (fight.Level > 0) battle.CustomLevel = fight.Level;
         battle.CustomHp = fight.Hp;
