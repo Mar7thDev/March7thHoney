@@ -302,6 +302,13 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return null;
     }
 
+    /// <summary>
+    ///     Number of attempts a cocoon request asks for. The 4.8+ client sends it in HECCOBFBJFI and leaves wave at 0;
+    ///     older ones send it as wave.
+    /// </summary>
+    public static int RequestedRuns(uint wave, uint challengeCount) =>
+        (int)Math.Clamp(wave > 0 ? wave : challengeCount, 1, int.MaxValue);
+
     public async ValueTask<BattleInstance?> StartCocoonStage(int cocoonId, int wave, int worldLevel)
     {
         if (Player.BattleInstance != null) return null;
