@@ -735,6 +735,36 @@ Check("using an owned item consumes it and grants its reward", useRetcode == Ret
         clear.ExecuteNonQuery();
         Check("a save from before the column loads without purchases", Stored().ShopGoodsBought.Count == 0);
     }
+
+    // Hold the sync of the first charge in flight, as a slow client would, while the save thread and a repeated
+    // request for the last piece arrive.
+    Day(4, 2);
+    SetBalance(10_000, 0);
+    using var conversation = new KcpConversation(new IPEndPoint(IPAddress.Loopback, 1), new CaptureTransport(),
+        new KcpConversationOptions());
+    var connection = new ProbeConnection(conversation) { Player = player };
+    player.Connection = connection;
+    PlayerData StoredPlayer()
+    {
+        using var db = new SqliteConnection($"Data Source={Path.Combine(scratch, "regression.db")}");
+        db.Open();
+        return EntityStores.Map[typeof(PlayerData)].LoadAll(db).OfType<PlayerData>().Single(saved => saved.Uid == player.Uid);
+    }
+    DatabaseHelper.Instance.SaveUidData(player.Uid);
+    var pause = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    connection.PauseNextSync = pause;
+    var first = Buy(Daily, 3);
+    Check("the charge is not visible before the purchase is counted",
+        !first.IsCompleted && player.Data.Hcoin == 9_970 && shops.GetGoodsBuyTimes(limited[Daily - 1]) == 3);
+    DatabaseHelper.Instance.SaveDatabase();
+    Check("a periodic save during a purchase does not store the charge on its own", StoredPlayer().Hcoin == 10_000);
+    var repeat = Buy(Daily, 3);
+    pause.TrySetResult();
+    var replies = await Task.WhenAll(first, repeat).WaitAsync(TimeSpan.FromSeconds(5));
+    Check("overlapping purchases share one limit and one charge",
+        replies.SequenceEqual([Retcode.RetSucc, Retcode.RetBuyTimesLimit]) && player.Data.Hcoin == 9_970 &&
+        Owned(Material) == 3 && Listed(Daily) == 3);
+    player.Connection = null;
     player.Data.FakeTimeDate = 0;
     config.ServerOption.DailyResetHour = resetHour;
 }

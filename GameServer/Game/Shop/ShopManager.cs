@@ -16,7 +16,7 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
 {
     /// <summary>Upper bound on one purchase of an item without a pile limit.</summary>
     private const int DefaultMaxBuyCount = 9999;
-    private readonly SemaphoreSlim _skinPurchase = new(1, 1);
+    private readonly SemaphoreSlim _limitedPurchase = new(1, 1);
 
     /// <summary>
     ///     A world shop's reputation level and the reputation held within it. The level follows from the total of the
@@ -96,22 +96,24 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
         GameData.ItemConfigData.TryGetValue(goods.ItemID, out var itemConfig);
         if (itemConfig == null) return (Retcode.RetItemConfigNotExist, []);
 
-        if (itemConfig.ItemSubType != ItemSubTypeEnum.FlyingSaucerSkin)
-            return await BuyItemCore(goods, itemConfig, count);
-
         // Shop 379 sells appearance 451001 once. The bag item is also the ownership record for
-        // appearances obtained elsewhere. Never charge again while the first purchase is syncing.
-        if (count != 1) return (Retcode.RetSingleBuyLimit, []);
-        await _skinPurchase.WaitAsync();
+        // appearances obtained elsewhere.
+        var skin = itemConfig.ItemSubType == ItemSubTypeEnum.FlyingSaucerSkin;
+        if (!skin && LimitPeriod(goods) == null) return await BuyItemCore(goods, itemConfig, count);
+        if (skin && count != 1) return (Retcode.RetSingleBuyLimit, []);
+
+        // Never check a limit while an earlier purchase is still syncing, and never save the charge without the goods
+        // and the count.
+        await _limitedPurchase.WaitAsync();
         try
         {
-            if (OwnsSaucerSkin(goods.ItemID)) return (Retcode.RetBuyTimesLimit, []);
+            if (skin && OwnsSaucerSkin(goods.ItemID)) return (Retcode.RetBuyTimesLimit, []);
             using var hold = DatabaseHelper.HoldFlush(Player.Uid);
             return await BuyItemCore(goods, itemConfig, count);
         }
         finally
         {
-            _skinPurchase.Release();
+            _limitedPurchase.Release();
         }
     }
 
@@ -136,14 +138,23 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
         if (period != null && bought + count > goods.LimitTimes) return (Retcode.RetBuyTimesLimit, []);
         if (count > maxCount) return (limitRetcode, []);
 
-        var costs = goods.CostList.Where(cost => cost.Value != 0).Select(cost => (cost.Key, (long)cost.Value * count));
-        if (!await inventory.TryRemoveItems(costs)) return (Retcode.RetItemNotEnough, []);
-
+        // Counted before the charge: if syncing the charge to the client fails, the purchase must not stay uncounted.
+        ShopPurchaseCount? previous = null;
         if (period != null)
         {
-            Player.PlayerUnlockData!.ShopGoodsBought[goods.GoodsID] = new ShopPurchaseCount
-                { Period = period.Value, Count = bought + (int)count };
+            var records = Player.PlayerUnlockData!.ShopGoodsBought;
+            previous = records.GetValueOrDefault(goods.GoodsID);
+            records[goods.GoodsID] = new ShopPurchaseCount { Period = period.Value, Count = bought + (int)count };
             DatabaseHelper.MarkDirty(Player.Uid);
+        }
+
+        var costs = goods.CostList.Where(cost => cost.Value != 0).Select(cost => (cost.Key, (long)cost.Value * count));
+        if (!await inventory.TryRemoveItems(costs))
+        {
+            // Nothing was removed, so nothing was bought.
+            if (previous != null) Player.PlayerUnlockData!.ShopGoodsBought[goods.GoodsID] = previous;
+            else if (period != null) Player.PlayerUnlockData!.ShopGoodsBought.Remove(goods.GoodsID);
+            return (Retcode.RetItemNotEnough, []);
         }
 
         var items = new List<ItemData>();
