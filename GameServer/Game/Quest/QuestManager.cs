@@ -84,7 +84,9 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         try
         {
             var syncList = new List<QuestInfo>();
-            for (var pass = 0; pass < 8; pass++)
+            // A pass accepts every quest whose gate is already open; a newly accepted quest can finish from
+            // stored state and open another gate, so repeat until a pass accepts nothing. Syncs happen once below.
+            while (true)
             {
                 var accepted = 0;
                 foreach (var quest in GameData.QuestDataData.Values)

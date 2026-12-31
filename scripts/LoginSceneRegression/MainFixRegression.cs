@@ -871,6 +871,67 @@ internal static class MainFixRegression
                 GameData.QuestDataData.Remove(questId);
             }
         }
+
+        // P-112: FinishQuest-gated quests form chains; every quest whose gate opens must be accepted, even
+        // when the chain needs more passes than a small fixed cap.
+        {
+            const int missionId = 9981000, baseWayId = 9981000, baseQuestId = 9981000, chainLength = 12;
+            var qm = player.QuestManager!;
+            var mm = player.MissionManager!;
+            var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+            var oldOverride = mm.Data.EnableMissionOverride;
+            var questIds = new List<int>();
+            var wayIds = new List<int>();
+            try
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = true;
+                mm.Data.EnableMissionOverride = true;
+                mm.Data.SetMainMissionStatus(missionId, MissionPhaseEnum.Finish);
+                GameData.FinishWayData[baseWayId] = new FinishWayExcel
+                {
+                    ID = baseWayId, FinishType = MissionFinishTypeEnum.FinishMission,
+                    ParamIntList = [missionId], Progress = 1
+                };
+                wayIds.Add(baseWayId);
+                // Add the gates in reverse order so the pass has to open them one at a time.
+                for (var i = chainLength; i >= 1; i--)
+                {
+                    var wayId = baseWayId + i;
+                    var previous = baseQuestId + i - 1;
+                    var questId = baseQuestId + i;
+                    GameData.FinishWayData[wayId] = new FinishWayExcel
+                    {
+                        ID = wayId, FinishType = MissionFinishTypeEnum.FinishQuest,
+                        ParamIntList = [previous], Progress = 1
+                    };
+                    wayIds.Add(wayId);
+                    GameData.QuestDataData[questId] = new QuestDataExcel
+                    {
+                        QuestID = questId, FinishWayID = wayId,
+                        UnlockType = QuestUnlockTypeEnum.FinishQuest, UnlockParamList = [previous]
+                    };
+                    questIds.Add(questId);
+                }
+                GameData.QuestDataData[baseQuestId] = new QuestDataExcel
+                {
+                    QuestID = baseQuestId, FinishWayID = baseWayId,
+                    UnlockType = QuestUnlockTypeEnum.FinishMission, UnlockParamList = [missionId]
+                };
+                questIds.Add(baseQuestId);
+
+                await qm.AcceptQuestByCondition();
+                check("P-112: a FinishQuest chain longer than eight passes is accepted to the end",
+                    questIds.All(id => qm.GetQuestStatus(id) == QuestStatus.QuestFinish));
+            }
+            finally
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                mm.Data.EnableMissionOverride = oldOverride;
+                mm.Data.SetMainMissionStatus(missionId, MissionPhaseEnum.None);
+                foreach (var wayId in wayIds) GameData.FinishWayData.Remove(wayId);
+                foreach (var questId in questIds) GameData.QuestDataData.Remove(questId);
+            }
+        }
         player.Connection = null;
     }
 }
