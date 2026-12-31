@@ -357,6 +357,19 @@ Check("buying more than the balance covers is rejected", retcode == Retcode.RetI
 Check("an affordable purchase is charged in full", retcode == Retcode.RetSucc && Owned(Output) == 6 &&
                                                    player.Data.Hcoin == 40);
 
+// Caches up to v1.4.3 store seven members per goods row and end with CostList. The row of a goods whose limit columns are
+// at their default ends with exactly those two members: a four-byte count and a null string.
+{
+    var row = new ShopGoodsConfigExcel { GoodsID = 9, ShopID = 2, ItemID = Output, ItemCount = 3, CostList = { [Hcoin] = 7 } };
+    var bytes = MemoryPackSerializer.Serialize(row);
+    var old = bytes[..^8];
+    old[0] = 7;
+    var read = MemoryPackSerializer.Deserialize<ShopGoodsConfigExcel>(old);
+    Check("a goods row of an older resource cache is still readable",
+        bytes[0] == 9 && read is { GoodsID: 9, ShopID: 2, ItemCount: 3, LimitTimes: 0, RefreshType: null } &&
+        read.CostList.GetValueOrDefault(Hcoin) == 7);
+}
+
 // --- Item synthesis ----------------------------------------------------------------------------------------------
 SetBalance(0, 0);
 var (composeRetcode, composed) = await inventory.ComposeItem(NormalCompose, 1, [Pile(Hcoin, 0xC4653600u)]);
