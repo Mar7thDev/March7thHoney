@@ -693,6 +693,11 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         if (alternative != 0) CloseUnchosenEndingSub(alternative, sync);
         await TriggerNextSubMissions(mainMission, sync);
 
+        // A CustomValue-gated sub can wait for a prerequisite sub that finishes in this call: the value may
+        // already be stored from an earlier client report, when the gate could not accept the sub yet. Re-test
+        // the main's stored values now, before the sync is sent, so the newly open sub is published in this burst.
+        await AcceptStoredCustomValueGatedSubs(mainMission, sync);
+
         // Raid domain portals: a kill opens them before the sync, any other clearing sub right after the
         // finish notify (official order).
         var killSub = subMission.SubMissionInfo?.FinishType == MissionFinishTypeEnum.KillMonster;
@@ -1389,6 +1394,29 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 if (!accept) continue;
                 MissionSyncBuilder.Merge(sync, await AcceptSubMission(mission.ID, false));
             }
+    }
+
+    /// <summary>
+    ///     Re-tests a running main's stored custom values against its still-pending CustomValue-gated subs.
+    ///     A value reported before its prerequisite sub finished was stored but could not open the gate then;
+    ///     finishing the prerequisite is the trigger to evaluate the same stored values again.
+    /// </summary>
+    private async ValueTask AcceptStoredCustomValueGatedSubs(MainMissionExcel mainMission, MissionSync sync)
+    {
+        var mainMissionId = mainMission.MainMissionID;
+        if (GetMainMissionStatus(mainMissionId) != MissionPhaseEnum.Accept) return;
+        if (!Data.MainMissionCustomValues.TryGetValue(mainMissionId, out var stored) || stored.Count == 0) return;
+        if (mainMission.MissionInfo?.SubMissionList is not { } subs ||
+            subs.All(mission => mission.TakeType != SubMissionTakeTypeEnum.CustomValue ||
+                                GetSubMissionStatus(mission.ID) != MissionPhaseEnum.None)) return;
+
+        var values = stored.Select(record => new MissionCustomValue
+        {
+            Index = record.Index,
+            CustomValue = record.CustomValue,
+            BGDFHBAANLB = record.Key ?? ""
+        }).ToList();
+        await AcceptCustomValueGatedSubs(mainMission, values, true, sync);
     }
 
     /// <summary>
