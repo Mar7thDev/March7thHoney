@@ -15,7 +15,8 @@ public class HandlerReEnterLastElementStageCsReq : Handler<ReEnterLastElementSta
         GameData.FarmElementConfigData.TryGetValue(stageId, out var config);
 
         var battle = config != null
-            ? await player.BattleManager!.StartFarmElementStage(config)
+            ? await player.BattleManager!.StartFarmElementStage(config,
+                sourceEntityId: (int)player.ActiveFarmElementEntityId)
             : null;
 
         if (battle != null)

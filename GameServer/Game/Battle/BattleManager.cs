@@ -303,8 +303,8 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
     }
 
     /// <summary>
-    ///     Number of attempts a cocoon request asks for. The 4.8+ client sends it in HECCOBFBJFI and leaves wave at 0;
-    ///     older ones send it as wave.
+    ///     Number of attempts a cocoon or Stagnant Shadow request asks for. The 4.8+ client sends it in HECCOBFBJFI and
+    ///     leaves wave at 0; older ones send it as wave.
     /// </summary>
     public static int RequestedRuns(uint wave, uint challengeCount) =>
         (int)Math.Clamp(wave > 0 ? wave : challengeCount, 1, int.MaxValue);
@@ -368,7 +368,9 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         return battleInstance;
     }
 
-    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config, int challengeCount = 1)
+    /// <param name="sourceEntityId">The shadow activated on the map, or 0 for a fight started from the guide.</param>
+    public async ValueTask<BattleInstance?> StartFarmElementStage(FarmElementConfigExcel config, int challengeCount = 1,
+        int sourceEntityId = 0)
     {
         if (Player.BattleInstance != null) return null;
 
@@ -384,6 +386,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
             StaminaCost = config.StaminaCost * runs,
             WorldLevel = config.WorldLevel,
             CocoonWave = runs,
+            FarmSourceEntityId = sourceEntityId,
             MappingInfoId = config.MappingInfoID
         };
 
@@ -488,8 +491,12 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
         {
             case BattleEndStatus.BattleEndWin:
                 RecordArchiveMonsters(battle);
-                if (battle.EntityMonsters.Count == 0)
-                    battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId);
+                // A shadow fought from the guide is not the one standing on the map: that one must neither disappear
+                // nor pay its own drop. Fighting on from the map only concerns the shadow the player activated.
+                if (battle.EntityMonsters.Count == 0 && battle.FarmSourceEntityId != 0)
+                    battle.EntityMonsters = ResolveSceneMonstersByStageId(battle.StageId)
+                        .Where(monster => battle.FarmSourceEntityId is not { } source || monster.EntityId == source)
+                        .ToList();
 
                 // Drops
                 var farmEntityId = (int)Player.ActiveFarmElementEntityId;

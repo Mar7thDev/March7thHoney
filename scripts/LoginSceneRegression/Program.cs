@@ -1633,6 +1633,7 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     await SharedConfigRegression.Run(Check);
     await VersionRewardRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await MultipleDropRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
+    await FarmElementRegression.Run(serverPeer, Check, SentFrames);
     await ActivityEntryRegression.Run(repository, scratch, serverPeer, Check, SentFrames);
     await ActivityEntranceRegression.Run(Check);
     await SceneDepartureRegression.Run(Check);
