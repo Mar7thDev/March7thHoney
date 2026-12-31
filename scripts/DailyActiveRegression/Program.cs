@@ -420,14 +420,15 @@ foreach (var (label, cocoonId, worldLevel, source, waves) in new[]
 {
     var cocoon = GameData.CocoonConfigData.GetValueOrDefault(cocoonId * 100 + worldLevel);
     var mappingId = cocoon?.MappingInfoID ?? shadow.MappingInfoID;
-    // Only amounts the row fixes can be compared; most rows roll their credits.
+    // Only amounts the row fixes can be compared; most rows roll their credits. The double-drop event repeats calyx materials.
     var expected = GameData.MappingInfoData[mappingId * 10 + source].DropItemList
         .Where(item => item.ItemID != 22 && item.ItemNum > 0).ToDictionary(item => item.ItemID, item => item.ItemNum);
     long Owned(int id) => id == 2 ? farmer.Data.Scoin : farmer.InventoryManager!.GetRemovableCount(id);
     var before = expected.Keys.ToDictionary(id => id, Owned);
     await WinExp(farmer, mappingId, cocoonId, worldLevel, cocoon?.StageIDList[0] ?? shadow.StageID, waves);
     Check($"{waves} won {label} run(s) at world level {worldLevel} pay the materials of level {source}",
-        expected.Count > 0 && expected.All(item => Owned(item.Key) - before[item.Key] == (long)item.Value * waves));
+        expected.Count > 0 && expected.All(item => Owned(item.Key) - before[item.Key] is var gained &&
+                                                 (gained == (long)item.Value * waves || gained == 2L * item.Value * waves)));
 }
 
 // --- Persistence -----------------------------------------------------------------------------------------------------
