@@ -41234,6 +41234,22 @@
 			"level": 80,
 			"promotion": 6,
 			"rank": 5
+		},
+		{
+			"equip_avatar": 1601,
+			"internal_uid": 123,
+			"item_id": 23068,
+			"level": 80,
+			"promotion": 6,
+			"rank": 5
+		},
+		{
+			"equip_avatar": 1602,
+			"internal_uid": 124,
+			"item_id": 23069,
+			"level": 80,
+			"promotion": 6,
+			"rank": 5
 		}
 	],
 	"battle_config": {
