@@ -409,6 +409,27 @@ var golden = GameData.CocoonConfigData[1001 * 100 + 4];
 Check("three waves of a calyx pay three runs of Trailblaze EXP",
     await WinExp(farmer, golden.MappingInfoID, 1001, 4, golden.StageIDList[0], 3) == 150);
 
+// --- Drops of world levels the table leaves empty --------------------------------------------------------------------
+foreach (var (label, cocoonId, worldLevel, source, waves) in new[]
+         {
+             ("Trace calyx", 1004, 3, 3, 1), ("Trace calyx", 1004, 6, 5, 1), ("Trace calyx", 1004, 6, 5, 3),
+             ("EXP calyx", 1001, 3, 3, 1), ("EXP calyx", 1001, 5, 4, 1), ("EXP calyx", 1001, 6, 4, 1),
+             ("credit calyx", 1003, 6, 4, 2), ("Stagnant Shadow", 0, 0, 2, 1), ("Stagnant Shadow", 0, 1, 2, 1),
+             ("Stagnant Shadow", 0, 3, 3, 1), ("Stagnant Shadow", 0, 6, 5, 1), ("Stagnant Shadow", 0, 6, 5, 3)
+         })
+{
+    var cocoon = GameData.CocoonConfigData.GetValueOrDefault(cocoonId * 100 + worldLevel);
+    var mappingId = cocoon?.MappingInfoID ?? shadow.MappingInfoID;
+    // Only amounts the row fixes can be compared; most rows roll their credits.
+    var expected = GameData.MappingInfoData[mappingId * 10 + source].DropItemList
+        .Where(item => item.ItemID != 22 && item.ItemNum > 0).ToDictionary(item => item.ItemID, item => item.ItemNum);
+    long Owned(int id) => id == 2 ? farmer.Data.Scoin : farmer.InventoryManager!.GetRemovableCount(id);
+    var before = expected.Keys.ToDictionary(id => id, Owned);
+    await WinExp(farmer, mappingId, cocoonId, worldLevel, cocoon?.StageIDList[0] ?? shadow.StageID, waves);
+    Check($"{waves} won {label} run(s) at world level {worldLevel} pay the materials of level {source}",
+        expected.Count > 0 && expected.All(item => Owned(item.Key) - before[item.Key] == (long)item.Value * waves));
+}
+
 // --- Persistence -----------------------------------------------------------------------------------------------------
 DatabaseHelper.Instance!.SaveUidData(player.Uid);
 // --- Task conditions and options -----------------------------------------------------------------------------
@@ -467,8 +488,10 @@ static async Task<int> WinExp(PlayerInstance p, int mappingInfoId, int cocoonId,
     var battle = new BattleInstance(p, p.LineupManager!.GetCurLineup()!, [GameData.StageConfigData[stageId]])
     {
         CocoonId = cocoonId,
-        CocoonWave = cocoonId == 0 ? 0 : waves,
-        StaminaCost = cocoonId == 0 ? 0 : GameData.CocoonConfigData[cocoonId * 100 + worldLevel].StaminaCost * waves,
+        CocoonWave = waves,
+        StaminaCost = waves * (cocoonId == 0
+            ? GameData.FarmElementConfigData.Values.First(row => row.MappingInfoID == mappingInfoId).StaminaCost
+            : GameData.CocoonConfigData[cocoonId * 100 + worldLevel].StaminaCost),
         WorldLevel = worldLevel,
         MappingInfoId = mappingInfoId
     };

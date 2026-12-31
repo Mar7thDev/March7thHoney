@@ -681,6 +681,33 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
         player.Data.Exp - expBefore == 200);
 }
 
+// --- Drops of world levels the table leaves empty ----------------------------------------------------------------------
+{
+    Item(22, ItemMainTypeEnum.Virtual);
+    // World levels 0, 1, 4 and 6 list nothing; the others pay as many materials as their level.
+    GameData.CocoonConfigData[777901] = new CocoonConfigExcel { ID = 7779, MappingInfoID = 7779 };
+    for (var level = 0; level <= 6; level++)
+        new MappingInfoExcel
+        {
+            ID = 7779, WorldLevel = level,
+            DisplayItemList = level is 2 or 3 or 5
+                ? [new MappingInfoItem(22, 150), new MappingInfoItem(RewardMaterial, level)]
+                : []
+        }.Loaded();
+    foreach (var (level, source) in new[] { (0, 2), (1, 2), (2, 2), (3, 3), (4, 3), (5, 5), (6, 5) })
+    {
+        SetBalance(0, 0);
+        var expBefore = player.Data.Exp;
+        var drops = await inventory.HandleMappingInfo(7779, level);
+        Check($"a run at world level {level} pays the drops of level {source} once",
+            Owned(RewardMaterial) == source && player.Data.Exp - expBefore == 150 && drops.Count == 2 &&
+            drops.Single(item => item.ItemId == RewardMaterial).Count == source);
+    }
+
+    Check("a stage without drops at any world level has no row to borrow",
+        InventoryManager.DropRow(7777, 6) is { WorldLevel: 6 } && InventoryManager.DropRow(7790, 6) == null);
+}
+
 // --- Limited shop goods ------------------------------------------------------------------------------------------------
 {
     long At(int day, int hour) => new DateTimeOffset(2026, 3, day, hour, 0, 0, TimeSpan.FromHours(8)).ToUnixTimeSeconds();
