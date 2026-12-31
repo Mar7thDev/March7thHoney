@@ -11,8 +11,11 @@ public class HandlerRaidCollectionEnterNextRaidCsReq : Handler<RaidCollectionEnt
     protected override async Task OnHandle(Connection connection, PlayerInstance player,
         RaidCollectionEnterNextRaidCsReq req)
     {
-        // Only raids listed in ActivityRaidCollection can be started from the collection page.
-        if (GameData.ActivityRaidCollectionData.Values.All(x => x.RaidID != (int)req.RaidId))
+        // Only raids listed in ActivityRaidCollection can be started from the collection page, and only once the
+        // client's own unlock rule (previous collection and group finished) is met.
+        var raids = player.RaidManager!;
+        if (!GameData.ActivityRaidCollectionData.Values.Any(x =>
+                x.RaidID == (int)req.RaidId && raids.IsRaidCollectionUnlocked(x.RaidCollectionID)))
         {
             await connection.SendPacket(new PacketRaidCollectionEnterNextRaidScRsp(Retcode.RetReqParaInvalid));
             return;
