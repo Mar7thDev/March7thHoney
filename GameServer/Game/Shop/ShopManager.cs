@@ -94,7 +94,7 @@ public class ShopManager(PlayerInstance player) : BasePlayerManager(player)
             {
                 if (GameData.ItemUseDataData.TryGetValue(item.ItemId, out var useData) && useData.IsAutoUse)
                 {
-                    var res = await Player.InventoryManager!.UseItem(item.ItemId);
+                    var res = await Player.InventoryManager!.UseItem(item.ItemId, (int)count);
                     if (res.returnItems != null) items.AddRange(res.returnItems);
                 }
                 else

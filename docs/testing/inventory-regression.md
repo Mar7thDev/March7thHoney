@@ -27,7 +27,7 @@ Expect `Inventory regression checks: <n>, failures: 0`. `scripts/verify-security
 - Shop purchases reject `GoodsNum` 0 and `0xFFFFFFFF`, reject a purchase the balance does not cover, and charge the full price of an affordable one.
 - Item synthesis ignores client cost entries for normal recipes, accepts special-material payments only from the recipe's `SpecialMaterialCost` list and in the exact amount, enforces `MaxCount`, and rejects a recipe without any cost (an older cache without the formula columns).
 - Relic synthesis accepts only a relic from the recipe's `RelicList`, a main affix from the relic's main-affix group, and at most two distinct sub affixes from its sub-affix group that differ from the main stat. Designated sub affixes cost at least one resin per relic in `WrItemList`. The recipe cost is charged; client cost entries cannot add currency.
-- Using an item requires owning the used count; the items are removed before any reward is granted.
+- Using an item requires owning the used count; the items are removed before any reward is granted, and each of them pays its reward. Several packs that open on purchase are all opened when bought at once.
 
 - Auto-lock and old player settings, maximum relic rolls and repeat clears of a stack or currency.
 - Energy conversion, one-shot requests, challenge record resets with reward retention, best split scores and version-specific GridFight values.
