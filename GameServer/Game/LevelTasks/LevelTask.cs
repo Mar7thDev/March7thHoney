@@ -370,6 +370,28 @@ public class LevelTask(PlayerInstance player)
     }
 
     /// <summary>
+    ///     Reveals a hidden treasure chest that a PropState sub waits for in ChestUsed. Runs when the sub is
+    ///     accepted and on scene reconciliation, so subs whose graph carries no ChangePropState task still show
+    ///     their chest; the player's interact then sets ChestUsed and the PropState handler finishes the sub.
+    /// </summary>
+    public async ValueTask RevealTreasureChestForSubMission(SubMissionData subMission)
+    {
+        if (Player.SceneInstance == null) return;
+        if (subMission.SubMissionInfo is not { FinishType: MissionFinishTypeEnum.PropState }) return;
+        var (groupId, instId) = ResolveMissionPropTarget(subMission);
+        if (groupId == 0 || instId == 0) return;
+
+        foreach (var entity in Player.SceneInstance.Entities.Values)
+            if (entity is EntityProp prop && prop.GroupId == groupId && prop.InstId == instId &&
+                IsTreasureChestOpenTarget(subMission.SubMissionInfo, prop, Player.SceneInstance.FloorId) &&
+                prop.State is PropStateEnum.Hidden or PropStateEnum.ChestLocked)
+            {
+                await prop.SetState(PropStateEnum.ChestClosed);
+                break;
+            }
+    }
+
+    /// <summary>
     ///     A PropState sub that asks for a treasure chest to be Used only shows the chest: the chest is revealed
     ///     in ChestClosed and the player's own interact sets ChestUsed and finishes the sub.
     /// </summary>

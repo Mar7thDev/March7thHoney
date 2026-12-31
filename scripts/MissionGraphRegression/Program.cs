@@ -1,7 +1,9 @@
+using March7thHoney.Data;
 using March7thHoney.Data.Config;
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Config.Task;
 using March7thHoney.Data.Excel;
+using March7thHoney.Database;
 using March7thHoney.Database.Player;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Mission;
@@ -12,6 +14,8 @@ using March7thHoney.GameServer.Game.LevelTasks;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Scene;
 using March7thHoney.GameServer.Game.Scene.Entity;
+using March7thHoney.Internationalization;
+using March7thHoney.Util;
 using Gender = March7thHoney.Proto.Gender;
 using MissionStatus = March7thHoney.Proto.MissionStatus;
 using MissionSync = March7thHoney.Proto.MissionSync;
@@ -19,6 +23,22 @@ using SubMissionData = March7thHoney.Data.Excel.SubMissionData;
 
 // Resource-free regression for mission level graphs that change prop state.
 // The graph objects and the scene entity are built directly; no private resources, network or client are used.
+var repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+var scratch = Path.Combine(Path.GetTempPath(), "m7h-missiongraph-regression-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(scratch);
+Environment.CurrentDirectory = scratch;
+var config = ConfigManager.Config;
+config.Path.ConfigPath = scratch;
+config.Path.LanguagePath = Path.Combine(repository, "Config/Languages");
+config.Path.ResourcePath = Path.Combine(scratch, "no-raw-resource-json");
+config.Path.DatabasePath = scratch;
+config.Path.LogPath = Path.Combine(scratch, "Logs");
+config.Database.DatabaseType = "sqlite";
+config.Database.DatabaseName = "regression.db";
+config.ServerOption.Language = "EN";
+config.ServerOption.WelcomeMail.Enabled = false;
+I18NManager.LoadLanguage();
+new DatabaseHelper().Initialize(startSaveThread: false);
 
 var failures = new List<string>();
 var checks = 0;
@@ -201,7 +221,56 @@ await levelTask.ApplyMissionPropState(chestSub);
 Check("a locked treasure chest that a PropState sub wants in ChestUsed is revealed as ChestClosed",
     chest.State == PropStateEnum.ChestClosed);
 
+// Night on the Great Mine (I) reward subs (201040106, 201040111, 201040116) point at Hidden treasure
+// chests but their graphs carry no ChangePropState. The chest must appear when the sub is accepted and
+// on scene reconciliation, while the PropState handler waits for the player to open it (ChestUsed).
+var lateChestInfo = new SubMissionInfo
+{
+    ID = 940002,
+    FinishType = MissionFinishTypeEnum.PropState,
+    ParamInt1 = 52,
+    ParamInt2 = 300006,
+    ParamInt3 = (int)PropStateEnum.ChestUsed,
+    LevelFloorID = 9981
+};
+var lateChestSub = new SubMissionData(940002) { MainMissionId = 1, SubMissionInfo = lateChestInfo };
+var reconcileChestInfo = new SubMissionInfo
+{
+    ID = 940003,
+    FinishType = MissionFinishTypeEnum.PropState,
+    ParamInt1 = 52,
+    ParamInt2 = 300006,
+    ParamInt3 = (int)PropStateEnum.ChestUsed,
+    LevelFloorID = 9981
+};
+var reconcileChestSub = new SubMissionData(940003) { MainMissionId = 1, SubMissionInfo = reconcileChestInfo };
+var lateChestMainInfo = new MissionInfo { MainMissionID = 1, StartSubMissionList = [940002], FinishSubMissionList = [] };
+lateChestMainInfo.SubMissionList.Add(lateChestInfo);
+lateChestMainInfo.SubMissionList.Add(reconcileChestInfo);
+var lateChestMain = new MainMissionExcel { MainMissionID = 1 };
+lateChestMain.SetMissionInfo(lateChestMainInfo);
+lateChestMain.SubMissionIds = [940002, 940003];
+GameData.MainMissionData[1] = lateChestMain;
+GameData.SubMissionInfoData[940002] = lateChestSub;
+GameData.SubMissionInfoData[940003] = reconcileChestSub;
+var mission = new MissionManager(player);
+mission.Data.EnableMissionOverride = true;
+mission.Data.SetMainMissionStatus(1, MissionPhaseEnum.Accept);
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.MissionManager))!.SetValue(player, mission);
+typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.TaskManager))!.SetValue(player, new TaskManager(player));
+
+chest.State = PropStateEnum.Hidden;
+await mission.AcceptSubMission(940002, false, doFinishTypeAction: false);
+Check("accepting a PropState sub with no ChangePropState reveals its hidden treasure chest",
+    chest.State == PropStateEnum.ChestClosed);
+chest.State = PropStateEnum.Hidden;
+mission.Data.SetSubMissionStatus(940003, MissionPhaseEnum.Accept);
+await mission.ApplyRunningMissionPropStates();
+Check("scene reconciliation reveals a hidden treasure chest for a PropState sub with no ChangePropState",
+    chest.State == PropStateEnum.ChestClosed);
+
 Console.WriteLine($"Mission graph regression checks: {checks}, failures: {failures.Count}");
+try { Directory.Delete(scratch, true); } catch (IOException) { }
 return failures.Count == 0 ? 0 : 1;
 
 sealed class PausableLevelTask(PlayerInstance player) : LevelTask(player)

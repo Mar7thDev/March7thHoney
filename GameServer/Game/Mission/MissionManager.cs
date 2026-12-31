@@ -540,6 +540,10 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 foreach (var group in mission.SubMissionInfo.GroupIDList)
                     await Player.SceneInstance!.EntityLoader!.LoadGroup(group);
 
+        if (mission.SubMissionInfo is { FinishType: MissionFinishTypeEnum.PropState } &&
+            Player.TaskManager?.LevelTask is { } acceptedLevelTask)
+            await acceptedLevelTask.RevealTreasureChestForSubMission(mission);
+
         if (Player.TaskManager is { } tasks)
             await tasks.MissionTaskTrigger.TriggerMissionTask(missionId);
 
@@ -2039,7 +2043,9 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     /// <summary>
     ///     Re-applies the ChangePropState level task of every RUNNING sub on the current floor whose graph
     ///     carries the task - PropState subs (target in ParamInt1/ParamInt2) and story Talk subs whose graph
-    ///     names the target itself (LevelTask.ResolveMissionPropTarget).
+    ///     names the target itself (LevelTask.ResolveMissionPropTarget). Running PropState subs that wait on
+    ///     a treasure chest in ChestUsed are reconciled too, so a hidden chest is revealed even when the graph
+    ///     carries no ChangePropState task (Night on the Great Mine (I), subs 201040106, 201040111, 201040116).
     /// </summary>
     /// <remarks>
     ///     The task normally runs once, from AcceptSubMission, against whatever scene happened to be
@@ -2067,9 +2073,14 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             var info = subMission.SubMissionInfo;
             if (info == null) continue;
             if (info.LevelFloorID != 0 && info.LevelFloorID != scene.FloorId) continue;
-            if (!GraphRunsChangePropState(subMission)) continue;
+            if (GraphRunsChangePropState(subMission))
+            {
+                await levelTask.ApplyMissionPropState(subMission);
+                continue;
+            }
 
-            await levelTask.ApplyMissionPropState(subMission);
+            if (info is { FinishType: MissionFinishTypeEnum.PropState })
+                await levelTask.RevealTreasureChestForSubMission(subMission);
         }
     }
 
