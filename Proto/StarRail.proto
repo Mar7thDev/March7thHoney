@@ -13938,10 +13938,10 @@ message ExpeditionBattleMapData {
 
 // Obf: BFMENAAGPDN
 message ExpeditionBattleRouteRecord {
-	uint32 last_level_percent = 1;
+	uint32 battle_round_count = 1;
 	uint32 route_id = 4;
 	uint32 passed_level = 6;
-	uint32 battle_round_count = 8;
+	uint32 last_level_percent = 8;
 	repeated ExpeditionBattleAvatarInfo avatar_list = 9;
 	uint64 buff_value = 11;
 	bool is_new_record = 12;
@@ -13951,13 +13951,13 @@ message ExpeditionBattleRouteRecord {
 
 // Obf: EGAKKAGNPFH
 message ExpeditionBattleRouteSettleInfo {
-	uint32 battle_round_count = 1;
+	uint32 last_level_percent = 1;
 	bool is_passed = 6;
 	uint32 route_id = 9;
 	repeated ExpeditionBattleAvatarDamage avatar_damage_list = 10;
 	uint64 buff_value = 12;
 	repeated uint32 dead_avatar_id_list = 13;
-	uint32 last_level_percent = 14;
+	uint32 battle_round_count = 14;
 }
 
 // Obf: MIGBFGJMAPA
