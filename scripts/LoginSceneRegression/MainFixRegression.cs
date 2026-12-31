@@ -932,6 +932,37 @@ internal static class MainFixRegression
                 foreach (var questId in questIds) GameData.QuestDataData.Remove(questId);
             }
         }
+
+        // P-112: the real 4.8.0 achievement 4040407 counts chests of type 401 (CHEST_NORMAL_CHALLENGE).
+        {
+            var chest = GameData.MazeChestData.Values
+                .FirstOrDefault(c => c.ChestType.Contains(ChestTypeEnum.CHEST_NORMAL_CHALLENGE));
+            if (chest != null && GameData.QuestDataData.TryGetValue(4040407, out var realQuest) &&
+                GameData.FinishWayData.TryGetValue(realQuest.FinishWayID, out var realWay) &&
+                realWay.FinishType == MissionFinishTypeEnum.TreasureChestOpenCnt)
+            {
+                var qm = player.QuestManager!;
+                var mm = player.MissionManager!;
+                var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+                var oldOverride = mm.Data.EnableMissionOverride;
+                try
+                {
+                    ConfigManager.Config.ServerOption.EnableQuest = true;
+                    mm.Data.EnableMissionOverride = true;
+                    var before = qm.GetQuestStatus(4040407);
+                    var needed = realWay.Progress - qm.GetQuestProgress(4040407);
+                    for (var n = 0; n < needed; n++)
+                        await mm.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, chest);
+                    check("P-112: real achievement 4040407 finishes after the requested chest opens",
+                        before == QuestStatus.QuestDoing && qm.GetQuestStatus(4040407) == QuestStatus.QuestFinish);
+                }
+                finally
+                {
+                    ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                    mm.Data.EnableMissionOverride = oldOverride;
+                }
+            }
+        }
         player.Connection = null;
     }
 }
