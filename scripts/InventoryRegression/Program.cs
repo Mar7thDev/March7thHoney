@@ -513,6 +513,29 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
     var drops = await inventory.HandleMappingInfo(7777, 1);
     Check("a run credits that EXP once", player.Data.Exp - expBefore == 200 &&
         drops.Count == 1 && drops[0] is { ItemId: 22, Count: 200 });
+
+    // World levels 0, 1, 4 and 6 list nothing; the others pay as many materials as their level.
+    GameData.CocoonConfigData[777801] = new CocoonConfigExcel { ID = 7778, MappingInfoID = 7778 };
+    for (var level = 0; level <= 6; level++)
+        new MappingInfoExcel
+        {
+            ID = 7778, WorldLevel = level,
+            DisplayItemList = level is 2 or 3 or 5
+                ? [new MappingInfoItem(22, 150), new MappingInfoItem(RewardMaterial, level)]
+                : []
+        }.Loaded();
+    foreach (var (level, source) in new[] { (0, 2), (1, 2), (2, 2), (3, 3), (4, 3), (5, 5), (6, 5) })
+    {
+        SetBalance(0, 0);
+        expBefore = player.Data.Exp;
+        drops = await inventory.HandleMappingInfo(7778, level);
+        Check($"a run at world level {level} pays the drops of level {source} once",
+            Owned(RewardMaterial) == source && player.Data.Exp - expBefore == 150 && drops.Count == 2 &&
+            drops.Single(item => item.ItemId == RewardMaterial).Count == source);
+    }
+
+    Check("a stage without drops at any world level has no row to borrow",
+        InventoryManager.DropRow(7777, 6) is { WorldLevel: 6 } && InventoryManager.DropRow(7779, 6) == null);
 }
 
 // --- World shop reputation ---------------------------------------------------------------------------------------------

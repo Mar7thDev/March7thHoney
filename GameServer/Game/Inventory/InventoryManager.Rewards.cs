@@ -1,4 +1,5 @@
 using March7thHoney.Data;
+using March7thHoney.Data.Excel;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Enums.Item;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
@@ -35,7 +36,7 @@ public partial class InventoryManager
         // calculate drops
         List<ItemData> items = [];
         List<ItemData> resItems = [];
-        GameData.MappingInfoData.TryGetValue(mappingId * 10 + worldLevel, out var mapping);
+        var mapping = DropRow(mappingId, worldLevel);
         if (mapping != null)
         {
             // Trailblaze EXP is paid once per run from the table, ahead of the drops.
@@ -81,6 +82,28 @@ public partial class InventoryManager
         }
 
         return resItems;
+    }
+
+    /// <summary>
+    ///     The row a farming run draws its drops from. The table lists nothing at some world levels of a stage (in
+    ///     4.8.0 every calyx and Stagnant Shadow at 6, among others), while the run costs the same Trailblaze Power.
+    ///     Such a level draws from the nearest lower level with drops, or else from the nearest higher one.
+    /// </summary>
+    public static MappingInfoExcel? DropRow(int mappingId, int worldLevel)
+    {
+        MappingInfoExcel? Row(int level) => GameData.MappingInfoData.GetValueOrDefault(mappingId * 10 + level);
+        static bool HasDrops(MappingInfoExcel? row) => row != null && (row.DropRelicItemList.Count > 0 ||
+            row.DropItemList.Any(item => item.ItemID != (int)VirtualItemEnum.PlayerExp));
+
+        var own = Row(worldLevel);
+        if (HasDrops(own)) return own;
+        for (var level = worldLevel - 1; level >= 0; level--)
+            if (HasDrops(Row(level)))
+                return Row(level);
+        for (var level = worldLevel + 1; level <= 6; level++)
+            if (HasDrops(Row(level)))
+                return Row(level);
+        return own;
     }
 
     /// <summary>
