@@ -6,8 +6,11 @@ using March7thHoney.Database.Lineup;
 using March7thHoney.Database.Player;
 using March7thHoney.Database.Scene;
 using March7thHoney.Database.TrainCakeCatch;
+using March7thHoney.Data.Config;
+using March7thHoney.Data.Excel;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.Enums.Quest;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.Mission;
@@ -734,6 +737,232 @@ internal static class MainFixRegression
         check("login puts the worn head frame of an old save into the bag", Owned(frames[0]) == 1);
         await capture(async () => await player.OnLogin());
         check("a second login does not add the worn head frame twice", Owned(frames[0]) == 1);
+
+        // finishing or cancelling a sub-mission must re-evaluate running achievement quests whose
+        // condition counts finished/cancelled sub-missions, and a newly accepted quest must evaluate stored state.
+        {
+            const int mainId = 9980001, subFinish = 998000101, subCancel = 998000102;
+            const int finishQuestId = 9980001, cancelQuestId = 9980002, acceptQuestId = 9980003;
+            const int finishWayId = 9980001, cancelWayId = 9980002, acceptWayId = 9980003;
+            var mm = player.MissionManager!;
+            var qm = player.QuestManager!;
+            var oldOverride = mm.Data.EnableMissionOverride;
+            var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+            try
+            {
+                mm.Data.EnableMissionOverride = true;
+                ConfigManager.Config.ServerOption.EnableQuest = true;
+                var main = new MainMissionExcel { MainMissionID = mainId };
+                var sub1 = new SubMissionInfo
+                {
+                    ID = subFinish, MainMissionID = mainId, FinishType = MissionFinishTypeEnum.Talk, Progress = 1
+                };
+                var sub2 = new SubMissionInfo
+                {
+                    ID = subCancel, MainMissionID = mainId, FinishType = MissionFinishTypeEnum.Talk, Progress = 1
+                };
+                main.SetMissionInfo(new MissionInfo
+                {
+                    MainMissionID = mainId, SubMissionList = [sub1, sub2]
+                });
+                GameData.MainMissionData[mainId] = main;
+                mm.Data.SetMainMissionStatus(mainId, MissionPhaseEnum.Accept);
+                mm.Data.SetSubMissionStatus(subFinish, MissionPhaseEnum.Accept);
+                mm.Data.SetSubMissionStatus(subCancel, MissionPhaseEnum.Accept);
+
+                GameData.FinishWayData[finishWayId] = new FinishWayExcel
+                {
+                    ID = finishWayId, FinishType = MissionFinishTypeEnum.SubMissionFinishCnt,
+                    ParamIntList = [subFinish], Progress = 1
+                };
+                GameData.QuestDataData[finishQuestId] = new QuestDataExcel
+                {
+                    QuestID = finishQuestId, FinishWayID = finishWayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+                GameData.FinishWayData[cancelWayId] = new FinishWayExcel
+                {
+                    ID = cancelWayId, FinishType = MissionFinishTypeEnum.SubMissionFinishCnt,
+                    ParamIntList = [subCancel], Progress = 1
+                };
+                GameData.QuestDataData[cancelQuestId] = new QuestDataExcel
+                {
+                    QuestID = cancelQuestId, FinishWayID = cancelWayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+                GameData.FinishWayData[acceptWayId] = new FinishWayExcel
+                {
+                    ID = acceptWayId, FinishType = MissionFinishTypeEnum.SubMissionFinishCnt,
+                    ParamIntList = [subFinish], Progress = 1
+                };
+                GameData.QuestDataData[acceptQuestId] = new QuestDataExcel
+                {
+                    QuestID = acceptQuestId, FinishWayID = acceptWayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+
+                await qm.AcceptQuest(finishQuestId, false);
+                await qm.AcceptQuest(cancelQuestId, false);
+                check("sub-mission count quests stay doing while the sub is only accepted",
+                    qm.GetQuestStatus(finishQuestId) == QuestStatus.QuestDoing &&
+                    qm.GetQuestStatus(cancelQuestId) == QuestStatus.QuestDoing);
+
+                await capture(async () => await mm.FinishSubMission(subFinish));
+                check("finishing a sub-mission finishes a SubMissionFinishCnt quest",
+                    qm.GetQuestStatus(finishQuestId) == QuestStatus.QuestFinish);
+                await capture(async () => await mm.DeleteSubMission(subCancel));
+                check("cancelling a sub-mission finishes a SubMissionFinishCnt quest",
+                    qm.GetQuestStatus(cancelQuestId) == QuestStatus.QuestFinish);
+
+                await qm.AcceptQuest(acceptQuestId, false);
+                check("accepting an achievement quest evaluates already stored sub-mission state",
+                    qm.GetQuestStatus(acceptQuestId) == QuestStatus.QuestFinish);
+            }
+            finally
+            {
+                mm.Data.EnableMissionOverride = oldOverride;
+                ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                GameData.MainMissionData.Remove(mainId);
+                GameData.SubMissionInfoData.TryRemove(subFinish, out _);
+                GameData.SubMissionInfoData.TryRemove(subCancel, out _);
+                GameData.FinishWayData.Remove(finishWayId);
+                GameData.FinishWayData.Remove(cancelWayId);
+                GameData.FinishWayData.Remove(acceptWayId);
+                GameData.QuestDataData.Remove(finishQuestId);
+                GameData.QuestDataData.Remove(cancelQuestId);
+                GameData.QuestDataData.Remove(acceptQuestId);
+            }
+        }
+
+        // a chest opened while the quest runs counts for its listed chest types, not for other types.
+        {
+            const int questId = 9980004, wayId = 9980004, chestId = 9980001;
+            var qm = player.QuestManager!;
+            var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+            try
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = true;
+                var otherChest = new MazeChestExcel
+                {
+                    ID = chestId, WorldID = 1, ChestType = [ChestTypeEnum.CHEST_WORLD_TWO]
+                };
+                var matchingChest = new MazeChestExcel
+                {
+                    ID = chestId, WorldID = 1, ChestType = [ChestTypeEnum.CHEST_WORLD_ONE]
+                };
+                GameData.FinishWayData[wayId] = new FinishWayExcel
+                {
+                    ID = wayId, FinishType = MissionFinishTypeEnum.TreasureChestOpenCnt,
+                    ParamIntList = [(int)ChestTypeEnum.CHEST_WORLD_ONE], Progress = 1
+                };
+                GameData.QuestDataData[questId] = new QuestDataExcel
+                {
+                    QuestID = questId, FinishWayID = wayId, UnlockType = QuestUnlockTypeEnum.ManualUnlock
+                };
+                await qm.AcceptQuest(questId, false);
+                await player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, otherChest);
+                check("a non-matching chest type leaves the chest-count quest doing",
+                    qm.GetQuestStatus(questId) == QuestStatus.QuestDoing);
+                await player.MissionManager.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, matchingChest);
+                check("opening a listed chest type finishes its TreasureChestOpenCnt achievement",
+                    qm.GetQuestStatus(questId) == QuestStatus.QuestFinish);
+            }
+            finally
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                GameData.FinishWayData.Remove(wayId);
+                GameData.QuestDataData.Remove(questId);
+            }
+        }
+
+        // FinishQuest-gated quests form chains; every quest whose gate opens must be accepted, even
+        // when the chain needs more passes than a small fixed cap.
+        {
+            const int missionId = 9981000, baseWayId = 9981000, baseQuestId = 9981000, chainLength = 12;
+            var qm = player.QuestManager!;
+            var mm = player.MissionManager!;
+            var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+            var oldOverride = mm.Data.EnableMissionOverride;
+            var questIds = new List<int>();
+            var wayIds = new List<int>();
+            try
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = true;
+                mm.Data.EnableMissionOverride = true;
+                mm.Data.SetMainMissionStatus(missionId, MissionPhaseEnum.Finish);
+                GameData.FinishWayData[baseWayId] = new FinishWayExcel
+                {
+                    ID = baseWayId, FinishType = MissionFinishTypeEnum.FinishMission,
+                    ParamIntList = [missionId], Progress = 1
+                };
+                wayIds.Add(baseWayId);
+                // Add the gates in reverse order so the pass has to open them one at a time.
+                for (var i = chainLength; i >= 1; i--)
+                {
+                    var wayId = baseWayId + i;
+                    var previous = baseQuestId + i - 1;
+                    var questId = baseQuestId + i;
+                    GameData.FinishWayData[wayId] = new FinishWayExcel
+                    {
+                        ID = wayId, FinishType = MissionFinishTypeEnum.FinishQuest,
+                        ParamIntList = [previous], Progress = 1
+                    };
+                    wayIds.Add(wayId);
+                    GameData.QuestDataData[questId] = new QuestDataExcel
+                    {
+                        QuestID = questId, FinishWayID = wayId,
+                        UnlockType = QuestUnlockTypeEnum.FinishQuest, UnlockParamList = [previous]
+                    };
+                    questIds.Add(questId);
+                }
+                GameData.QuestDataData[baseQuestId] = new QuestDataExcel
+                {
+                    QuestID = baseQuestId, FinishWayID = baseWayId,
+                    UnlockType = QuestUnlockTypeEnum.FinishMission, UnlockParamList = [missionId]
+                };
+                questIds.Add(baseQuestId);
+
+                await qm.AcceptQuestByCondition();
+                check("a FinishQuest chain longer than eight passes is accepted to the end",
+                    questIds.All(id => qm.GetQuestStatus(id) == QuestStatus.QuestFinish));
+            }
+            finally
+            {
+                ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                mm.Data.EnableMissionOverride = oldOverride;
+                mm.Data.SetMainMissionStatus(missionId, MissionPhaseEnum.None);
+                foreach (var wayId in wayIds) GameData.FinishWayData.Remove(wayId);
+                foreach (var questId in questIds) GameData.QuestDataData.Remove(questId);
+            }
+        }
+
+        // the real 4.8.0 achievement 4040407 counts chests of type 401 (CHEST_NORMAL_CHALLENGE).
+        {
+            var chest = GameData.MazeChestData.Values
+                .FirstOrDefault(c => c.ChestType.Contains(ChestTypeEnum.CHEST_NORMAL_CHALLENGE));
+            if (chest != null && GameData.QuestDataData.TryGetValue(4040407, out var realQuest) &&
+                GameData.FinishWayData.TryGetValue(realQuest.FinishWayID, out var realWay) &&
+                realWay.FinishType == MissionFinishTypeEnum.TreasureChestOpenCnt)
+            {
+                var qm = player.QuestManager!;
+                var mm = player.MissionManager!;
+                var oldQuestEnabled = ConfigManager.Config.ServerOption.EnableQuest;
+                var oldOverride = mm.Data.EnableMissionOverride;
+                try
+                {
+                    ConfigManager.Config.ServerOption.EnableQuest = true;
+                    mm.Data.EnableMissionOverride = true;
+                    var before = qm.GetQuestStatus(4040407);
+                    var needed = realWay.Progress - qm.GetQuestProgress(4040407);
+                    for (var n = 0; n < needed; n++)
+                        await mm.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, chest);
+                    check("real achievement 4040407 finishes after the requested chest opens",
+                        before == QuestStatus.QuestDoing && qm.GetQuestStatus(4040407) == QuestStatus.QuestFinish);
+                }
+                finally
+                {
+                    ConfigManager.Config.ServerOption.EnableQuest = oldQuestEnabled;
+                    mm.Data.EnableMissionOverride = oldOverride;
+                }
+            }
+        }
         player.Connection = null;
     }
 }

@@ -649,6 +649,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         await Player.SendPacket(new PacketPlayerSyncScNotify(sync));
         if (Player.SceneInstance != null)
             await Player.SceneInstance.SyncGroupInfo();
+        await EvaluateSubMissionFinishCntQuests();
     }
 
     public async ValueTask FinishSubMission(int missionId)
@@ -669,6 +670,7 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         }
 
         if (finished && storyLine != null) await storyLine.EvaluateTransitions();
+        if (finished) await EvaluateSubMissionFinishCntQuests();
     }
 
     private async ValueTask<bool> FinishSubMissionCore(int missionId)
@@ -1093,6 +1095,35 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 (finishType is MissionFinishTypeEnum.GroupPropertyValue or MissionFinishTypeEnum.FiveDimFinish &&
                  MissionHandlerGroupPropertyValue.MatchesMission(mission)))
                 await handler.HandleMissionFinishType(Player, mission, arg);
+    }
+
+    /// <summary>
+    ///     Re-evaluates the quest-side (achievement) conditions whose FinishType is SubMissionFinishCnt after a
+    ///     sub-mission finished or was cancelled. Only quests are touched here; the mission-side handlers are
+    ///     already re-evaluated by the caller, which avoids recursively finishing a SubMissionFinishCnt sub.
+    /// </summary>
+    public async ValueTask EvaluateSubMissionFinishCntQuests(bool pushQuest = true)
+    {
+        if (!Enabled) return;
+        if (Player.QuestManager == null) return;
+        if (!FinishTypeHandlers.TryGetValue(MissionFinishTypeEnum.SubMissionFinishCnt, out var handler)) return;
+        foreach (var questId in Player.QuestManager.GetRunningQuestIds())
+        {
+            var excel = GameData.QuestDataData.GetValueOrDefault(questId);
+            if (excel == null) continue;
+            var finishWay = GameData.FinishWayData.GetValueOrDefault(excel.FinishWayID);
+            if (finishWay == null || finishWay.FinishType != MissionFinishTypeEnum.SubMissionFinishCnt) continue;
+            try
+            {
+                await handler.HandleQuestFinishType(Player, excel, finishWay, null);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error($"Failed to evaluate SubMissionFinishCnt quest {questId} for uid {Player.Uid}: {ex}");
+            }
+        }
+
+        if (pushQuest) await Player.QuestManager.SyncQuest();
     }
 
     public async ValueTask HandleFinishType(MissionFinishTypeEnum finishType, object? arg = null, bool pushQuest = true)

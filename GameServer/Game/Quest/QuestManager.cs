@@ -25,6 +25,11 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
     public List<QuestInfo> WaitToSync { get; } = [];
     internal int AcceptanceVersion { get; private set; }
 
+    private static readonly Logger Logger = new("Quest");
+
+    private bool _acceptingByCondition;
+    private int _evaluationDepth;
+
     private QuestInfo? GetActivityQuest(int questId) => Player.B51RacingManager?.GetQuestInfo(questId) ?? Player.MechCraftManager?.GetQuestInfo(questId);
     private bool IsActivityQuest(int questId) => GetActivityQuest(questId) != null;
 
@@ -75,57 +80,78 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
     {
         if (!ConfigManager.Config.ServerOption.EnableQuest) return;
 
-        var syncList = new List<QuestInfo>();
-        foreach (var quest in GameData.QuestDataData.Values)
+        _acceptingByCondition = true;
+        try
         {
-            if (IsActivityQuest(quest.QuestID)) continue;
-            if (HasQuest(quest.QuestID)) continue; // Already accepted, or held implicitly
-            // Daily training quests are handed out only by the daily roll (DailyActiveManager), 8 per day.
-            if (quest.QuestType == DailyQuestType) continue;
-            QuestInfo? acceptQuest = null;
-            switch (quest.UnlockType)
+            var syncList = new List<QuestInfo>();
+            // A pass accepts every quest whose gate is already open; a newly accepted quest can finish from
+            // stored state and open another gate, so repeat until a pass accepts nothing. Syncs happen once below.
+            while (true)
             {
-                case QuestUnlockTypeEnum.AutoUnlock: // held implicitly, see QuestDefaults
-                    break;
-                case QuestUnlockTypeEnum.FinishMission:
-                    var accept = true;
-
-                    foreach (var missionId in quest.UnlockParamList)
-                        if (Player.MissionManager!.GetMainMissionStatus(missionId) != MissionPhaseEnum.Finish)
-                        {
-                            accept = false;
+                var accepted = 0;
+                foreach (var quest in GameData.QuestDataData.Values)
+                {
+                    if (IsActivityQuest(quest.QuestID)) continue;
+                    if (HasQuest(quest.QuestID)) continue; // Already accepted, or held implicitly
+                    // Daily training quests are handed out only by the daily roll (DailyActiveManager), 8 per day.
+                    if (quest.QuestType == DailyQuestType) continue;
+                    QuestInfo? acceptQuest = null;
+                    switch (quest.UnlockType)
+                    {
+                        case QuestUnlockTypeEnum.AutoUnlock: // held implicitly, see QuestDefaults
                             break;
-                        }
+                        case QuestUnlockTypeEnum.FinishMission:
+                            var accept = true;
 
-                    if (accept) acceptQuest = await AcceptQuest(quest.QuestID, false);
-                    break;
-                case QuestUnlockTypeEnum.FinishQuest:
-                    var accept2 = true;
+                            foreach (var missionId in quest.UnlockParamList)
+                                if (Player.MissionManager!.GetMainMissionStatus(missionId) != MissionPhaseEnum.Finish)
+                                {
+                                    accept = false;
+                                    break;
+                                }
 
-                    foreach (var questId in quest.UnlockParamList)
-                        if (GetQuestStatus(questId) != QuestStatus.QuestFinish &&
-                            GetQuestStatus(questId) != QuestStatus.QuestClose)
-                        {
-                            accept2 = false;
+                            if (accept) acceptQuest = await AcceptQuest(quest.QuestID, false);
                             break;
-                        }
+                        case QuestUnlockTypeEnum.FinishQuest:
+                            var accept2 = true;
 
-                    if (accept2) acceptQuest = await AcceptQuest(quest.QuestID, false);
-                    break;
-                case QuestUnlockTypeEnum.ManualUnlock: // what triggers this is not known
-                    break;
-                case QuestUnlockTypeEnum.BattlePassWeekly:
-                case QuestUnlockTypeEnum.CakeCatchNotFinish:
-                case QuestUnlockTypeEnum.Unknown:
-                default:
-                    break;
+                            foreach (var questId in quest.UnlockParamList)
+                                if (GetQuestStatus(questId) != QuestStatus.QuestFinish &&
+                                    GetQuestStatus(questId) != QuestStatus.QuestClose)
+                                {
+                                    accept2 = false;
+                                    break;
+                                }
+
+                            if (accept2) acceptQuest = await AcceptQuest(quest.QuestID, false);
+                            break;
+                        case QuestUnlockTypeEnum.ManualUnlock: // what triggers this is not known
+                            break;
+                        case QuestUnlockTypeEnum.BattlePassWeekly:
+                        case QuestUnlockTypeEnum.CakeCatchNotFinish:
+                        case QuestUnlockTypeEnum.Unknown:
+                        default:
+                            break;
+                    }
+
+                    if (acceptQuest != null)
+                    {
+                        syncList.Add(acceptQuest);
+                        accepted++;
+                    }
+                }
+
+                if (accepted == 0) break;
             }
 
-            if (acceptQuest != null) syncList.Add(acceptQuest);
+            if (syncList.Count > 0)
+                await Player.SendPacket(new PacketPlayerSyncScNotify(syncList));
+            await SyncQuest();
         }
-
-        if (syncList.Count > 0)
-            await Player.SendPacket(new PacketPlayerSyncScNotify(syncList));
+        finally
+        {
+            _acceptingByCondition = false;
+        }
     }
 
     /// <summary>
@@ -178,6 +204,37 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
 
         if (sync) await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
 
+        // State-counted conditions can already be satisfied when the quest is accepted (for example a
+        // SubMissionFinishCnt achievement unlocked by a finished main mission). Evaluate those here; the
+        // handlers that need a live event no-op on a null argument, and the allow-list keeps recursion bounded.
+        GameData.FinishWayData.TryGetValue(questExcel.FinishWayID, out var finishWayExcel);
+        if (finishWayExcel != null &&
+            (finishWayExcel.FinishType is MissionFinishTypeEnum.SubMissionFinishCnt or
+                MissionFinishTypeEnum.FinishQuest or MissionFinishTypeEnum.FinishMission) &&
+            March7thHoney.GameServer.Game.Mission.MissionManager.FinishTypeHandlers.TryGetValue(
+                finishWayExcel.FinishType, out var finishTypeHandler))
+        {
+            _evaluationDepth++;
+            if (_evaluationDepth > 64)
+            {
+                Logger.Debug($"Skipping evaluate-on-accept for quest {questId} at depth {_evaluationDepth}");
+            }
+            else
+            {
+                try
+                {
+                    await finishTypeHandler.HandleQuestFinishType(Player, questExcel, finishWayExcel, null);
+                }
+                catch (Exception)
+                {
+                    // Keep acceptance working even if one handler cannot evaluate without its event.
+                }
+            }
+            _evaluationDepth--;
+        }
+
+        if (!_acceptingByCondition) await SyncQuest();
+
         return questInfo;
     }
 
@@ -204,7 +261,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         else
             WaitToSync.SafeAdd(questInfo);
 
-        await AcceptQuestByCondition();
+        if (!_acceptingByCondition) await AcceptQuestByCondition();
         await UpdateMilestones(questId, false, push);
     }
 
@@ -231,7 +288,7 @@ public class QuestManager(PlayerInstance player) : BasePlayerManager<QuestData>(
         MarkQuestDataDirty();
         await Player.SendPacket(new PacketPlayerSyncScNotify(questInfo));
 
-        await AcceptQuestByCondition();
+        if (!_acceptingByCondition) await AcceptQuestByCondition();
         await UpdateMilestones(questId, false);
 
         return Retcode.RetSucc;
