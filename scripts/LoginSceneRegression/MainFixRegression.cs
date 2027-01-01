@@ -738,7 +738,7 @@ internal static class MainFixRegression
         await capture(async () => await player.OnLogin());
         check("a second login does not add the worn head frame twice", Owned(frames[0]) == 1);
 
-        // P-112: finishing or cancelling a sub-mission must re-evaluate running achievement quests whose
+        // finishing or cancelling a sub-mission must re-evaluate running achievement quests whose
         // condition counts finished/cancelled sub-missions, and a newly accepted quest must evaluate stored state.
         {
             const int mainId = 9980001, subFinish = 998000101, subCancel = 998000102;
@@ -800,19 +800,19 @@ internal static class MainFixRegression
 
                 await qm.AcceptQuest(finishQuestId, false);
                 await qm.AcceptQuest(cancelQuestId, false);
-                check("P-112: sub-mission count quests stay doing while the sub is only accepted",
+                check("sub-mission count quests stay doing while the sub is only accepted",
                     qm.GetQuestStatus(finishQuestId) == QuestStatus.QuestDoing &&
                     qm.GetQuestStatus(cancelQuestId) == QuestStatus.QuestDoing);
 
                 await capture(async () => await mm.FinishSubMission(subFinish));
-                check("P-112: finishing a sub-mission finishes a SubMissionFinishCnt quest",
+                check("finishing a sub-mission finishes a SubMissionFinishCnt quest",
                     qm.GetQuestStatus(finishQuestId) == QuestStatus.QuestFinish);
                 await capture(async () => await mm.DeleteSubMission(subCancel));
-                check("P-112: cancelling a sub-mission finishes a SubMissionFinishCnt quest",
+                check("cancelling a sub-mission finishes a SubMissionFinishCnt quest",
                     qm.GetQuestStatus(cancelQuestId) == QuestStatus.QuestFinish);
 
                 await qm.AcceptQuest(acceptQuestId, false);
-                check("P-112: accepting an achievement quest evaluates already stored sub-mission state",
+                check("accepting an achievement quest evaluates already stored sub-mission state",
                     qm.GetQuestStatus(acceptQuestId) == QuestStatus.QuestFinish);
             }
             finally
@@ -831,7 +831,7 @@ internal static class MainFixRegression
             }
         }
 
-        // P-112: a chest opened while the quest runs counts for its listed chest types, not for other types.
+        // a chest opened while the quest runs counts for its listed chest types, not for other types.
         {
             const int questId = 9980004, wayId = 9980004, chestId = 9980001;
             var qm = player.QuestManager!;
@@ -858,10 +858,10 @@ internal static class MainFixRegression
                 };
                 await qm.AcceptQuest(questId, false);
                 await player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, otherChest);
-                check("P-112: a non-matching chest type leaves the chest-count quest doing",
+                check("a non-matching chest type leaves the chest-count quest doing",
                     qm.GetQuestStatus(questId) == QuestStatus.QuestDoing);
                 await player.MissionManager.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, matchingChest);
-                check("P-112: opening a listed chest type finishes its TreasureChestOpenCnt achievement",
+                check("opening a listed chest type finishes its TreasureChestOpenCnt achievement",
                     qm.GetQuestStatus(questId) == QuestStatus.QuestFinish);
             }
             finally
@@ -872,7 +872,7 @@ internal static class MainFixRegression
             }
         }
 
-        // P-112: FinishQuest-gated quests form chains; every quest whose gate opens must be accepted, even
+        // FinishQuest-gated quests form chains; every quest whose gate opens must be accepted, even
         // when the chain needs more passes than a small fixed cap.
         {
             const int missionId = 9981000, baseWayId = 9981000, baseQuestId = 9981000, chainLength = 12;
@@ -920,7 +920,7 @@ internal static class MainFixRegression
                 questIds.Add(baseQuestId);
 
                 await qm.AcceptQuestByCondition();
-                check("P-112: a FinishQuest chain longer than eight passes is accepted to the end",
+                check("a FinishQuest chain longer than eight passes is accepted to the end",
                     questIds.All(id => qm.GetQuestStatus(id) == QuestStatus.QuestFinish));
             }
             finally
@@ -933,7 +933,7 @@ internal static class MainFixRegression
             }
         }
 
-        // P-112: the real 4.8.0 achievement 4040407 counts chests of type 401 (CHEST_NORMAL_CHALLENGE).
+        // the real 4.8.0 achievement 4040407 counts chests of type 401 (CHEST_NORMAL_CHALLENGE).
         {
             var chest = GameData.MazeChestData.Values
                 .FirstOrDefault(c => c.ChestType.Contains(ChestTypeEnum.CHEST_NORMAL_CHALLENGE));
@@ -953,7 +953,7 @@ internal static class MainFixRegression
                     var needed = realWay.Progress - qm.GetQuestProgress(4040407);
                     for (var n = 0; n < needed; n++)
                         await mm.HandleFinishType(MissionFinishTypeEnum.TreasureChestOpenCnt, chest);
-                    check("P-112: real achievement 4040407 finishes after the requested chest opens",
+                    check("real achievement 4040407 finishes after the requested chest opens",
                         before == QuestStatus.QuestDoing && qm.GetQuestStatus(4040407) == QuestStatus.QuestFinish);
                 }
                 finally
