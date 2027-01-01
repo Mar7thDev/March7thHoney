@@ -46,6 +46,11 @@ internal static class SharedConfigRegression
         await first.MessageManager.FinishMessageItem(offered[0], false);
         check("finishing an offered message item advances the player's section",
             section != null && section.Items.Any(item => item.ItemId == offered[0]));
+        var followingOffer = section?.ToChooseItemId.ToArray() ?? [];
+        var duplicateAccepted = await first.MessageManager.FinishMessageItem(offered[0], false);
+        check("repeating an already confirmed message pick is an idempotent no-op",
+            section != null && duplicateAccepted && section.ToChooseItemId.SequenceEqual(followingOffer) &&
+            section.Items.Count(item => item.ItemId == offered[0]) == 1);
         check("finishing an offered message item leaves the shared message config unchanged",
             start.NextItemIDList.SequenceEqual(offered));
 
