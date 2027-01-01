@@ -641,19 +641,20 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
     new CityShopRewardListExcel { GroupID = 401, Level = 2, TotalItem = 90, RewardID = CityReward }.Loaded();
     new CityShopRewardListExcel { GroupID = 401, Level = 3, TotalItem = 90, RewardID = CityReward }.Loaded();
     GameData.ShopConfigData[CityShop] = new ShopConfigExcel
-        { ShopID = CityShop, ShopType = 401, Goods = [new ShopGoodsConfigExcel { GoodsID = 1, ItemID = Material }] };
+        { ShopID = CityShop, ShopType = 401, Goods = [new ShopGoodsConfigExcel { GoodsID = 1, ShopID = CityShop, ItemID = Material, CostList = { [Reputation] = 1 } }] };
     typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.PlayerUnlockData))!.SetValue(player,
         DatabaseHelper.Instance!.GetInstanceOrCreateNew<PlayerUnlockData>(player.Uid));
     var shops = player.ShopManager!;
     March7thHoney.Proto.Shop Listed() => GetShopListScRsp.Parser.ParseFrom(new PacketGetShopListScRsp(401, player).Data).ShopList[0];
 
-    SetBalance(0, 0, (Reputation, 9));
+    SetBalance(0, 0, (Reputation, 100));
+    await shops.BuyItem(CityShop, 1, 9);
     var city = GameData.CityShopConfigData[CityShop];
     Check("level 1 cannot claim the level 2 reward", shops.GetCityLevel(city) == (1, 9) &&
         (await shops.TakeCityReward(CityShop, 2)).retcode == Retcode.RetCityLevelNotMeet);
     Check("a level without a reward cannot be claimed",
         (await shops.TakeCityReward(CityShop, 1)).retcode == Retcode.RetFail);
-    SetBalance(0, 0, (Reputation, 100));
+    await shops.BuyItem(CityShop, 1, 91);
     var taken = await shops.TakeCityReward(CityShop, 3);
     Check("reaching a level pays its reward", shops.GetCityLevel(city) == (3, 10) &&
         taken.retcode == Retcode.RetSucc && Owned(CityReward) == 5 && shops.GetCityTaken(CityShop) == 8);
