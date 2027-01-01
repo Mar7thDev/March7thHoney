@@ -29,7 +29,10 @@ internal static class UnhandledRequestResponder
         [CmdIds.CPCHHBHCGOO] = CmdIds.DCNIDBKPPCK,
         [CmdIds.MLNNHJKKMNC] = CmdIds.OMEAEOLPGGM,
         [CmdIds.NEPFEJKFFGB] = CmdIds.IDMPBCFCKMA,
-        [CmdIds.EJBNBFIIBGM] = CmdIds.GetBadgeInfoScRsp
+        [CmdIds.EJBNBFIIBGM] = CmdIds.GetBadgeInfoScRsp,
+        // BlindBoxTradeOrderRepository.RefreshPetTradeInfo builds BMJHNDBOPLC and its reply callback reads
+        // NLBAOLFBEGB (4.8 protocol xrefs: both are used by the same repository method pair).
+        [CmdIds.BMJHNDBOPLC] = CmdIds.NLBAOLFBEGB
     }.ToFrozenDictionary();
 
     // Name → proto message type, built once so the RetFail fallback does not enumerate the Proto assembly on
