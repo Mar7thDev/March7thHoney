@@ -70,7 +70,10 @@ void Check(string name, bool pass)
 // --- Synthetic tables ------------------------------------------------------------------------------------------
 const int Hcoin = 1, Scoin = 2, Material = 900001, OtherMaterial = 900002, Output = 900003, Resin = 236,
     WishfulResin = 237, GiftPack = 900004, RewardMaterial = 900005, Relic = 61011, OtherRelic = 61012,
-    NormalCompose = 1, SpecialCompose = 2, EmptyCompose = 3, RelicCompose = 4, Shop = 1, MaterialGoods = 1;
+    DropBase = 900010, DropMid = 900011, DropHigh = 900012, PathBase = 900013, PathMid = 900014,
+    PathHigh = 900015, NormalCompose = 1, SpecialCompose = 2, EmptyCompose = 3, RelicCompose = 4,
+    DropMidCompose = 5, DropHighCompose = 6, PathMidCompose = 7, PathHighCompose = 8, Shop = 1,
+    MaterialGoods = 1;
 void Item(int id, ItemMainTypeEnum type, ItemSubTypeEnum subType = ItemSubTypeEnum.Unknown) =>
     GameData.ItemConfigData[id] = new ItemConfigExcel
     {
@@ -80,6 +83,10 @@ Item(Hcoin, ItemMainTypeEnum.Virtual);
 Item(Scoin, ItemMainTypeEnum.Virtual);
 foreach (var id in new[] { Material, OtherMaterial, Output, Resin, WishfulResin, RewardMaterial })
     Item(id, ItemMainTypeEnum.Material);
+foreach (var id in new[] { DropBase, DropMid, DropHigh })
+    Item(id, ItemMainTypeEnum.Material, ItemSubTypeEnum.CommonMonsterDrop);
+foreach (var id in new[] { PathBase, PathMid, PathHigh })
+    Item(id, ItemMainTypeEnum.Material, ItemSubTypeEnum.TracePath);
 Item(GiftPack, ItemMainTypeEnum.Usable, ItemSubTypeEnum.Gift);
 Item(Relic, ItemMainTypeEnum.Relic);
 Item(OtherRelic, ItemMainTypeEnum.Relic);
@@ -111,6 +118,26 @@ GameData.ItemComposeConfigData[SpecialCompose] = new ItemComposeConfigExcel
 };
 // A cache from before the formula columns: the special-cost recipe restores without any cost.
 GameData.ItemComposeConfigData[EmptyCompose] = new ItemComposeConfigExcel { ID = EmptyCompose, ItemID = Output };
+GameData.ItemComposeConfigData[DropMidCompose] = new ItemComposeConfigExcel
+{
+    ID = DropMidCompose, FormulaType = "Normal", ItemID = DropMid, CoinCost = 20, MaxCount = 9999,
+    MaterialCost = [new MaterialItem { ItemID = DropBase, ItemNum = 3 }]
+};
+GameData.ItemComposeConfigData[DropHighCompose] = new ItemComposeConfigExcel
+{
+    ID = DropHighCompose, FormulaType = "Normal", ItemID = DropHigh, CoinCost = 20, MaxCount = 9999,
+    MaterialCost = [new MaterialItem { ItemID = DropMid, ItemNum = 3 }]
+};
+GameData.ItemComposeConfigData[PathMidCompose] = new ItemComposeConfigExcel
+{
+    ID = PathMidCompose, FormulaType = "Normal", ItemID = PathMid, CoinCost = 20, MaxCount = 9999,
+    MaterialCost = [new MaterialItem { ItemID = PathBase, ItemNum = 3 }]
+};
+GameData.ItemComposeConfigData[PathHighCompose] = new ItemComposeConfigExcel
+{
+    ID = PathHighCompose, FormulaType = "Normal", ItemID = PathHigh, CoinCost = 20, MaxCount = 9999,
+    MaterialCost = [new MaterialItem { ItemID = PathMid, ItemNum = 3 }]
+};
 GameData.ItemComposeConfigData[RelicCompose] = new ItemComposeConfigExcel
 {
     ID = RelicCompose, FormulaType = "SelectedRelic", ItemID = 81014, CoinCost = 1000, MaxCount = 20,
@@ -412,6 +439,37 @@ Check("a special-material payment from the recipe's list is accepted", composeRe
     Owned(Output) == 1 && Owned(Material) == 0 && Owned(OtherMaterial) == 0);
 (composeRetcode, _) = await inventory.ComposeItem(EmptyCompose, 1, []);
 Check("a recipe without any cost is rejected", composeRetcode != Retcode.RetSucc && Owned(Output) == 1);
+
+// Tiered materials may be synthesized from lower tiers (the client's accelerated composition).
+SetBalance(0, 80, (DropBase, 8));
+(composeRetcode, composed) = await inventory.ComposeItem(DropHighCompose, 1, []);
+Check("accelerated synthesis rejects a short lower-tier payment", composeRetcode == Retcode.RetItemNotEnough &&
+    composed == null && Owned(DropBase) == 8 && Owned(DropHigh) == 0 && player.Data.Scoin == 80);
+SetBalance(0, 79, (DropBase, 9));
+(composeRetcode, composed) = await inventory.ComposeItem(DropHighCompose, 1, []);
+Check("accelerated synthesis rejects when the cumulative credits are short",
+    composeRetcode == Retcode.RetItemNotEnough && composed == null && Owned(DropBase) == 9 &&
+    Owned(DropHigh) == 0 && player.Data.Scoin == 79);
+SetBalance(0, 100, (DropBase, 9));
+(composeRetcode, composed) = await inventory.ComposeItem(DropHighCompose, 1, []);
+Check("accelerated synthesis pays two tiers from the base material",
+    composeRetcode == Retcode.RetSucc && composed is { ItemId: DropHigh, Count: 1 } &&
+    Owned(DropBase) == 0 && Owned(DropMid) == 0 && Owned(DropHigh) == 1 && player.Data.Scoin == 20);
+SetBalance(0, 80, (DropMid, 1), (DropBase, 6));
+(composeRetcode, composed) = await inventory.ComposeItem(DropHighCompose, 1, []);
+Check("accelerated synthesis spends an owned higher-tier stack before lower tiers",
+    composeRetcode == Retcode.RetSucc && composed is { ItemId: DropHigh, Count: 1 } &&
+    Owned(DropMid) == 0 && Owned(DropBase) == 0 && Owned(DropHigh) == 1 && player.Data.Scoin == 20);
+SetBalance(0, 200, (DropMid, 3));
+(composeRetcode, composed) = await inventory.ComposeItem(DropHighCompose, 1, []);
+Check("a direct higher-tier payment does not consume lower tiers",
+    composeRetcode == Retcode.RetSucc && composed is { ItemId: DropHigh, Count: 1 } &&
+    Owned(DropMid) == 0 && Owned(DropBase) == 0 && player.Data.Scoin == 180);
+SetBalance(0, 1000, (PathBase, 27));
+(composeRetcode, composed) = await inventory.ComposeItem(PathHighCompose, 3, []);
+Check("accelerated synthesis scales the lower-tier trace recipe by the requested count",
+    composeRetcode == Retcode.RetSucc && composed is { ItemId: PathHigh, Count: 3 } &&
+    Owned(PathBase) == 0 && Owned(PathMid) == 0 && Owned(PathHigh) == 3 && player.Data.Scoin == 760);
 
 // --- Relic synthesis ---------------------------------------------------------------------------------------------
 ComposeSelectedRelicCsReq RelicReq(int relicId, uint mainAffix = 1, uint count = 1, params uint[] subAffixes)
