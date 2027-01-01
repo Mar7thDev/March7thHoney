@@ -8,7 +8,7 @@ public class PacketEnterSceneByServerScNotify : BasePacket
 {
     public PacketEnterSceneByServerScNotify(SceneInstance scene) : base(CmdIds.EnterSceneByServerScNotify)
     {
-        var sceneInfo = scene.ToProto();
+        var sceneInfo = scene.ToProto(transfer: true);
         scene.MarkClientSceneSnapshotSynced();
 
         scene.Player.LineupManager!.RecalculateExtraMpCount();
