@@ -10,9 +10,11 @@ public class HandlerAcceptMultipleExpeditionCsReq : Handler<AcceptMultipleExpedi
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, AcceptMultipleExpeditionCsReq req)
     {
-        var accepted = player.ExpeditionManager!.AcceptMultipleExpedition(req.Expedition);
+        var (accepted, rewards) = player.ExpeditionManager!.AcceptMultipleExpedition(req.Expedition);
 
-        await connection.SendPacket(new PacketAcceptMultipleExpeditionScRsp(player, accepted));
+        if (rewards.Count > 0) await player.InventoryManager!.AddItems(rewards);
+
+        await connection.SendPacket(new PacketAcceptMultipleExpeditionScRsp(player, accepted, rewards));
         if (accepted.Count > 0)
             await player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.ExpeditionSetOrTakeReward);
     }

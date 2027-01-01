@@ -240,6 +240,7 @@ public static partial class GameData
     public static Dictionary<int, ExpeditionBattleBuffExcel> ExpeditionBattleBuffData { get; private set; } = [];
     public static Dictionary<int, ExpeditionBattleFunTitleExcel> ExpeditionBattleFunTitleData { get; private set; } = [];
     public static Dictionary<string, GridFightDynamicValue> ConstValueClientData { get; private set; } = [];
+    public static Dictionary<string, GridFightDynamicValue> ConstValueCommonData { get; private set; } = [];
 
     #endregion
 
@@ -395,6 +396,7 @@ public static partial class GameData
     public static Dictionary<int, RechargeGiftConfigExcel> RechargeGiftConfigData { get; private set; } = [];
     public static Dictionary<int, ExpeditionDataExcel> ExpeditionDataData { get; private set; } = [];
     public static Dictionary<int, List<ExpeditionRewardExcel>> ExpeditionRewardData { get; private set; } = [];
+    public static Dictionary<int, ExpeditionHarvestDataExcel> ExpeditionHarvestDataData { get; private set; } = [];
 
     #endregion
 
