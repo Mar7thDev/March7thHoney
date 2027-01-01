@@ -47,11 +47,11 @@ public partial class InventoryManager
             foreach (var item in mapping.DropItemList)
             {
                 if (item.ItemID == (int)VirtualItemEnum.PlayerExp) continue;
-                var random = Random.Shared.Next(0, 101);
+                var random = Random.Shared.Next(0, 100);
 
-                if (random <= item.Chance)
+                if (random < item.Chance)
                 {
-                    var amount = item.ItemNum > 0 ? item.ItemNum : Random.Shared.Next(item.MinCount, item.MaxCount + 1);
+                    var amount = item.RollAmount();
 
                     GameData.ItemConfigData.TryGetValue(item.ItemID, out var itemData);
                     if (itemData == null) continue;
