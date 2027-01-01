@@ -603,6 +603,55 @@ Check("custom values survive a database reload",
         manager.GetMainMissionCustomValues(owner).SingleOrDefault()?.CustomValue == 2);
 }
 
+// A CustomValue gate can name a prerequisite sub that finishes after the client reported the value.
+// The value is stored while the gate is closed; finishing the prerequisite must open it with that stored value.
+{
+    const int owner = 7000011, prerequisite = 700001101, first = 700001102, second = 700001103;
+    var chapter = new MainMissionExcel { MainMissionID = owner };
+    var chapterInfo = new ConfigMissionInfo
+    {
+        MainMissionID = owner,
+        MissionCustomValueList = [new() { Index = 0, Name = "OldValue_0" }],
+        StartSubMissionList = [prerequisite],
+        FinishSubMissionList = [first, second],
+        SubMissionList =
+        [
+            new() { ID = prerequisite, MainMissionID = owner, FinishType = MissionFinishTypeEnum.Talk },
+            new()
+            {
+                ID = first, MainMissionID = owner, FinishType = MissionFinishTypeEnum.Talk,
+                TakeType = SubMissionTakeTypeEnum.CustomValue, TakeParamStrList = ["OldValue_0", "1", "700001101"]
+            },
+            new()
+            {
+                ID = second, MainMissionID = owner, FinishType = MissionFinishTypeEnum.Talk,
+                TakeType = SubMissionTakeTypeEnum.CustomValue, TakeParamStrList = ["OldValue_0", "2", "700001101"]
+            }
+        ]
+    };
+    chapter.SetMissionInfo(chapterInfo);
+    chapter.SubMissionIds = [prerequisite, first, second];
+    GameData.MainMissionData[owner] = chapter;
+    foreach (var sub in chapterInfo.SubMissionList)
+        GameData.SubMissionInfoData[sub.ID] = new SubMissionData(sub.ID)
+        {
+            MainMissionId = owner,
+            MainMissionInfo = chapterInfo,
+            SubMissionInfo = sub
+        };
+    mission.Data.SetMainMissionStatus(owner, MissionPhaseEnum.Accept);
+    mission.Data.SetSubMissionStatus(prerequisite, MissionPhaseEnum.Accept);
+    Check("a value reported before its prerequisite sub finishes is stored but opens nothing",
+        await mission.UpdateMainMissionCustomValue(owner, 1, "OldValue_0") == Retcode.RetSucc &&
+        mission.GetSubMissionStatus(first) == MissionPhaseEnum.None &&
+        mission.GetSubMissionStatus(second) == MissionPhaseEnum.None);
+    await mission.FinishSubMission(prerequisite);
+    Check("finishing the prerequisite accepts the CustomValue-gated sub with the stored value",
+        mission.GetSubMissionStatus(prerequisite) == MissionPhaseEnum.Finish &&
+        mission.GetSubMissionStatus(first) == MissionPhaseEnum.Accept &&
+        mission.GetSubMissionStatus(second) == MissionPhaseEnum.None);
+}
+
 Console.WriteLine($"CustomValue regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }

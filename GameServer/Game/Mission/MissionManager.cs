@@ -541,6 +541,10 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
                 foreach (var group in mission.SubMissionInfo.GroupIDList)
                     await Player.SceneInstance!.EntityLoader!.LoadGroup(group);
 
+        if (mission.SubMissionInfo is { FinishType: MissionFinishTypeEnum.PropState } &&
+            Player.TaskManager?.LevelTask is { } acceptedLevelTask)
+            await acceptedLevelTask.RevealTreasureChestForSubMission(mission);
+
         if (Player.TaskManager is { } tasks)
             await tasks.MissionTaskTrigger.TriggerMissionTask(missionId);
 
@@ -693,6 +697,11 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
         var alternative = AlternateMascotObjective(missionId);
         if (alternative != 0) CloseUnchosenEndingSub(alternative, sync);
         await TriggerNextSubMissions(mainMission, sync);
+
+        // A CustomValue-gated sub can wait for a prerequisite sub that finishes in this call: the value may
+        // already be stored from an earlier client report, when the gate could not accept the sub yet. Re-test
+        // the main's stored values now, before the sync is sent, so the newly open sub is published in this burst.
+        await AcceptStoredCustomValueGatedSubs(mainMission, sync);
 
         // Raid domain portals: a kill opens them before the sync, any other clearing sub right after the
         // finish notify (official order).
@@ -1393,6 +1402,29 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     }
 
     /// <summary>
+    ///     Re-tests a running main's stored custom values against its still-pending CustomValue-gated subs.
+    ///     A value reported before its prerequisite sub finished was stored but could not open the gate then;
+    ///     finishing the prerequisite is the trigger to evaluate the same stored values again.
+    /// </summary>
+    private async ValueTask AcceptStoredCustomValueGatedSubs(MainMissionExcel mainMission, MissionSync sync)
+    {
+        var mainMissionId = mainMission.MainMissionID;
+        if (GetMainMissionStatus(mainMissionId) != MissionPhaseEnum.Accept) return;
+        if (!Data.MainMissionCustomValues.TryGetValue(mainMissionId, out var stored) || stored.Count == 0) return;
+        if (mainMission.MissionInfo?.SubMissionList is not { } subs ||
+            subs.All(mission => mission.TakeType != SubMissionTakeTypeEnum.CustomValue ||
+                                GetSubMissionStatus(mission.ID) != MissionPhaseEnum.None)) return;
+
+        var values = stored.Select(record => new MissionCustomValue
+        {
+            Index = record.Index,
+            CustomValue = record.CustomValue,
+            BGDFHBAANLB = record.Key ?? ""
+        }).ToList();
+        await AcceptCustomValueGatedSubs(mainMission, values, true, sync);
+    }
+
+    /// <summary>
     ///     TakeParamStrList triples [name, value, prereqSub] are alternatives. A triple matches when the
     ///     request carries that name at that value and the prerequisite sub is finished.
     /// </summary>
@@ -2012,7 +2044,9 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
     /// <summary>
     ///     Re-applies the ChangePropState level task of every RUNNING sub on the current floor whose graph
     ///     carries the task - PropState subs (target in ParamInt1/ParamInt2) and story Talk subs whose graph
-    ///     names the target itself (LevelTask.ResolveMissionPropTarget).
+    ///     names the target itself (LevelTask.ResolveMissionPropTarget). Running PropState subs that wait on
+    ///     a treasure chest in ChestUsed are reconciled too, so a hidden chest is revealed even when the graph
+    ///     carries no ChangePropState task (Night on the Great Mine (I), subs 201040106, 201040111, 201040116).
     /// </summary>
     /// <remarks>
     ///     The task normally runs once, from AcceptSubMission, against whatever scene happened to be
@@ -2040,9 +2074,14 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             var info = subMission.SubMissionInfo;
             if (info == null) continue;
             if (info.LevelFloorID != 0 && info.LevelFloorID != scene.FloorId) continue;
-            if (!GraphRunsChangePropState(subMission)) continue;
+            if (GraphRunsChangePropState(subMission))
+            {
+                await levelTask.ApplyMissionPropState(subMission);
+                continue;
+            }
 
-            await levelTask.ApplyMissionPropState(subMission);
+            if (info is { FinishType: MissionFinishTypeEnum.PropState })
+                await levelTask.RevealTreasureChestForSubMission(subMission);
         }
     }
 
