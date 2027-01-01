@@ -709,6 +709,116 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
         InventoryManager.DropRow(7777, 6) is { WorldLevel: 6 } && InventoryManager.DropRow(7790, 6) == null);
 }
 
+// --- Echo of War drop expectations --------------------------------------------------------------------------------------
+{
+    // Synthetic Echo of War rows (8301, world levels 1..6) laid out like MappingInfo: Trailblaze EXP, credits, the two
+    // relic sets per rarity, a light cone, the weekly boss material and Lucent Afterglow. 8307 is a Stagnant Shadow
+    // row: the same COCOON2 farm type, no weekly material.
+    const int EchoId = 8301, StagnantId = 8307, Credits = 2, EchoCone = 910101, EchoAfterglow = 910102,
+        EchoBossMat = 910103, StagnantMat = 910104, Exp = 22;
+    Item(Exp, ItemMainTypeEnum.Virtual);
+    Item(Credits, ItemMainTypeEnum.Virtual);
+    Item(EchoCone, ItemMainTypeEnum.Equipment, ItemSubTypeEnum.Equipment);
+    Item(EchoAfterglow, ItemMainTypeEnum.Material);
+    GameData.ItemConfigData[EchoAfterglow].PurposeType = 11;
+    Item(EchoBossMat, ItemMainTypeEnum.Material, ItemSubTypeEnum.WeeklyMonsterDrop);
+    GameData.ItemConfigData[EchoBossMat].PurposeType = 4;
+    Item(StagnantMat, ItemMainTypeEnum.Material, ItemSubTypeEnum.AvatarRank);
+    GameData.ItemConfigData[StagnantMat].PurposeType = 2;
+    // RelicSetShowOnly 8102x expands to the four pieces of set 102 at 3, 4 and 5 star.
+    foreach (var (digit, showId, rarity) in new[]
+             {
+                 (2, 81022, ItemRarityEnum.Rare), (3, 81023, ItemRarityEnum.VeryRare), (4, 81024, ItemRarityEnum.SuperRare)
+             })
+    {
+        Item(showId, ItemMainTypeEnum.Display, ItemSubTypeEnum.RelicSetShowOnly);
+        for (var id = 20001 + digit * 10000 + 102 * 10; id < 20001 + digit * 10000 + 102 * 10 + 4; id++)
+        {
+            Item(id, ItemMainTypeEnum.Relic);
+            GameData.ItemConfigData[id].Rarity = rarity;
+        }
+    }
+
+    for (var level = 1; level <= 6; level++)
+    {
+        List<MappingInfoItem> display =
+            [new MappingInfoItem(22, 150), new MappingInfoItem(2, 0), new MappingInfoItem(81022, 0), new MappingInfoItem(81023, 0)];
+        if (level >= 3) display.Add(new MappingInfoItem(81024, 0));
+        display.AddRange([new MappingInfoItem(EchoCone, 0), new MappingInfoItem(EchoBossMat, 0), new MappingInfoItem(EchoAfterglow, 0)]);
+        new MappingInfoExcel { ID = EchoId, WorldLevel = level, FarmType = FarmTypeEnum.COCOON2, DisplayItemList = display }.Loaded();
+    }
+
+    new MappingInfoExcel
+    {
+        ID = StagnantId, WorldLevel = 2, FarmType = FarmTypeEnum.COCOON2,
+        DisplayItemList = [new MappingInfoItem(22, 150), new MappingInfoItem(2, 0), new MappingInfoItem(StagnantMat, 0)]
+    }.Loaded();
+
+    MappingInfoExcel Row(int id, int level) => GameData.MappingInfoData[id * 10 + level];
+    var stagnant = Row(StagnantId, 2);
+    Check("Echo of War rows are the COCOON2 rows that preview a weekly material",
+        Row(EchoId, 1).IsEchoOfWar && Row(EchoId, 6).IsEchoOfWar && !stagnant.IsEchoOfWar);
+    Check("an Echo of War clear pays fixed credits per difficulty",
+        Enumerable.Range(1, 6).All(level =>
+        {
+            var drop = Row(EchoId, level).DropItemList.Single(item => item.ItemID == 2);
+            return drop.ItemNum == 0 && drop.MinCount == 4000 + level * 1000 && drop.MaxCount == drop.MinCount;
+        }) && stagnant.DropItemList.Single(item => item.ItemID == 2) is { MinCount: 210, MaxCount: 360 });
+
+    var bossBase = new[] { 0, 1, 1, 2, 2, 2, 3 };
+    var bossExtra = new[] { 0, 33, 67, 0, 33, 67, 0 };
+    Check("Echo of War pays the weekly boss material at 4/3 .. 3 per difficulty",
+        Enumerable.Range(1, 6).All(level =>
+        {
+            var drop = Row(EchoId, level).DropItemList.Single(item => item.ItemID == EchoBossMat);
+            return drop.ItemNum == 0 && drop.MinCount == bossBase[level] && drop.MaxCount == bossBase[level] &&
+                   drop.ExtraChance == bossExtra[level];
+        }));
+    Check("each Echo of War light cone is a 1% roll at every difficulty",
+        Enumerable.Range(1, 6).All(level =>
+            Row(EchoId, level).DropItemList.Single(item => item.ItemID == EchoCone) is { Chance: 1, ItemNum: 1 }));
+
+    int[] Rarities(int level) => Row(EchoId, level).DropRelicItemList
+        .Select(item => (int)GameData.ItemConfigData[item.ItemID].Rarity).Distinct().Order().ToArray();
+    Check("Echo of War relic pools hold 3 and 4 star at every difficulty and add 5 star from III",
+        Rarities(1).SequenceEqual([3, 4]) && Rarities(2).SequenceEqual([3, 4]) &&
+        Enumerable.Range(3, 4).All(level => Rarities(level).SequenceEqual([3, 4, 5])));
+
+    double[] RelicMeans(int level, int draws = 5000)
+    {
+        var row = Row(EchoId, level);
+        var counts = new double[6];
+        for (var i = 0; i < draws; i++)
+            foreach (var drop in row.GenerateRelicDrops())
+                counts[(int)GameData.ItemConfigData[drop.ItemId].Rarity]++;
+        return counts.Select(count => count / draws).ToArray();
+    }
+    bool Near(double actual, double expected) => Math.Abs(actual - expected) < 0.2;
+    var lowRelics = RelicMeans(1);
+    var highRelics = RelicMeans(6);
+    Check("Echo of War relic counts follow the per-difficulty expectation table",
+        Near(lowRelics[3], 5.33) && Near(lowRelics[4], 2.50) && lowRelics[5] == 0 &&
+        Near(highRelics[3], 2.00) && Near(highRelics[4], 3.50) && Near(highRelics[5], 2.00));
+
+    // A weekly row without relic or light cone entries, to check what one clear pays out.
+    const int EchoPayoutId = 8302;
+    new MappingInfoExcel
+    {
+        ID = EchoPayoutId, WorldLevel = 2, FarmType = FarmTypeEnum.COCOON2,
+        DisplayItemList =
+            [new MappingInfoItem(22, 150), new MappingInfoItem(2, 0), new MappingInfoItem(EchoBossMat, 0), new MappingInfoItem(EchoAfterglow, 0)]
+    }.Loaded();
+    SetBalance(0, 0);
+    var echoExpBefore = player.Data.Exp;
+    var echoPaid = await inventory.HandleMappingInfo(EchoPayoutId, 2);
+    Check("an Echo of War clear pays 6000 credits, the boss material, afterglow and EXP",
+        echoPaid.Single(item => item.ItemId == 2).Count == 6000 &&
+        echoPaid.Single(item => item.ItemId == Exp).Count == 150 &&
+        echoPaid.Single(item => item.ItemId == EchoAfterglow).Count == 6 &&
+        echoPaid.Single(item => item.ItemId == EchoBossMat).Count is 1 or 2 &&
+        player.Data.Exp - echoExpBefore == 150);
+}
+
 // --- Limited shop goods ------------------------------------------------------------------------------------------------
 {
     long At(int day, int hour) => new DateTimeOffset(2026, 3, day, hour, 0, 0, TimeSpan.FromHours(8)).ToUnixTimeSeconds();
