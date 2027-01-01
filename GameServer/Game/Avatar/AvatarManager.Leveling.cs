@@ -154,7 +154,9 @@ public partial class AvatarManager
     {
         var avatar = GetFormalAvatar(baseAvatarId);
         if (avatar == null) return (Retcode.RetAvatarNotExist, []);
-        if (promotion < 0 || promotion >= avatar.Promotion) return (Retcode.RetPromotionRewardConfigNotExist, []);
+        // promotion is the ascension stage being rewarded (1..Promotion), not a 0-based index: the client
+        // sends promotion=1 as soon as the first ascension is reached.
+        if (promotion < 1 || promotion > avatar.Promotion) return (Retcode.RetPromotionRewardConfigNotExist, []);
         if (avatar.HasTakenReward(promotion)) return (Retcode.RetPromotionRewardAlreadyTaken, []);
 
         avatar.TakeReward(promotion);

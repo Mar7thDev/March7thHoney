@@ -301,6 +301,22 @@ avatars.Data.FormalAvatars.Add(ownedAvatar);
 Check("protect the last owned character", avatars.CheckDeleteAvatar(ownedAvatar.AvatarId) == DeleteAvatarStatus.LastAvatar);
 avatars.Data.FormalAvatars.Add(new FormalAvatarInfo(8001, 8002, false));
 Check("protect every Trailblazer path", avatars.CheckDeleteAvatar(8002) == DeleteAvatarStatus.ProtectedAvatar);
+// Promotion rewards are indexed by the ascension stage reached (1..Promotion): stage 1 is claimable at Promotion 1.
+{
+    var promoAvatar = new FormalAvatarInfo(920001, 920001, false) { Promotion = 1 };
+    avatars.Data.FormalAvatars.Add(promoAvatar);
+    var (stageOne, stageOneRewards) = await avatars.TakePromotionReward(920001, 1);
+    Check("the reward of the ascension just reached can be claimed", stageOne == Retcode.RetSucc &&
+        stageOneRewards.Count == 1 && promoAvatar.HasTakenReward(1) &&
+        promoAvatar.ToProto().HasTakenPromotionRewardList.SequenceEqual([1u]));
+    var (repeat, _) = await avatars.TakePromotionReward(920001, 1);
+    Check("a claimed ascension reward cannot be claimed twice", repeat == Retcode.RetPromotionRewardAlreadyTaken);
+    var (above, _) = await avatars.TakePromotionReward(920001, 2);
+    var (zero, _) = await avatars.TakePromotionReward(920001, 0);
+    Check("an ascension stage above the current promotion or stage 0 is rejected",
+        above == Retcode.RetPromotionRewardConfigNotExist && zero == Retcode.RetPromotionRewardConfigNotExist);
+    avatars.Data.FormalAvatars.Remove(promoAvatar);
+}
 var lineups = new LineupManager(player);
 typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.LineupManager))!.SetValue(player, lineups);
 var team = lineups.Data.Lineups[lineups.Data.CurLineup];

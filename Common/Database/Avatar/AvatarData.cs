@@ -179,7 +179,8 @@ public partial class FormalAvatarInfo : BaseAvatarInfo
 
         if (GetCurPathInfo().EquipId != 0) proto.EquipmentUniqueId = (uint)GetCurPathInfo().EquipId;
 
-        for (var i = 0; i < Promotion; i++)
+        // Rewards are keyed by the ascension stage reached (1..Promotion); stage 0 does not exist.
+        for (var i = 1; i <= Promotion; i++)
             if (HasTakenReward(i))
                 proto.HasTakenPromotionRewardList.Add((uint)i);
 
