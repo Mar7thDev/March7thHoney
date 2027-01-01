@@ -18,14 +18,6 @@ internal static class UnhandledRequestResponder
 {
     private static readonly Logger Logger = new("GameServer");
 
-    // Any response to a tutorial request makes the client pop up a tutorial screen that should not appear. The
-    // handlers of exactly these requests are excluded from the build by <Compile Remove> in GameServer.csproj for the
-    // same reason; a request removed from one list must be removed from the other.
-    private static readonly FrozenSet<int> SilentRequests = new[]
-    {
-        CmdIds.GetTutorialCsReq, CmdIds.GetTutorialGuideCsReq, CmdIds.UnlockTutorialCsReq
-    }.ToFrozenSet();
-
     // Requests whose response is not named after them, so the XxxCsReq → XxxScRsp lookup finds nothing and the
     // client re-sends the request with its loading spinner up. The pairs come from the official 4.7 captures
     // (yuukisr_go 22e0398, 72ec530: the official server answers each request with that response); the obfuscated
@@ -105,7 +97,6 @@ internal static class UnhandledRequestResponder
     /// <summary>For a request without a handler: sends its response with an empty body.</summary>
     public static async Task SendEmptyResponseAsync(Connection connection, ushort opcode)
     {
-        if (SilentRequests.Contains(opcode)) return;
         // Only a logged-in player's client is worth reporting; before that anyone can send any opcode.
         if (connection.State == SessionStateEnum.ACTIVE) UnhandledRequestLog.Report(opcode);
         if (ResponseAliases.TryGetValue(opcode, out var aliasOpcode))

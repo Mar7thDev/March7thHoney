@@ -216,7 +216,6 @@ generated[probeInfo.Name] = new GeneratedCommand(probeInfo, probe, [],
     var online = new TestConnection(10003);
     var beforeLogin = new TestConnection(10004) { State = SessionStateEnum.WAITING_FOR_TOKEN };
     await Ask(beforeLogin, CmdIds.PlayerLoginFinishCsReq);
-    await Ask(online, CmdIds.GetTutorialCsReq);
     await Ask(online, CmdIds.GetNpcTakenRewardCsReq);
     await Ask(online, CmdIds.GetFirstTalkNpcCsReq);
     await Ask(online, CmdIds.GetNpcTakenRewardCsReq);
@@ -227,9 +226,8 @@ generated[probeInfo.Name] = new GeneratedCommand(probeInfo, probe, [],
     Check("requests without a handler are reported together in one warning", warnings.Count == 1 &&
         warnings[0].Contains(" 2 ") && warnings[0].Contains(nameof(CmdIds.GetNpcTakenRewardCsReq)) &&
         warnings[0].Contains(nameof(CmdIds.GetFirstTalkNpcCsReq)));
-    Check("requests before login and deliberately unanswered ones are not reported",
-        warnings.All(line => !line.Contains(nameof(CmdIds.PlayerLoginFinishCsReq)) &&
-                             !line.Contains(nameof(CmdIds.GetTutorialCsReq))));
+    Check("requests before login are not reported",
+        warnings.All(line => !line.Contains(nameof(CmdIds.PlayerLoginFinishCsReq))));
 }
 
 var terminalTarget = new TestConnection(10001);
