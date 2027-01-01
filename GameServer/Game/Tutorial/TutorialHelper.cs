@@ -81,8 +81,8 @@ public static class TutorialHelper
     }
 
     /// <summary>
-    ///     Whether the server can safely let the tutorial restart on login: every finish condition must be one the client
-    ///     or the mission system demonstrably fires.
+    ///     Whether the server can safely let the tutorial restart on login: at least one finish condition must be one
+    ///     the client or the mission system demonstrably fires.
     /// </summary>
     public static bool CanClose(PlayerInstance player, int tutorialId)
     {
@@ -109,30 +109,30 @@ public static class TutorialHelper
             {
                 case "PlayerLevel":
                 case "AnyAvatarToLevel":
-                    break; // client-watched level-ups close these itself
+                    return true; // client-watched level-ups close these itself
                 case "FinishMainMission":
                 case "TakeMainMission":
-                    if (!MainMissionClosable(player, finish.TriggerParam, strict)) return false;
+                    if (MainMissionClosable(player, finish.TriggerParam, strict)) return true;
                     break;
                 case "FinishSubMission":
-                    if (!SubMissionClosable(player, finish.TriggerParam, strict)) return false;
+                    if (SubMissionClosable(player, finish.TriggerParam, strict)) return true;
                     break;
                 case "TakeSubMission":
                     // The take fires as the sub's owner main progresses; the client's watcher keys off the
                     // target's Doing status in missionSync (story tutorials 1002/1003 rely on this).
-                    if (!SubMissionTakeClosable(player, finish.TriggerParam, strict)) return false;
+                    if (SubMissionTakeClosable(player, finish.TriggerParam, strict)) return true;
                     break;
                 case "TutorialFinish":
-                    if (!int.TryParse(finish.TriggerParam, out var target) || target == 0) break;
-                    if (GameData.TutorialDataData.TryGetValue(target, out var targetConfig) &&
-                        !CanClose(player, targetConfig, seen)) return false;
+                    if (!int.TryParse(finish.TriggerParam, out var target) || target == 0) return true;
+                    if (!GameData.TutorialDataData.TryGetValue(target, out var targetConfig) ||
+                        CanClose(player, targetConfig, seen)) return true;
                     break;
                 default:
                     // EnterBattle and anything else: the exact battle/event may never be produced.
-                    return false;
+                    break;
             }
 
-        return true;
+        return false;
     }
 
     private static bool OpensInFreePlay(TutorialDataExcel config)

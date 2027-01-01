@@ -1474,7 +1474,18 @@ GameData.TutorialDataData[99000003] = SyntheticTutorial(99000003, true, "Tutoria
 GameData.TutorialDataData[99000004] = SyntheticTutorial(99000004, false, "FinishMainMission", "1000511");
 Check("TutorialFinish recursion takes strictness from the target tutorial's own triggers",
     !TutorialClosesWith(99000001, 1000511, MissionPhaseEnum.Accept) && TutorialClosesWith(99000003, 1000511, MissionPhaseEnum.Accept));
-foreach (var id in new[] { 99000001, 99000002, 99000003, 99000004 }) GameData.TutorialDataData.Remove(id);
+GameData.TutorialDataData[99000005] = new TutorialDataExcel
+{
+    TutorialID = 99000005,
+    FinishTriggerParams =
+    [
+        new TutorialTriggerParam { TriggerType = "EnterBattle", TriggerParam = "20002004" },
+        new TutorialTriggerParam { TriggerType = "AnyAvatarToLevel", TriggerParam = "1" }
+    ]
+};
+Check("any closable finish trigger keeps a multi-trigger tutorial open",
+    TutorialClosesWith(99000005, 1000511, MissionPhaseEnum.None));
+foreach (var id in new[] { 99000001, 99000002, 99000003, 99000004, 99000005 }) GameData.TutorialDataData.Remove(id);
 // A fresh account only reaches the tutorials its finished missions already opened, and a login frees an open one
 // whose finish cannot fire (2012 froze the controls after login).
 var seedPlayer = new PlayerInstance(60099);
