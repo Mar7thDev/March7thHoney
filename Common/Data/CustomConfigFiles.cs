@@ -213,6 +213,7 @@ public static class CustomConfigFiles
         ResourceManager.ReportTruncatedMissionGraphs();
         // Story-trial skill limits and IsUseWorldLevel live on the raw excel rows, not in Resource.bin.
         StoryTrialTables.Load();
+        PreAvatarGrowthTable.Load();
     }
 
     // Resource.bin stores the reward rules and the runtime settings inside the orb-reward configuration, and the
