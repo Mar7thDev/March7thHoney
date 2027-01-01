@@ -301,6 +301,10 @@ public partial class ActivityRuntimeDataSnapshot
 
     // Stagnant Shadows by ID and world level. Older caches deserialize this as null (see ApplySnapshot).
     public Dictionary<int, FarmElementConfigExcel>? FarmElementByIdData { get; set; } = [];
+
+    // Expedition harvest rows and shared const values. Older caches deserialize these as null.
+    public Dictionary<int, ExpeditionHarvestDataExcel>? ExpeditionHarvestDataData { get; set; } = [];
+    public Dictionary<string, GridFightDynamicValue>? ConstValueCommonData { get; set; } = [];
 }
 
 [MemoryPackable]
@@ -698,6 +702,8 @@ public static partial class GameData
                 ActivityQuestRewardTabData = GameData.ActivityQuestRewardTabData,
                 ActivityQuestRewardDataData = GameData.ActivityQuestRewardDataData,
                 FarmElementByIdData = GameData.FarmElementByIdData,
+                ExpeditionHarvestDataData = GameData.ExpeditionHarvestDataData,
+                ConstValueCommonData = GameData.ConstValueCommonData,
                 MechCraftData = new MechCraftRuntimeDataSnapshot
                 {
                     MechCraftOrderData = GameData.MechCraftOrderData,
@@ -1022,6 +1028,9 @@ public static partial class GameData
         GameData.FarmElementByIdData = activityRuntimeData.FarmElementByIdData is { Count: > 0 } farmElements
             ? farmElements
             : snapshot.FarmElementConfigData.Values.DistinctBy(row => row.ByIdKey).ToDictionary(row => row.ByIdKey);
+        // Null when read from a cache written before these members existed.
+        GameData.ExpeditionHarvestDataData = activityRuntimeData.ExpeditionHarvestDataData ?? [];
+        GameData.ConstValueCommonData = activityRuntimeData.ConstValueCommonData ?? [];
         var mechCraftData = activityRuntimeData.MechCraftData ?? new MechCraftRuntimeDataSnapshot();
         GameData.MechCraftOrderData = mechCraftData.MechCraftOrderData;
         GameData.MechCraftExamData = mechCraftData.MechCraftExamData;
