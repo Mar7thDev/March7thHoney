@@ -336,6 +336,10 @@ public class MessageManager(PlayerInstance player) : BasePlayerManager<MessageDa
         // Reject client ids that aren't currently offered — stops arbitrary message-flow advancement.
         if (!section.ToChooseItemId.Contains(itemId))
         {
+            // Rapid repeat clicks can resend an item the section already confirmed. It is history now, so
+            // accepting it again must not advance the section or look like a desync.
+            if (section.ConfirmedItemIds.Contains(itemId) || section.Items.Any(item => item.ItemId == itemId))
+                return true;
             Logger.Debug($"uid {Player.Uid} picked message item {itemId}, which section {section.SectionId} " +
                          $"does not offer ([{string.Join(", ", section.ToChooseItemId)}])");
             return false;
