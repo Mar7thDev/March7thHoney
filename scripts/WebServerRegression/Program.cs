@@ -228,6 +228,12 @@ generated[probeInfo.Name] = new GeneratedCommand(probeInfo, probe, [],
         warnings[0].Contains(nameof(CmdIds.GetFirstTalkNpcCsReq)));
     Check("requests before login are not reported",
         warnings.All(line => !line.Contains(nameof(CmdIds.PlayerLoginFinishCsReq))));
+    var aliases = (IReadOnlyDictionary<int, int>)typeof(Connection).Assembly
+        .GetType("March7thHoney.GameServer.Server.UnhandledRequestResponder")!
+        .GetField("ResponseAliases", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+        .GetValue(null)!;
+    Check("BlindBox trade request is answered with the response its repository reads",
+        aliases.GetValueOrDefault(CmdIds.BMJHNDBOPLC) == CmdIds.NLBAOLFBEGB);
 }
 
 var terminalTarget = new TestConnection(10001);
