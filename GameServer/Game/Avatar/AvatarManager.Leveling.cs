@@ -113,6 +113,48 @@ public partial class AvatarManager
         return [.. list.Values];
     }
 
+    /// <summary>
+    ///     Pays character EXP to the given formal avatars. Open-world monster kills use this with
+    ///     <c>MonsterDrop.AvatarExpReward</c>. Level-ups stop at the current promotion's max level and any EXP
+    ///     beyond that cap is dropped.
+    /// </summary>
+    public async ValueTask AddAvatarExp(int exp, IEnumerable<int> baseAvatarIds)
+    {
+        if (exp <= 0) return;
+        foreach (var baseAvatarId in baseAvatarIds.Distinct())
+        {
+            var avatar = GetFormalAvatar(baseAvatarId);
+            if (avatar == null) continue;
+            if (!GameData.AvatarConfigData.TryGetValue(avatar.AvatarId, out var config)) continue;
+            if (!GameData.AvatarPromotionConfigData.TryGetValue(avatar.AvatarId * 10 + avatar.Promotion,
+                    out var promotion)) continue;
+
+            var maxLevel = promotion.MaxLevel;
+            if (avatar.Level >= maxLevel) continue;
+
+            var level = avatar.Level;
+            var curExp = avatar.Exp + exp;
+            while (level < maxLevel)
+            {
+                var required = GameData.GetAvatarExpRequired(config.ExpGroup, level);
+                if (required <= 0 || curExp < required) break;
+                curExp -= required;
+                level++;
+            }
+
+            if (level >= maxLevel) curExp = 0;
+            if (level == avatar.Level && curExp == avatar.Exp) continue;
+
+            var leveled = level > avatar.Level;
+            avatar.Level = level;
+            avatar.Exp = curExp;
+            MarkDirty();
+            await Player.SendPacket(new PacketPlayerSyncScNotify(avatar));
+            if (leveled && Player.MissionManager is { } missions)
+                await missions.TriggerCountEvent(MissionFinishTypeEnum.AnyAvatarLevelUp);
+        }
+    }
+
     public async ValueTask<bool> PromoteAvatar(int avatarId)
     {
         // Get avatar

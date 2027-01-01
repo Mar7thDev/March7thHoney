@@ -301,6 +301,27 @@ avatars.Data.FormalAvatars.Add(ownedAvatar);
 Check("protect the last owned character", avatars.CheckDeleteAvatar(ownedAvatar.AvatarId) == DeleteAvatarStatus.LastAvatar);
 avatars.Data.FormalAvatars.Add(new FormalAvatarInfo(8001, 8002, false));
 Check("protect every Trailblazer path", avatars.CheckDeleteAvatar(8002) == DeleteAvatarStatus.ProtectedAvatar);
+// Monster kills pay character EXP (MonsterDrop.AvatarExpReward), capped at the current promotion's max level.
+{
+    const int expAvatarId = 920002;
+    GameData.AvatarConfigData[expAvatarId] = new AvatarConfigExcel { AvatarID = expAvatarId, ExpGroup = 5 };
+    GameData.AvatarPromotionConfigData[expAvatarId * 10] =
+        new AvatarPromotionConfigExcel { AvatarID = expAvatarId, Promotion = 0, MaxLevel = 20 };
+    GameData.ExpTypeData[5 * 100 + 1] = new ExpTypeExcel { TypeID = 5, Level = 1, Exp = 100 };
+    GameData.ExpTypeData[5 * 100 + 2] = new ExpTypeExcel { TypeID = 5, Level = 2, Exp = 200 };
+    GameData.ExpTypeData[5 * 100 + 19] = new ExpTypeExcel { TypeID = 5, Level = 19, Exp = 100 };
+    var expAvatar = new FormalAvatarInfo(expAvatarId, expAvatarId, false) { Level = 1, Exp = 50 };
+    avatars.Data.FormalAvatars.Add(expAvatar);
+    await avatars.AddAvatarExp(60, [expAvatarId]);
+    Check("monster kill EXP levels the fighting avatar and carries the remainder",
+        expAvatar.Level == 2 && expAvatar.Exp == 10);
+    expAvatar.Level = 19;
+    expAvatar.Exp = 0;
+    await avatars.AddAvatarExp(10_000, [expAvatarId]);
+    Check("monster kill EXP stops at the promotion max level and drops the excess",
+        expAvatar.Level == 20 && expAvatar.Exp == 0);
+    avatars.Data.FormalAvatars.Remove(expAvatar);
+}
 var lineups = new LineupManager(player);
 typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.LineupManager))!.SetValue(player, lineups);
 var team = lineups.Data.Lineups[lineups.Data.CurLineup];
