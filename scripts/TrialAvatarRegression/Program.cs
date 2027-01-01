@@ -2,12 +2,14 @@ using System.Buffers.Binary;
 using System.Net;
 using Google.Protobuf;
 using March7thHoney.Data;
+using March7thHoney.Data.Avatar;
 using March7thHoney.Data.Config;
 using March7thHoney.Data.Excel;
 using March7thHoney.Database;
 using March7thHoney.Database.Player;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server;
+using March7thHoney.GameServer.Server.Packet.Send.Avatar;
 using March7thHoney.GameServer.Server.Packet.Send.StoryLine;
 using March7thHoney.Kcp;
 using March7thHoney.Kcp.KcpSharp;
@@ -334,6 +336,80 @@ Check("trial list field numbers match the 5.0 dump",
     Check("Story Line info notify carries 6216 on the wire",
         (await Drain(c.Transport)).Count(frame => frame.CmdId == 6216) == 1);
     c.Connection.DisposeConversation();
+}
+
+// Pre-release avatar growth info: the response is built from the raw client tables. The future previews
+// without material/avatar rows are skipped instead of inventing their entries.
+{
+    var savedResourcePath = config.Path.ResourcePath;
+    var rawPath = Path.Combine(scratch, "pre-avatar-raw");
+    var excelDir = Path.Combine(rawPath, config.Path.ExcelOutputDirs[0]);
+    Directory.CreateDirectory(excelDir);
+    void WriteRaw(string name, string json) => File.WriteAllText(Path.Combine(excelDir, name), json);
+    WriteRaw("PreAvatarTextmapConfig.json",
+        """[{"PreAvatarID":1514,"PreAvatarName":{"Hash":15790771233229611397}},{"PreAvatarID":1515,"PreAvatarName":{"Hash":15538908653479388648}},{"PreAvatarID":1601,"PreAvatarName":{"Hash":10370808156735096232}}]""");
+    WriteRaw("PreAvatarLevelingTemplate.json",
+        """[{"TemplateID":1,"WorldLevel":1},{"TemplateID":2,"WorldLevel":1},{"TemplateID":3,"WorldLevel":1}]""");
+    WriteRaw("AvatarUseMaterialData.json", "[]");
+    WriteRaw("AvatarUseMaterialDataLD.json",
+        """[{"AvatarID":1514,"PromotionMaterial":110433,"BossMaterial":110501,"SkillMaterialSmall":110111,"SkillMaterialMedium":110112,"SkillMaterialLarge":110113,"WorldMaterialSmall":111011,"WorldMaterialMedium":111012,"WorldMaterialLarge":111013},{"AvatarID":1515,"PromotionMaterial":110443,"BossMaterial":110502,"SkillMaterialSmall":110161,"SkillMaterialMedium":110162,"SkillMaterialLarge":110163,"WorldMaterialSmall":111001,"WorldMaterialMedium":111002,"WorldMaterialLarge":111003}]""");
+    WriteRaw("AvatarConfig.json", "[]");
+    WriteRaw("AvatarConfigLD.json",
+        """[{"AvatarID":1514,"Rarity":"CombatPowerAvatarRarityType5","DamageType":"Ice","AvatarBaseType":"Warrior","DefaultAvatarHeadIconPath":"SpriteOutput/AvatarIcon/Avatar/1514.png","AvatarMiniIconPath":"SpriteOutput/AvatarMiniIcon/1514.png","WaitingAvatarHeadIconPath":"SpriteOutput/AvatarIconTeam/1514.png","AvatarSideIconPath":"SpriteOutput/AvatarRoundIcon/Avatar/1514.png"},{"AvatarID":1515,"Rarity":"CombatPowerAvatarRarityType5","DamageType":"Quantum","AvatarBaseType":"Shaman","DefaultAvatarHeadIconPath":"SpriteOutput/AvatarIcon/Avatar/1515.png","AvatarMiniIconPath":"SpriteOutput/AvatarMiniIcon/1515.png","WaitingAvatarHeadIconPath":"SpriteOutput/AvatarIconTeam/1515.png","AvatarSideIconPath":"SpriteOutput/AvatarRoundIcon/Avatar/1515.png"}]""");
+    WriteRaw("AvatarRelicRecommend.json", "[]");
+    WriteRaw("AvatarRelicRecommendLD.json",
+        """[{"AvatarID":1514,"Set4IDList":[134,102],"Set2IDList":[309,301,326]},{"AvatarID":1515,"Set4IDList":[134,108,110],"Set2IDList":[317,308,301]}]""");
+    config.Path.ResourcePath = rawPath;
+    PreAvatarGrowthTable.Load();
+    var entries = PreAvatarGrowthTable.Entries;
+    Check("pre-avatar growth entries skip pre-avatars without raw material/avatar rows",
+        entries.Count == 2 && entries[0].PreAvatarId == 1514 && entries[1].PreAvatarId == 1515);
+    var first = entries[0];
+    Check("pre-avatar growth entry maps 1514 material ids, template, sort, rarity and relic sets",
+        first.TemplateId == 1 && first.SortIndex == 1 && first.ReleaseType == 1 &&
+        first.BaseType == 1 && first.DamageType == 4 && first.Rarity == 5 &&
+        first.OuterSetId == 134 && first.InnerSetId == 309 &&
+        first.PromotionMaterial == 110433 && first.BossMaterial == 110501 &&
+        first.SkillMaterialSmall == 110111 && first.SkillMaterialMedium == 110112 &&
+        first.SkillMaterialLarge == 110113 && first.WorldMaterialSmall == 111011 &&
+        first.WorldMaterialMedium == 111012 && first.WorldMaterialLarge == 111013 &&
+        first.AvatarIcon == "SpriteOutput/AvatarIcon/Avatar/1514.png" &&
+        first.MiniIcon == "SpriteOutput/AvatarMiniIcon/1514.png" &&
+        first.TeamIcon == "SpriteOutput/AvatarIconTeam/1514.png" &&
+        first.ShopIcon == "SpriteOutput/AvatarRoundIcon/Avatar/1514.png");
+    Check("pre-avatar growth entry maps 1515 template, base type, damage and relic sets",
+        entries[1].TemplateId == 2 && entries[1].SortIndex == 2 && entries[1].BaseType == 4 &&
+        entries[1].DamageType == 32 && entries[1].OuterSetId == 134 && entries[1].InnerSetId == 317 &&
+        entries[1].PromotionMaterial == 110443 && entries[1].SkillMaterialMedium == 110162);
+    Check("pre-avatar growth response carries the 5.0 field numbers",
+        CmdIds.GetPreAvatarGrowthInfoCsReq == 394 && CmdIds.GetPreAvatarGrowthInfoScRsp == 372 &&
+        GetPreAvatarGrowthInfoScRsp.JLMMCNIMPOAFieldNumber == 12 &&
+        GetPreAvatarGrowthInfoScRsp.RetcodeFieldNumber == 15 &&
+        PreAvatarGrowthMaterialData.DLGCGJCKLCBFieldNumber == 6 &&
+        PreAvatarGrowthMaterialData.BJFJHEJGFPMFieldNumber == 3 &&
+        PreAvatarGrowthMaterialData.TypeFieldNumber == 418 &&
+        PreAvatarGrowthMaterialData.AvatarIconFieldNumber == 1324);
+    var packet = new PacketGetPreAvatarGrowthInfoScRsp();
+    var rsp = GetPreAvatarGrowthInfoScRsp.Parser.ParseFrom(packet.Data);
+    Check("pre-avatar growth response serializes both entries from the raw tables",
+        packet.CmdId == CmdIds.GetPreAvatarGrowthInfoScRsp && rsp.Retcode == 0 &&
+        rsp.JLMMCNIMPOA.Count == 2 &&
+        rsp.JLMMCNIMPOA[0].DLGCGJCKLCB == 1514 && rsp.JLMMCNIMPOA[0].BJFJHEJGFPM == 1 &&
+        rsp.JLMMCNIMPOA[0].PPDAGPPKEJD == 1 && rsp.JLMMCNIMPOA[0].Type == 1 &&
+        rsp.JLMMCNIMPOA[0].PGJKALFDFMA == 1 && rsp.JLMMCNIMPOA[0].CAHBPNLNKCC == 4 &&
+        rsp.JLMMCNIMPOA[0].IICANCHNIBB == 5 && rsp.JLMMCNIMPOA[0].BFEPBBLIOGP == 134 &&
+        rsp.JLMMCNIMPOA[0].DKEBMGFMCBH == 309 && rsp.JLMMCNIMPOA[0].PELFCMAHJGA == 110433 &&
+        rsp.JLMMCNIMPOA[0].LNHKCMAPMLM == 110501 && rsp.JLMMCNIMPOA[0].FDIJAFBCILL == 110111 &&
+        rsp.JLMMCNIMPOA[0].OIFPBOCOALL == 110112 && rsp.JLMMCNIMPOA[0].IEGOLHHOANB == 110113 &&
+        rsp.JLMMCNIMPOA[0].JPGOACKIFFC == 111011 && rsp.JLMMCNIMPOA[0].JOBMEJMFELF == 111012 &&
+        rsp.JLMMCNIMPOA[0].JHLPBJCAIIF == 111013 &&
+        rsp.JLMMCNIMPOA[0].AvatarIcon == "SpriteOutput/AvatarIcon/Avatar/1514.png" &&
+        rsp.JLMMCNIMPOA[0].NOCPIJJBKCB == "SpriteOutput/AvatarMiniIcon/1514.png" &&
+        rsp.JLMMCNIMPOA[0].LACBKOCCFHL == "SpriteOutput/AvatarIconTeam/1514.png" &&
+        rsp.JLMMCNIMPOA[0].NDJGLMCPFHK == "SpriteOutput/AvatarRoundIcon/Avatar/1514.png" &&
+        rsp.JLMMCNIMPOA[1].DLGCGJCKLCB == 1515 && rsp.JLMMCNIMPOA[1].BJFJHEJGFPM == 2);
+    config.Path.ResourcePath = savedResourcePath;
+    PreAvatarGrowthTable.Load();
 }
 
 Console.WriteLine($"Trial avatar regression checks: {checks}, failures: {failures.Count}");
