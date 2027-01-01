@@ -43,14 +43,90 @@ public partial class InventoryManager
         return composeConfig.MaxCount > 0 ? composeConfig.MaxCount : fallback;
     }
 
+    /// <summary>True for the tiered material recipes the client can synthesize all the way from lower tiers.</summary>
+    private static bool IsAcceleratedRecipe(ItemComposeConfigExcel recipe)
+    {
+        if (recipe.FormulaType != "Normal" || recipe.MaterialCost.Count == 0) return false;
+        return GameData.ItemConfigData.TryGetValue(recipe.ItemID, out var item) &&
+               item.ItemSubType is ItemSubTypeEnum.TracePath or ItemSubTypeEnum.CommonMonsterDrop;
+    }
+
+    private static ItemComposeConfigExcel? FindAcceleratedRecipe(int itemId)
+    {
+        ItemComposeConfigExcel? best = null;
+        foreach (var recipe in GameData.ItemComposeConfigData.Values)
+            if (recipe.ItemID == itemId && IsAcceleratedRecipe(recipe) &&
+                (best == null || recipe.ID < best.ID))
+                best = recipe;
+        return best;
+    }
+
     /// <summary>
-    ///     The full price of <paramref name="count" /> compose results, taken from the recipe. The client only chooses
-    ///     which of the recipe's SpecialMaterialCost items pays the special part; any other entry it sends is ignored.
-    ///     Null when the special part is not paid exactly or the recipe has no cost at all.
+    ///     Adds one accelerated recipe's cost, spending owned higher-tier materials first and expanding only the
+    ///     shortfall through the material's own recipe (for example 9x Thief's Instinct + 80 credits for one
+    ///     Conqueror's Will). <paramref name="available" /> tracks the player's owned stacks so sibling branches
+    ///     do not count the same copy twice.
     /// </summary>
-    private static List<(int itemId, long count)>? GetComposeCosts(ItemComposeConfigExcel composeConfig, int count,
+    private static bool TryAddAcceleratedCost(ItemComposeConfigExcel recipe, int count,
+        Dictionary<int, long> totals, Dictionary<int, int> available, int depth)
+    {
+        if (count <= 0) return true;
+        if (depth > 8) return false;
+        if (recipe.CoinCost != 0)
+        {
+            var credit = (int)VirtualItemEnum.Scoin;
+            totals[credit] = totals.GetValueOrDefault(credit) + (long)recipe.CoinCost * count;
+        }
+
+        foreach (var material in recipe.MaterialCost)
+        {
+            if (material.ItemID <= 0 || material.ItemNum <= 0) continue;
+            var required = (long)material.ItemNum * count;
+            var owned = available.GetValueOrDefault(material.ItemID);
+            var direct = (int)Math.Min(owned, required);
+            if (direct > 0)
+            {
+                available[material.ItemID] = owned - direct;
+                totals[material.ItemID] = totals.GetValueOrDefault(material.ItemID) + direct;
+            }
+
+            var missing = required - direct;
+            if (missing <= 0) continue;
+            var subRecipe = FindAcceleratedRecipe(material.ItemID);
+            if (subRecipe == null)
+            {
+                totals[material.ItemID] = totals.GetValueOrDefault(material.ItemID) + missing;
+                continue;
+            }
+
+            if (missing > int.MaxValue) return false;
+            if (!TryAddAcceleratedCost(subRecipe, (int)missing, totals, available, depth + 1)) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The full price of <paramref name="count" /> compose results, taken from the recipe. Tiered material
+    ///     recipes may be paid from lower-tier materials (accelerated synthesis). The client only chooses which of
+    ///     the recipe's SpecialMaterialCost items pays the special part; any other entry it sends is ignored. Null
+    ///     when the special part is not paid exactly or the recipe has no cost at all.
+    /// </summary>
+    private List<(int itemId, long count)>? GetComposeCosts(ItemComposeConfigExcel composeConfig, int count,
         IEnumerable<ItemCost> chosenItems)
     {
+        if (IsAcceleratedRecipe(composeConfig))
+        {
+            var available = new Dictionary<int, int>();
+            foreach (var item in Data.MaterialItems)
+                if (item.Count > 0)
+                    available[item.ItemId] = available.GetValueOrDefault(item.ItemId) + item.Count;
+
+            var totals = new Dictionary<int, long>();
+            if (!TryAddAcceleratedCost(composeConfig, count, totals, available, 0)) return null;
+            return totals.Where(pair => pair.Value > 0).Select(pair => (pair.Key, pair.Value)).ToList();
+        }
+
         List<(int itemId, long count)> costs =
         [
             .. composeConfig.MaterialCost.Where(cost => cost.ItemNum != 0)
@@ -70,7 +146,7 @@ public partial class InventoryManager
                 var chosen = chosenItems
                     .Where(cost => cost.PileItem is { ItemNum: > 0 } pile &&
                                    composeConfig.SpecialMaterialCost.Contains((int)pile.ItemId))
-                    .Select(cost => ((int)cost.PileItem.ItemId, (long)cost.PileItem.ItemNum))
+                    .Select(cost => ((int)cost.PileItem!.ItemId, (long)cost.PileItem.ItemNum))
                     .ToList();
                 if (chosen.Sum(cost => cost.Item2) != required) return null;
                 costs.AddRange(chosen);
