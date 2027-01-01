@@ -15,12 +15,14 @@ public partial class SceneInstance
         var distances = new Dictionary<int, long>();
         if (FloorInfo == null) return distances;
         var links = FloorInfo.GetLandingPoints(dimensionId).ToArray();
+        // Keyed by the marker's ID: several landing points can share one marker, for example when another
+        // dimension repeats the waypoint, and each of them is unlocked by the same map icons.
         var unlocks = links.GroupBy(link => link.Target.Marker.MappingInfoID)
-            .ToDictionary(group => group.First().Target, group => group.Select(link => link.MappingId).ToImmutableArray());
+            .ToDictionary(group => group.Key, group => group.Select(link => link.MappingId).ToImmutableArray());
 
         foreach (var point in links.Select(link => link.Target).Distinct())
         {
-            if (!HasUnlockedMarker(unlocks.GetValueOrDefault(point))) continue;
+            if (!unlocks.TryGetValue(point.Marker.MappingInfoID, out var icons) || !HasUnlockedMarker(icons)) continue;
             var (position, _) = PlaceAnchor(Player, PlaneId, FloorInfo, point.Anchor);
             var distance = origin.GetFast2dDist(position);
             if (distance <= WaypointReachRangeSq && distance < distances.GetValueOrDefault(point.GroupId, long.MaxValue))

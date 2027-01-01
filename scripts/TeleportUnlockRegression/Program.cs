@@ -181,6 +181,45 @@ finally
     GameData.MazePlaneData.Remove(TransferPlaneId);
 }
 
+// A waypoint that another dimension repeats under the same MappingInfoID: the teleport cache holds that other
+// copy, so the replaced icon resolves to a second landing point of the same marker ID.
+const int CopyFloorId = 20102002;
+var copyFloor = new FloorInfo { FloorID = CopyFloorId };
+int[] copyGroupList = [80, 85, 90, 95];
+foreach (var id in copyGroupList) copyFloor.GroupInstanceList.Add(new FloorGroupInfo { ID = id });
+copyFloor.DimensionList.Add(new FloorDimensionInfo { ID = 0, GroupIndexList = [1, 2] });
+void AddCopyGroup(int groupId, GroupLoadSideEnum loadSide, AnchorInfo[] anchors, PropInfo[] props)
+{
+    var group = new GroupInfo { Id = groupId, LoadSide = loadSide };
+    group.AnchorList.AddRange(anchors);
+    group.PropList.AddRange(props);
+    copyFloor.Groups[groupId] = group;
+}
+
+AddCopyGroup(80, GroupLoadSideEnum.Server, [],
+    [new PropInfo { ID = 300001, PropID = 100, MappingInfoID = 4001, AnchorGroupID = 90, AnchorID = 1 }]);
+AddCopyGroup(85, GroupLoadSideEnum.Server, [], []);
+AddCopyGroup(90, GroupLoadSideEnum.Server, [new AnchorInfo { ID = 1, PosX = 1f }],
+    [new PropInfo { ID = 300001, PropID = 100, MappingInfoID = 4001, AnchorGroupID = 90, AnchorID = 1 }]);
+AddCopyGroup(95, GroupLoadSideEnum.Client, [],
+    [new PropInfo { ID = 300001, PropID = 100, MappingInfoID = 4002, AnchorGroupID = 90, AnchorID = 1 }]);
+copyFloor.OnLoad();
+await player.RecordTeleportUnlock(CopyFloorId, 4002, false);
+
+var copyScene = new SceneInstance(player, overworldPlane, CopyFloorId, 1) { FloorInfo = copyFloor };
+copyScene.Groups.AddRange([85, 90]);
+int[]? copyOrder = null;
+try
+{
+    copyOrder = GroupOrder(copyScene.ToProto(transfer: true));
+}
+catch (NullReferenceException)
+{
+}
+
+Check("a waypoint repeated in another dimension still orders the transfer by its unlocked icon",
+    copyOrder != null && copyOrder.SequenceEqual(new[] { 90, 85 }));
+
 Console.WriteLine($"TeleportUnlock regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }
