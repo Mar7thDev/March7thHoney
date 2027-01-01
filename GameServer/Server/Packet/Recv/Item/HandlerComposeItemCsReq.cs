@@ -9,8 +9,12 @@ public class HandlerComposeItemCsReq : Handler<ComposeItemCsReq>
 {
     protected override async Task OnHandle(Connection connection, PlayerInstance player, ComposeItemCsReq req)
     {
+        // The client reports the special material it chose in convert_item_list and leaves
+        // compose_item_list empty; older builds sent the same choice in compose_item_list.
         var costData = new List<ItemCost>();
-        if (req.ComposeItemList != null)
+        if (req.ConvertItemList is { ItemList.Count: > 0 })
+            costData = [.. req.ConvertItemList.ItemList];
+        else if (req.ComposeItemList != null)
             costData = [.. req.ComposeItemList.ItemList];
 
         var (retcode, item) = req.ComposeId > int.MaxValue || req.Count > int.MaxValue

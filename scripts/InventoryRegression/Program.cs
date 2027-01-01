@@ -28,6 +28,7 @@ using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Game.Quest;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
+using March7thHoney.GameServer.Server.Packet.Recv.Item;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
 using March7thHoney.GameServer.Server.Packet.Send.Shop;
 using March7thHoney.Internationalization;
@@ -412,6 +413,24 @@ Check("a special-material payment from the recipe's list is accepted", composeRe
     Owned(Output) == 1 && Owned(Material) == 0 && Owned(OtherMaterial) == 0);
 (composeRetcode, _) = await inventory.ComposeItem(EmptyCompose, 1, []);
 Check("a recipe without any cost is rejected", composeRetcode != Retcode.RetSucc && Owned(Output) == 1);
+// The client reports the chosen special material in convert_item_list and leaves compose_item_list empty.
+{
+    SetBalance(0, 0, (Material, 1), (OtherMaterial, 1));
+    var transport = new CaptureTransport();
+    var conversation = new KcpConversation(new IPEndPoint(IPAddress.Loopback, 1), transport,
+        new KcpConversationOptions());
+    var receiver = new ProbeConnection(conversation) { Player = player };
+    var request = new ComposeItemCsReq
+    {
+        ComposeId = SpecialCompose,
+        Count = 1,
+        ConvertItemList = new ItemCostData { ItemList = { Pile(Material, 1), Pile(OtherMaterial, 1) } }
+    };
+    await new HandlerComposeItemCsReq().OnHandle(receiver, [], request.ToByteArray());
+    Check("the special-material choice sent in convert_item_list pays the recipe",
+        receiver.ComposeResponse is { Retcode: (uint)Retcode.RetSucc } && Owned(Output) == 1 &&
+        Owned(Material) == 0 && Owned(OtherMaterial) == 0);
+}
 
 // --- Relic synthesis ---------------------------------------------------------------------------------------------
 ComposeSelectedRelicCsReq RelicReq(int relicId, uint mainAffix = 1, uint count = 1, params uint[] subAffixes)
@@ -865,6 +884,7 @@ sealed class ProbeConnection(KcpConversation conversation) : Connection(conversa
     new IPEndPoint(IPAddress.Loopback, 1))
 {
     public FinishCosumeItemMissionScRsp? Response { get; private set; }
+    public ComposeItemScRsp? ComposeResponse { get; private set; }
     public TaskCompletionSource? PauseNextSync { get; set; }
 
     public override void Start()
@@ -875,6 +895,8 @@ sealed class ProbeConnection(KcpConversation conversation) : Connection(conversa
     {
         if (packet.CmdId == CmdIds.FinishCosumeItemMissionScRsp)
             Response = FinishCosumeItemMissionScRsp.Parser.ParseFrom(packet.Data);
+        if (packet.CmdId == CmdIds.ComposeItemScRsp)
+            ComposeResponse = ComposeItemScRsp.Parser.ParseFrom(packet.Data);
         if (packet.CmdId == CmdIds.PlayerSyncScNotify && PauseNextSync is { } pause)
         {
             PauseNextSync = null;
