@@ -1464,9 +1464,9 @@ if (!catalog.IsSeasonOne)
         phainonBattleRole.BABNHPDGNGB.GetValueOrDefault(GridFightSession.PhainonSavedValueKey) == kindling);
     if (GameData.GridFightRoleBasicInfoData.GetValueOrDefault(140202u)?.Rarity == 5 &&
         GameData.GridFightRoleBasicInfoData.GetValueOrDefault(110702u)?.Rarity == 5)
-        Check("S2 盗火行者: a 3★ 5-cost gives 3355 薪火 and a 黄金裔 30% more (Clara 3355, Aglaea 4362)",
-            GridFightSession.GetPhainonKindlingGain(110702, 3) == 3355 &&
-            GridFightSession.GetPhainonKindlingGain(140202, 3) == 4362);
+        Check("S2 盗火行者: a 3★ 5-cost gives 1000 薪火 and a 黄金裔 30% more (Clara 1000, Aglaea 1300)",
+            GridFightSession.GetPhainonKindlingGain(110702, 3) == 1000 &&
+            GridFightSession.GetPhainonKindlingGain(140202, 3) == 1300);
     Check("S2 盗火行者: Phainon cannot eat himself",
         !phainon.ConsumeRoleForPhainon(phainon.Roles.First(role => role.RoleId == GridFightSession.PhainonRoleId).UniqueId, out _).Success);
 

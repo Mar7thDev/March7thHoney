@@ -128,7 +128,7 @@ dotnet build March7thHoney.sln -c Release --no-restore
 - 已有 7 费阿哈时，其他阿哈副本转为 1 星 7 费，并正常合成升星。
 - 欢愉羁绊激活时，即使场上没有阿哈，商店也按 3 费档的概率出现阿哈道具。
 - 成长值同时写入角色级战斗 SavedValue；吸收副本但未升阶时也同步该角色（`EconomyEffectsRegression`）。
-- 阿哈商品：`GridFightSeasonTwoTables.AhaGoods` 按 4.7.51 的 `GridFightSpecialGoods`（GroupID 2、3）重新生成，共 122 行。开拓之旅（347）与哈基维利（447）按表发放 150 和 500 开拓力。
+- 阿哈商品：`GridFightSeasonTwoTables.AhaGoods` 按 4.8.0 的 `GridFightSpecialGoods`（GroupID 2、3）重新生成，共 122 行。开拓之旅（347）与哈基维利（447）按表发放 150 和 500 开拓力。
 - 欢愉装备（`ElationUiRegression`）：阿哈初始装备和合成后装备的配置 ID 同步、解锁状态、战斗一致性与存档恢复。
 
 ### 投资策略与投资环境
@@ -171,7 +171,7 @@ dotnet build March7thHoney.sln -c Release --no-restore
 
 - 4.8.51 的结算任务 7310156–7310158 核对上阵光环角色的费用、当局有效选择次数，以及装备同一件进阶装备的不同上阵角色。替换与读档后保留选择次数，候补角色和失败局不计。
 
-主角光环（聚光灯）实现于 `GridFightSeasonTwoSpotLight.cs` 和 `GridFightSpotLightEffects.cs`；主角光环表是 `GridFightSeasonTwoTables.cs` 中按 4.6.51 内容写死的表之一。
+主角光环（聚光灯）实现于 `GridFightSeasonTwoSpotLight.cs` 和 `GridFightSpotLightEffects.cs`；主角光环表按 4.8.0 数据写死在 `GridFightSeasonTwoTables.cs` 中。
 
 - 刷新视界（100100）与刷新视界·进阶（100106）（`SpotLightEffectsRegression`）：持有者参与上一场战斗时，进入新节点得到 1 次免费刷新；每次手动刷新商店累加前/后台强度，普通版 1.5%，进阶版 2%。免费刷新计数，自动铺店不计数。两个版本分别保存次数。
 - 纳米改件（100101）：在战斗装备列表中，把持有者第一件符合升级表的进阶装备临时换成特权版本。不改变背包、实例 ID 或备战装备；没有符合条件的装备时不生成装备。
@@ -292,8 +292,8 @@ dotnet build March7thHoney.sln -c Release --no-restore
   | 10300501、10300601、10300701 | 1 | 无参数，直接返回成功。 |
   | 10300801 | 1 | 参数为 `[201001, 8009, 1213]`，没有对应处理。 |
   | 10200401 | 1 | 无参数，直接返回成功。 |
-  | 10200501 | 1 | 参数为 `[12]`，没有对应处理。 |
-  | 10200601 | 1 | 参数为 `[50]`，没有对应处理。 |
+  | 10200501 | 1 | 参数为 `[8]`，没有对应处理。 |
+  | 10200601 | 1 | 参数为 `[40]`，没有对应处理。 |
   | 11100101 | 1 | 参数为 `[200]`，没有对应处理。 |
   | 11100301 | 1 | 参数为 `[27971503.953125, 0]`，现有奖励解析没有生成奖励。 |
   | 11100601、11100701 | 1 | 无参数，直接返回成功。 |
@@ -306,7 +306,7 @@ dotnet build March7thHoney.sln -c Release --no-restore
 
 ### 未确认
 
-- 仍按 4.6.51 内容写死的表无法与 4.7.51 核对，因为其源表不在 4.7.51 导出中：TraitEquipTemplate、PhanionUniqueTrait、ClaraEnhance、ChimeraInfo、TrailblazeGoods、JadeUniqueTrait、ElationGoods、主角光环、营火和伙伴效果表。`GFTraitElationTemplate`（272 行）无变化。光环适配名单中的 `151102` 改为 `151112`，并改按 AvatarID 匹配，使任何一档阿哈都算在内；4.7.51 的名单是否已更新无法确认。
+- `GridFightSeasonTwoTables.cs` 中的表已按 4.8.0 导出重新生成（4.7.0 的行与之相同）：TraitEquipTemplate、PhanionUniqueTrait、ClaraEnhance、ChimeraInfo、TrailblazeGoods、JadeUniqueTrait、ElationGoods、GFTraitElationTemplate、AhaGoods、BonfireOptions、PetPalEffects 和 SpotLights。`GFTraitElationTemplate`（272 行）无变化。4.8.0 的光环适配名单包含 `151112`，不含 `151102`，并改按 AvatarID 匹配，使任何一档阿哈都算在内。4.8.51 是否再次改动这些表尚未确认。
 - 4.7.51 客户端的 TextMap 不含第二赛季文本（第二赛季羁绊的 102 个文本键全部缺失），因此这里凡是标为无法确认的内容都没有描述可查。
 - 每个阿哈副本提供多少成长值在服务端配置中，表里没有，沿用“最低档副本 1 点”。商店瞥视概率按费用自定为 20% / 30% / 40%；新表下带阿哈时最低为 4 费的 30%。
 - `AllAvatarByRarity` 由什么触发：表内没有任何组合奖励或晶矿指向 116–130 行。
