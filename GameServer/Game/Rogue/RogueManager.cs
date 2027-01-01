@@ -370,6 +370,28 @@ public partial class RogueManager : BasePlayerManager
     }
 
     /// <summary>
+    ///     Opens the boss room's final portal after a winning battle. A final room has no next site, so its door has
+    ///     no RogueDoorTarget and OpenRoomExit never touches it. The 4.8 FinalDoor graph arms the leave button only
+    ///     when the prop becomes Open; without this refresh the portal stays Closed and cannot be clicked.
+    /// </summary>
+    private async ValueTask OpenFinalDoor(RogueInstance inst, RogueRoomData room)
+    {
+        if (inst is not { IsWin: true } || Player.SceneInstance is not { } scene ||
+            GetActiveRoomExcel(scene.EntryId) is not { } roomExcel || roomExcel.RogueRoomID != room.RoomId)
+            return;
+
+        var doors = scene.GetEntitiesInGroup<EntityProp>(roomExcel.GroupID)
+            .Where(door => door.Excel.PropType == PropTypeEnum.PROP_ROGUE_DOOR && door.State != PropStateEnum.Open)
+            .ToList();
+        if (doors.Count == 0) return;
+
+        foreach (var door in doors)
+            door.State = ScenePropRules.RogueDoorOpenState(door.Excel, PropStateEnum.Open);
+        await Player.SendPacket(new PacketSceneGroupRefreshScNotify(Player, doors.Cast<BaseGameEntity>().ToList(),
+            null, SceneGroupRefreshType.Afibfmafncc));
+    }
+
+    /// <summary>
     ///     Marks the cleared room Finish and announces the rooms after it as Unlock. The official always sends the pair
     ///     right after the exit portal appears (4.7 World 1-3 run: 646 portal, 647 Finish, 648 next room Unlock); without
     ///     the Unlock the next domain's map icon stays grey.
@@ -588,6 +610,10 @@ public partial class RogueManager : BasePlayerManager
         {
             // A win with nothing to draft clears the room on the spot; a draft opens the exit when it resolves.
             await OpenRoomExit();
+        }
+        else
+        {
+            await OpenFinalDoor(inst, room);
         }
 
         if (inst is { IsWin: true, ExploreWin: true })
