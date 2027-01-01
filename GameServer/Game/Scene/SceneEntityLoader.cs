@@ -4,6 +4,7 @@ using March7thHoney.Data.Config.Scene;
 using March7thHoney.Enums;
 using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
+using March7thHoney.GameServer.Game.Raid;
 using March7thHoney.GameServer.Game.Scene.Entity;
 using March7thHoney.GameServer.Server.Packet.Send.Scene;
 using March7thHoney.Util;
@@ -414,9 +415,34 @@ public class SceneEntityLoader(SceneInstance scene)
         var (position, rotation) = Scene.PlaceInGroup(group.Id, info.ToPositionProto(), info.ToRotationProto());
         EntityMonster entity = new(Scene, position, rotation, group.Id, info.ID, excel,
             info);
+        ApplyRaidDisplayEvent(entity, info);
         await Scene.AddEntity(entity, sendPacket);
         return entity;
     }
+
+    /// <summary>
+    ///     Equilibrium Trial raid floors place their arena monsters with placeholder EventIDs (9002xx) that have no
+    ///     PlaneEvent row at any world level, so the client's MapNpcDef.GetStageIDByEventID throws while building
+    ///     the raid scene and the whole floor never leaves the loading page. The raid's
+    ///     RaidConfig.DisplayEventID (103201 = Searing Prowler for trial 41001) is the real battle event: send it as
+    ///     the monster's event and stage so client and server resolve the same stage.
+    /// </summary>
+    private void ApplyRaidDisplayEvent(EntityMonster entity, MonsterInfo info)
+    {
+        if (Scene.Excel.PlaneType != PlaneTypeEnum.Raid) return;
+        if (info.EventID > 0 && ClientCanResolveEvent(info.EventID)) return;
+        var raidId = Scene.Player.RaidManager?.Data.CurRaidId ?? 0;
+        if (raidId == 0) return;
+        var displayEvent = RaidDisplayEventTable.Lookup(raidId);
+        if (displayEvent <= 0 || !ClientCanResolveEvent(displayEvent)) return;
+        entity.EventId = displayEvent;
+        entity.CustomStageId = displayEvent;
+    }
+
+    /// <summary>The client's GetStageIDByEventID only looks up PlaneEvent by (EventID, WorldLevel) and EventID.</summary>
+    private bool ClientCanResolveEvent(int eventId) =>
+        GameData.PlaneEventData.ContainsKey(eventId * 10 + Scene.Player.Data.WorldLevel) ||
+        GameData.PlaneEventData.ContainsKey(eventId);
 
     public virtual async ValueTask<EntityProp?> LoadProp(PropInfo info, GroupInfo group, bool sendPacket = false)
     {
