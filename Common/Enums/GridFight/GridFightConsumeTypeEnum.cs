@@ -7,9 +7,8 @@ public enum GridFightConsumeTypeEnum
     Upgrade = 2,
     Copy = 3,
     GainRecommendEquip = 4,
-    // 4.6.51 names read from the dumped tables; the numbers below are server-side placeholders, not client values.
     UpgradeByRefresh = 5,
     SpotLight = 6,
-    CopyChimera = 7,
-    UpgradeChimera = 8
+    UpgradeChimera = 7,
+    CopyChimera = 8
 }

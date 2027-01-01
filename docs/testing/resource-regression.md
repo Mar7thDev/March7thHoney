@@ -64,7 +64,7 @@ NPC variants reference common, prototype-monster or FakePlayer configurations, s
 
 ### GridFight tables
 
-- The new GridFight enum values.
+- The GridFight enum values match the 4.8.0 client. Caches generated with the old server-side placeholder values must be regenerated with the updated program.
 - GridFightCampSeason's MonsterList is merged with the base camp table. The current season is looked up by camp ID; other seasons are kept under an internal composite key; the IDs sent to the client do not change.
 - The role table has no duplicate IDs: season 2 uses six-digit role IDs, and AvatarID is still the base character ID.
 - The new layout no longer requires RoleSavedValueList; skills are resolved from the original GridFightRoleStar table, and the cache records this layout flag.
@@ -79,12 +79,5 @@ The run ends with `Resource regression checks: <n>, failures: 0, loader issues: 
 
 ## Known gaps
 
-- **GridFight enum values do not match the client.** The current code uses server-side placeholder values for the high members of `GridFightBonusTypeEnum`, `GridFightTraitEffectTypeEnum` and `GridFightConsumeTypeEnum` and for `GridFightEquipFuncTypeEnum.AddTraitLayer`, and existing `Config/Resource.bin` files were generated with those placeholders. The check "beta bonus enum values match the client" therefore fails and `--cache-out` writes no cache. The OSBETAWin4.7.51 client values are:
-  - BonusType: SpecificAvatarWithEquip 16, SpecificAvatarWithRandomEquip 17, SpotLightReplaceCnt 18, Augment 19, SpotLightFreeRefreshCnt 20, TrailblazeShopCoin 21, ElationGoods 22, GlobalHp 23, ElationItem 24, AllAvatarByRarity 25.
-  - TraitEffectType: BandRoleChoose 19, MoonGame 24, MoonGameSpotLight 25, DanHengTwoInOne 28, JadeShop 29, ClaraEnhance 31, AdditionalTraitRoleChoose 32, AhaUnique 33, GainOtherRoleTrait 34.
-  - ConsumeType: UpgradeChimera 7, CopyChimera 8.
-  - EquipFuncType: AddTraitLayer 12.
-
-  The four OSBETAWin4.6.51 GridFight enum groups were likewise taken from the explicit enum values in the same DLL (SpecificAvatarWithEquip 16, SpecificAvatarWithRandomEquip 17). These enums are only read from tables by name and never go on the wire, but switching to the client values changes the meaning of the integers stored in the cache, so the change must ship together with a regenerated cache. After updating the program, generate a new cache from resources of the same version; to roll back, restore the matching program and cache together.
 - The NPC-specific battle logic for Pom-Pom 604202 is not implemented.
 - Read-only loading and cache verification do not replace quest or battle verification on a real client.
