@@ -29,7 +29,10 @@ internal static class UnhandledRequestResponder
         [CmdIds.CPCHHBHCGOO] = CmdIds.DCNIDBKPPCK,
         [CmdIds.MLNNHJKKMNC] = CmdIds.OMEAEOLPGGM,
         [CmdIds.NEPFEJKFFGB] = CmdIds.IDMPBCFCKMA,
-        [CmdIds.EJBNBFIIBGM] = CmdIds.GetBadgeInfoScRsp
+        [CmdIds.EJBNBFIIBGM] = CmdIds.GetBadgeInfoScRsp,
+        // ChimeraModule._OnModuleInitReq builds the empty ChimeraGetDataCsReq and _OnGetDataScRsp reads
+        // BBHANDBNKEJ (4.8 client xrefs: BILENDACAMP -> BBHANDBNKEJ).
+        [CmdIds.ChimeraGetDataCsReq] = CmdIds.BBHANDBNKEJ
     }.ToFrozenDictionary();
 
     // Name → proto message type, built once so the RetFail fallback does not enumerate the Proto assembly on

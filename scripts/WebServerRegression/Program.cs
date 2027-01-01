@@ -228,6 +228,12 @@ generated[probeInfo.Name] = new GeneratedCommand(probeInfo, probe, [],
         warnings[0].Contains(nameof(CmdIds.GetFirstTalkNpcCsReq)));
     Check("requests before login are not reported",
         warnings.All(line => !line.Contains(nameof(CmdIds.PlayerLoginFinishCsReq))));
+    var aliases = (IReadOnlyDictionary<int, int>)typeof(Connection).Assembly
+        .GetType("March7thHoney.GameServer.Server.UnhandledRequestResponder")!
+        .GetField("ResponseAliases", BindingFlags.Static | BindingFlags.NonPublic)!
+        .GetValue(null)!;
+    Check("Chimera data request is answered with the response ChimeraModule parses",
+        aliases.GetValueOrDefault(CmdIds.ChimeraGetDataCsReq) == CmdIds.BBHANDBNKEJ);
 }
 
 var terminalTarget = new TestConnection(10001);
