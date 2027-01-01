@@ -171,11 +171,7 @@ Check("special, unknown and GridFight energy bars stay normalized",
     energy.ToSpBar(1408, 7500).MaxSp == 10000 && energy.ToSpBar(0, 18000).CurSp == 10000 &&
     energy.ToSpBar(1001, 7500, true).CurSp == 7500 && energy.FromBattleResult(1001, double.NaN, 120) == 0);
 GameData.GridFightRoleBasicInfoData[110702] = new GridFightRoleBasicInfoExcel { ID = 110702, Rarity = 4 };
-config.Path.ResourceVersion = "4.7.51";
-Check("original GridFight resources retain the old Phainon table", GridFightSession.GetPhainonKindlingGain(110702, 3) == 720);
-config.Path.ResourceVersion = "4.7.55";
-Check("4.7.55 three-star four-cost kindling", GridFightSession.GetPhainonKindlingGain(110702, 3) == 200);
-config.Path.ResourceVersion = null;
+Check("three-star four-cost kindling uses the 4.8.0 table", GridFightSession.GetPhainonKindlingGain(110702, 3) == 200);
 var runtime = new GridFightRuntimeConfig { BossStarsByChapter = [2, 3, 3] };
 Check("boss stars follow the chapter with a safe fallback", runtime.BossStar(2) == 3 && runtime.BossStar(4) == 2);
 runtime.BossStarsByChapter = [2, 9, 3];

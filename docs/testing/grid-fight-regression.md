@@ -99,7 +99,7 @@ The protocol structures come from disassembling the 4.6.51 client, not from capt
 - When a 7-cost Aha already exists, other Aha copies become 1-star 7-cost and merge and star up normally.
 - With the Elation trait active, Aha items appear in the shop at the 3-cost tier probability even without Aha on the field.
 - Growth is also written to the character-level battle SavedValue; absorbing a copy without a tier change still syncs that character (`EconomyEffectsRegression`).
-- Aha goods: `GridFightSeasonTwoTables.AhaGoods` is regenerated from the 4.7.51 `GridFightSpecialGoods` (GroupID 2 and 3), 122 rows. 开拓之旅 (347) and 哈基维利 (447) grant 150 and 500 Trailblaze Power as in the table.
+- Aha goods: `GridFightSeasonTwoTables.AhaGoods` is regenerated from the 4.8.0 `GridFightSpecialGoods` (GroupID 2 and 3), 122 rows. 开拓之旅 (347) and 哈基维利 (447) grant 150 and 500 Trailblaze Power as in the table.
 - Elation equipment (`ElationUiRegression`): config ID sync, unlock state, battle consistency and save restore for Aha's initial equipment and for equipment after merging.
 
 ### Investment strategies and environments
@@ -140,7 +140,7 @@ Investment strategies are augments (投资策略); investment environments are p
 
 ### Spotlights
 
-Spotlights (主角光环) are implemented in `GridFightSeasonTwoSpotLight.cs` and `GridFightSpotLightEffects.cs`; the spotlight table is one of the 4.6.51 tables hard-coded in `GridFightSeasonTwoTables.cs`.
+Spotlights (主角光环) are implemented in `GridFightSeasonTwoSpotLight.cs` and `GridFightSpotLightEffects.cs`; the spotlight table is hard-coded in `GridFightSeasonTwoTables.cs` from the 4.8.0 data.
 
 - 刷新视界 (100100) and 刷新视界·进阶 (100106) (`SpotLightEffectsRegression`): when the holder fought in the last battle, entering a new node gives 1 free refresh; each manual shop refresh adds front/back-line strength, 1.5% for the normal version and 2% for the advanced one. Free refreshes count; automatic shop filling does not. The two versions save their counts separately.
 - 纳米改件 (100101): in the battle equipment list, the holder's first advanced equipment that appears in the upgrade table is temporarily replaced by its privileged version. The inventory, instance IDs and preparation equipment do not change; without eligible equipment nothing is generated.
@@ -261,8 +261,8 @@ None of the checks have been verified on a real client: UI, animations and real 
   | 10300501, 10300601, 10300701 | 1 | No parameters; returns success. |
   | 10300801 | 1 | Parameters `[201001, 8009, 1213]`, not handled. |
   | 10200401 | 1 | No parameters; returns success. |
-  | 10200501 | 1 | Parameters `[12]`, not handled. |
-  | 10200601 | 1 | Parameters `[50]`, not handled. |
+  | 10200501 | 1 | Parameters `[8]`, not handled. |
+  | 10200601 | 1 | Parameters `[40]`, not handled. |
   | 11100101 | 1 | Parameters `[200]`, not handled. |
   | 11100301 | 1 | Parameters `[27971503.953125, 0]`; the reward parser produces no reward. |
   | 11100601, 11100701 | 1 | No parameters; returns success. |
@@ -275,7 +275,7 @@ None of the checks have been verified on a real client: UI, animations and real 
 
 ### Not confirmed
 
-- Tables still hard-coded from 4.6.51 content cannot be checked against 4.7.51 because their source tables are not in the 4.7.51 export: TraitEquipTemplate, PhanionUniqueTrait, ClaraEnhance, ChimeraInfo, TrailblazeGoods, JadeUniqueTrait, ElationGoods, the spotlight, bonfire and companion effect tables. `GFTraitElationTemplate` (272 rows) is unchanged. In the spotlight adaptation list `151102` became `151112` and matching is by AvatarID so every Aha tier counts; whether the 4.7.51 list was updated cannot be confirmed.
+- The tables in `GridFightSeasonTwoTables.cs` were regenerated from the 4.8.0 export (4.7.0 has the same rows): TraitEquipTemplate, PhanionUniqueTrait, ClaraEnhance, ChimeraInfo, TrailblazeGoods, JadeUniqueTrait, ElationGoods, GFTraitElationTemplate, AhaGoods, BonfireOptions, PetPalEffects and SpotLights. `GFTraitElationTemplate` (272 rows) is unchanged. The 4.8.0 spotlight list contains `151112` and no `151102`, and matching is by AvatarID so every Aha tier counts.
 - The 4.7.51 client's TextMap has no season 2 text (all 102 text keys of season 2 traits are missing), so everything marked as unconfirmed here had no description to check against.
 - How much growth each Aha copy provides is in the server configuration, not in the tables; "1 point for a lowest-tier copy" is kept. Shop peek probabilities are self-chosen per cost (20% / 30% / 40%); with the new tables and Aha present the minimum is the 4-cost 30%.
 - What triggers `AllAvatarByRarity`: no combined reward or orb in the tables points at rows 116–130.

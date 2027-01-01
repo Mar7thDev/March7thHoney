@@ -543,14 +543,11 @@ public sealed partial class GridFightSession
                       .OrderByDescending(entry => entry.Star)
                       .FirstOrDefault();
         if (row == null) return 0;
-        // GridFightPhanionUniqueTrait changed this row in the 4.7.55 export.
-        if (row is { Rarity: 4, Star: 3 } && ConfigManager.Config.Path.ResourceVersion == "4.7.55")
-            return ChrysosHeirRoleIds.Contains(roleId) ? 260u : 200u;
         if (!ChrysosHeirRoleIds.Contains(roleId)) return row.SavedValueAdd;
         // Phainon trait text: a converted Chrysos heir (黄金裔) gives 30% more (MazeBuff 130020201 #14 = TraitBasicInfo
         // 300202 BaseDescParamList[0] = 0.3).
-        // The table's Special column is <= ceil(1.3x) everywhere except (4,3) 1000, (5,3) 6330 and (5,4) 33550
-        // (1.39x/1.89x/2.05x, beta data slips); clamp those to the documented bonus. 3★ 5-cost: 3355 -> 4362.
+        // The 4.8.0 table's Special column is at or below ceil(1.3x) everywhere except (5,3) 3355 against 1000
+        // (3.36x, a beta data slip); clamp it to the documented bonus. 3★ 5-cost: 1000 -> 1300.
         var withBonus = (uint)Math.Min(uint.MaxValue, ((ulong)row.SavedValueAdd * 13 + 9) / 10);
         return Math.Min(row.SpecialSavedValueAdd, withBonus);
     }
