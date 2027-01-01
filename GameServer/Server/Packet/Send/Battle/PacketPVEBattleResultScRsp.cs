@@ -25,14 +25,17 @@ public class PacketPVEBattleResultScRsp : BasePacket
     {
         var proto = new PVEBattleResultScRsp
         {
-            DropData = dropItemList,
+            // The client puts the items of drop_data (field 15) in BattleResultInfo.MultipleDropItems, which it
+            // marks 额外, and multiple_drop_data (field 4) in DropItems, the normal list: the opposite of the field
+            // names. Send the bonus runs in drop_data and the base drops in multiple_drop_data.
+            DropData = battle.BonusDrops,
             StageId = req.StageId,
             BattleId = req.BattleId,
             EndStatus = req.EndStatus,
             CheckIdentical = true,
             ItemListUnk1 = new ItemList(),
             ItemListUnk2 = new ItemList(),
-            MultipleDropData = battle.BonusDrops,
+            MultipleDropData = dropItemList,
             EventId = (uint)battle.EventId
         };
 

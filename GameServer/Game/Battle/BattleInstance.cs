@@ -160,6 +160,10 @@ public class BattleInstance(PlayerInstance player, LineupInfo lineup, List<Stage
             await handler(this, result);
     }
 
+    /// <summary>
+    ///     Double-drop event runs and the planar bonus payout. PacketPVEBattleResultScRsp sends them in drop_data,
+    ///     the field the client marks 额外.
+    /// </summary>
     public ItemList BonusDrops { get; } = new();
 
     public async Task<ItemList> GetDropItemListAsync()

@@ -17,6 +17,7 @@ using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.Avatar;
+using March7thHoney.GameServer.Game.Battle;
 using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Challenge;
 using March7thHoney.GameServer.Game.DailyActive;
@@ -29,6 +30,7 @@ using March7thHoney.GameServer.Game.Quest;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
+using March7thHoney.GameServer.Server.Packet.Send.Battle;
 using March7thHoney.GameServer.Server.Packet.Send.Shop;
 using March7thHoney.Internationalization;
 using March7thHoney.Kcp;
@@ -848,6 +850,30 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
     GameData.ApplySnapshot(older);
     Check("a cache without the index still finds every shadow of the stage table",
         Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
+}
+
+// --- Battle result drop fields ------------------------------------------------------------------------------------------
+{
+    // The 4.8.0 client shows drop_data (field 15) as 额外 and multiple_drop_data (field 4) as the normal drops.
+    BattleInstance Fight() => new(player, new March7thHoney.Database.Lineup.LineupInfo(),
+        new List<StageConfigExcel>());
+    PVEBattleResultScRsp Settle(BattleInstance battle, ItemList baseDrops) => PVEBattleResultScRsp.Parser.ParseFrom(
+        new PacketPVEBattleResultScRsp(
+            new PVEBattleResultCsReq { StageId = 1052022, BattleId = 1, EndStatus = BattleEndStatus.BattleEndWin },
+            player, battle, baseDrops).Data);
+
+    var baseList = new ItemList();
+    baseList.ItemList_.Add(new ItemData { ItemId = Material, Count = 1 }.ToProto());
+    var plain = Settle(Fight(), baseList);
+    Check("a plain settlement carries only multiple_drop_data, which the client shows without the 额外 mark",
+        plain.DropData.ItemList_.Count == 0 &&
+        plain.MultipleDropData.ItemList_.Select(item => (int)item.ItemId).SequenceEqual([Material]));
+    var bonusBattle = Fight();
+    bonusBattle.BonusDrops.ItemList_.Add(new ItemData { ItemId = RewardMaterial, Count = 3 }.ToProto());
+    var bonus = Settle(bonusBattle, baseList);
+    Check("a settlement with bonus runs sends them in drop_data, which the client marks 额外",
+        bonus.DropData.ItemList_.Select(item => (int)item.ItemId).SequenceEqual([RewardMaterial]) &&
+        bonus.MultipleDropData.ItemList_.Select(item => (int)item.ItemId).SequenceEqual([Material]));
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
