@@ -507,6 +507,7 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
                 var farmEntityId = (int)Player.ActiveFarmElementEntityId;
                 isActiveFarmBattle = farmEntityId != 0 &&
                                      battle.EntityMonsters.Any(monster => monster.EntityId == farmEntityId);
+                var avatarExpReward = 0;
                 foreach (var monster in battle.EntityMonsters)
                 {
                     // A Divergent Universe room pays the run currency, never the open-world drop table.
@@ -516,9 +517,14 @@ public class BattleManager(PlayerInstance player) : BasePlayerManager(player)
                         continue;
                     }
 
+                    avatarExpReward += monster.GetAvatarExpReward();
                     var keepInScene = farmEntityId != 0 && monster.EntityId == farmEntityId;
                     dropItems.AddRange(await monster.Kill(false, removeFromScene: !keepInScene));
                 }
+                // Open-world kills pay character EXP (MonsterDrop.AvatarExpReward) to every fighting avatar.
+                if (avatarExpReward > 0 && battle.Lineup.BaseAvatars is { Count: > 0 } lineupAvatars)
+                    await Player.AvatarManager!.AddAvatarExp(avatarExpReward,
+                        lineupAvatars.Select(avatar => avatar.BaseAvatarId));
                 // Spend stamina
                 if (battle.StaminaCost > 0) await Player.SpendStamina(battle.StaminaCost);
                 break;

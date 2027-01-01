@@ -172,6 +172,14 @@ public class EntityMonster(
         return Info.EventID;
     }
 
+    /// <summary>Character EXP this kill pays the fighting lineup (MonsterDrop.AvatarExpReward); GM spawns pay none.</summary>
+    public int GetAvatarExpReward()
+    {
+        if (IsGmSpawned) return 0;
+        return GameData.MonsterDropData.GetValueOrDefault(MonsterData.ID * 10 + Scene.Player.Data.WorldLevel)
+            ?.AvatarExpReward ?? 0;
+    }
+
     public async ValueTask<List<ItemData>> Kill(bool sendPacket = true, bool removeFromScene = true,
         bool grantLoot = true)
     {
