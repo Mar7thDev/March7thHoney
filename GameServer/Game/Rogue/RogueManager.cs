@@ -161,6 +161,16 @@ public partial class RogueManager : BasePlayerManager
         SaveRun();
     }
 
+    /// <summary>
+    ///     Pause &amp; Save keeps the run Doing and persisted, so EnterRogueCsReq and relogin restore the same room.
+    ///     The client treats RogueStatus_Finish as a request to settle via LeaveRogueCsReq, which discards the save.
+    /// </summary>
+    public void PauseRogue()
+    {
+        if (RogueInstance is not { Status: RogueStatus.Doing, IsWin: false }) return;
+        SaveRun();
+    }
+
     public async ValueTask<RogueInstance?> FinishRun()
     {
         var inst = RogueInstance;

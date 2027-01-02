@@ -3295,6 +3295,55 @@ using (var clientPeer = new KcpConversation(endpoint, inbound, options))
     Check("LeaveRogue outside a Rogue room with no run still reports status mismatch",
         lobbyLeave.Rsp?.Retcode == (uint)Retcode.RetRogueStatusNotMatch);
 
+    // Pause & Save sends QuitRogueCsReq with the current area_id; Give Up sends it without an area_id.
+    var pauseStart = await roguePlayer.RogueManager!.StartRogue(193, 4, rogueAvatarIds, false);
+    var pauseRun = roguePlayer.RogueManager.RogueInstance!;
+    var finishCntBeforePause = roguePlayer.RogueManager.RogueData.FinishCnt;
+    var pauseFrames = await SentFrames(() => new HandlerQuitRogueCsReq().OnHandle(
+        rogueConnection, [], new QuitRogueCsReq { AreaId = (uint)pauseRun.AreaId }.ToByteArray()));
+    var pauseStatus = pauseFrames.Where(frame => frame.Id == CmdIds.SyncRogueStatusScNotify)
+        .Select(frame => SyncRogueStatusScNotify.Parser.ParseFrom(frame.Body)).SingleOrDefault();
+    var pauseRsp = pauseFrames.Where(frame => frame.Id == CmdIds.QuitRogueScRsp)
+        .Select(frame => QuitRogueScRsp.Parser.ParseFrom(frame.Body)).SingleOrDefault();
+    Check("Pause & Save keeps the run Doing and saved instead of finishing it",
+        pauseStart == Retcode.RetSucc && ReferenceEquals(roguePlayer.RogueManager.RogueInstance, pauseRun) &&
+        pauseRun.Status == RogueStatus.Doing && pauseRun.IsWin == false &&
+        pauseStatus?.Status == RogueStatus.Doing &&
+        pauseRsp?.RogueGameInfo?.CFDIKLBINHK?.Status == RogueStatus.Doing &&
+        pauseFrames.All(frame => frame.Id != CmdIds.SyncRogueFinishScNotify) &&
+        roguePlayer.RogueManager.RogueData.FinishCnt == finishCntBeforePause &&
+        roguePlayer.RogueManager.RogueData.RunBlob != null);
+
+    var pauseEnterFrames = await SentFrames(() => new HandlerEnterRogueCsReq().OnHandle(rogueConnection, [], []));
+    var pauseEnterRsp = pauseEnterFrames.Where(frame => frame.Id == CmdIds.EnterRogueScRsp)
+        .Select(frame => EnterRogueScRsp.Parser.ParseFrom(frame.Body)).SingleOrDefault();
+    Check("EnterRogueCsReq resumes the saved run in its current room",
+        pauseEnterRsp?.Retcode == 0 &&
+        pauseEnterRsp.RogueGameInfo?.CFDIKLBINHK?.Status == RogueStatus.Doing &&
+        pauseEnterRsp.RogueGameInfo.CFDIKLBINHK.COOOMDKGODF?.ANHDBMOPGDC == (uint)pauseRun.CurrentSiteId &&
+        pauseEnterFrames.Any(frame => frame.Id == CmdIds.SyncRogueStatusScNotify &&
+            SyncRogueStatusScNotify.Parser.ParseFrom(frame.Body).Status == RogueStatus.Doing) &&
+        ReferenceEquals(roguePlayer.RogueManager.RogueInstance, pauseRun));
+
+    DatabaseHelper.Instance!.SaveDatabase();
+    var pauseRelog = new PlayerInstance(roguePlayer.Data);
+    await pauseRelog.InitializeAsync();
+    await pauseRelog.OnLogin();
+    Check("a saved run survives relogin with its room and lineup",
+        pauseRelog.RogueManager!.RogueInstance is { Status: RogueStatus.Doing, IsWin: false } restored &&
+        restored.MapId == pauseRun.MapId && restored.CurrentSiteId == pauseRun.CurrentSiteId &&
+        pauseRelog.SceneInstance?.EntryId == roguePlayer.SceneInstance?.EntryId &&
+        pauseRelog.LineupManager!.GetExtraLineup(ExtraLineupType.LineupRogue)?.BaseAvatars?
+            .Select(slot => slot.SpecialAvatarId > 0 ? slot.SpecialAvatarId : slot.BaseAvatarId)
+            .SequenceEqual(pauseRun.BaseAvatarIds) == true);
+
+    var abandonFrames = await SentFrames(() => new HandlerQuitRogueCsReq().OnHandle(
+        rogueConnection, [], new QuitRogueCsReq().ToByteArray()));
+    Check("Give Up without an area_id still finishes the run for LeaveRogueCsReq settlement",
+        abandonFrames.Any(frame => frame.Id == CmdIds.SyncRogueStatusScNotify &&
+            SyncRogueStatusScNotify.Parser.ParseFrom(frame.Body).Status == RogueStatus.Finish) &&
+        pauseRun.Status == RogueStatus.Finish);
+
     // A degenerate talk report ("0", no sub id) is ACK-only even when the tracked main has exactly one running
     // Talk finish gate on the current floor (the official capture ACKs it and the client finishes the gate later).
     var talkPlayer = new PlayerInstance(60008);
