@@ -1,3 +1,4 @@
+using March7thHoney.Enums.Mission;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
 
@@ -14,5 +15,6 @@ public class HandlerTrainCakeCatchOpenBoxCsReq : Handler
 
         // Opening the box can seed or change the room's visible cat-tree setup.
         await player.TrainCakeCatchManager.BroadcastRoomSnapshotAsync();
+        await player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.CakeCatchOpenBox);
     }
 }

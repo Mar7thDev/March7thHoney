@@ -1,3 +1,4 @@
+using March7thHoney.Enums.Mission;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
 
@@ -11,5 +12,6 @@ public class HandlerTrainCakeCatchSearchCsReq : Handler
         var req = TrainCakeCatchSearchCsReq.Parser.ParseFrom(data);
         var packet = BasePacket.Create(CmdIds.TrainCakeCatchSearchScRsp, connection.Player!.TrainCakeCatchManager!.Search(req.PCPDHEIEJFO));
         await connection.SendPacket(packet);
+        await connection.Player!.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.CakeCatchSearchCake);
     }
 }
