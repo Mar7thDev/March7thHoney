@@ -43,6 +43,10 @@ public partial class InventoryManager
             case VirtualItemEnum.TalentPoint:
                 Player.Data.TalentPoints += count;
                 break;
+            case VirtualItemEnum.AlleyFunds:
+                await Player.GetComponent<March7thHoney.GameServer.Game.Activity.Alley.AlleyManager>()
+                    .ChangeFunds(count);
+                break;
             case VirtualItemEnum.DailyActivePoint:
                 // Daily active points: today's window, not a stored item.
                 Player.GetComponentOrDefault<DailyActiveManager>()?.AddPoint(count *

@@ -138,6 +138,7 @@ public static class CustomConfigFiles
         new("MissionInfoOverride.json", ResourceManager.LoadMissionInfoOverrides, optional: true),
         Json<ActivityBangbooConfig>("ActivityBangboo", "ActivityBangboo",
             value => GameData.ActivityBangbooConfig = value),
+        Json<AlleyConfig>("Alley", "Aurum Alley", value => GameData.AlleyConfig = value),
         // ExRank (奇缘星魂) materials and definitions.
         new("AvatarExRankMaterials.json", AvatarExRankMaterials.Apply),
         // Read by the admin console's GridFight catalog when it is first opened.

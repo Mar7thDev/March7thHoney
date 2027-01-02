@@ -765,6 +765,9 @@ public static partial class GameData
         return ChallengePeakGroups.Any(x => x.GroupId == groupId);
     }
 
+    /// <summary>Aurum Alley rules from Config/Custom/Alley.json, kept out of Resource.bin.</summary>
+    public static AlleyConfig AlleyConfig { get; set; } = new();
+
     public static IEnumerable<int> GetAvailableChallengePeakGroupIds()
     {
         return ChallengePeakGroups

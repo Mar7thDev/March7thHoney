@@ -30,5 +30,8 @@ public enum VirtualItemEnum
     RogueRewardKey = 33,
     RogueSuperRewardKey = 34,
 
-    BattlePassExp = 52
+    BattlePassExp = 52,
+
+    /// <summary>Aurum Alley funds; the balance lives in the Aurum Alley record.</summary>
+    AlleyFunds = 281001
 }
