@@ -52,7 +52,7 @@ public sealed partial class GridFightSession
         var excluded = GetMaxStarExcludedRoleIds();
         var silverWolf = _silverWolfCurrentRoleId == 0
             ? GridFightSpecialFeatures.SilverWolfThreeCostRoleId : _silverWolfCurrentRoleId;
-        var candidates = Shop.Where(slot => !slot.SoldOut && slot.SpecialGoodsId == 0)
+        var candidates = Shop.Where(slot => !slot.SoldOut && slot.SpecialGoodsId == 0 && slot.ElationItemId == 0)
             .Where(slot => GameData.GridFightRoleBasicInfoData.ContainsKey(slot.RoleId))
             .Select(slot => (Slot: slot, Roles: _catalog.GetRolesByCost(
                     GameData.GridFightRoleBasicInfoData[slot.RoleId].Rarity + 1, _temporarilyUnlockedRestrictedRoleIds)
@@ -137,7 +137,7 @@ public sealed partial class GridFightSession
         _shopLocked = false;
         RefreshShop(false);
         _shopLocked = locked;
-        var slots = Shop.Where(slot => !slot.SoldOut && slot.SpecialGoodsId == 0)
+        var slots = Shop.Where(slot => !slot.SoldOut && slot.SpecialGoodsId == 0 && slot.ElationItemId == 0)
             .OrderByDescending(slot => slot.Price).ThenBy(slot => slot.Index).Take(3).ToList();
         var total = new GridFightRewardApplication { Success = true };
         foreach (var slot in slots)

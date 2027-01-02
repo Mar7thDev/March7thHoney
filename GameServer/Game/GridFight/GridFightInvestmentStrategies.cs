@@ -258,12 +258,26 @@ public sealed partial class GridFightSession
         }
 
         var ootdCount = OotdDistinctEquipmentCount;
-        if (ootdCount == 0) return;
-        properties.TryGetValue(1009, out var hp);
-        properties.TryGetValue(1027, out var frontAfterUpstream);
-        properties.TryGetValue(1030, out var backAfterUpstream);
-        properties[1009] = hp + ootdCount * 30u;
-        properties[1027] = frontAfterUpstream + ootdCount * 60u;
-        properties[1030] = backAfterUpstream + ootdCount * 60u;
+        if (ootdCount != 0)
+        {
+            properties.TryGetValue(1009, out var hp);
+            properties.TryGetValue(1027, out var frontAfterUpstream);
+            properties.TryGetValue(1030, out var backAfterUpstream);
+            properties[1009] = hp + ootdCount * 30u;
+            properties[1027] = frontAfterUpstream + ootdCount * 60u;
+            properties[1030] = backAfterUpstream + ootdCount * 60u;
+        }
+
+        // Aha 319/419: permanent team-wide damage amplification (1014) and damage reduction (1018).
+        if (_investmentNodeCounters.TryGetValue(319001u, out var ahaAmp) && ahaAmp > 0)
+        {
+            properties.TryGetValue(1014, out var existingAmp);
+            properties[1014] = existingAmp + ahaAmp;
+        }
+        if (_investmentNodeCounters.TryGetValue(319002u, out var ahaRed) && ahaRed > 0)
+        {
+            properties.TryGetValue(1018, out var existingRed);
+            properties[1018] = existingRed + ahaRed;
+        }
     }
 }

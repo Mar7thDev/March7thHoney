@@ -211,11 +211,7 @@ public sealed partial class GridFightSession
                 return application;
             }
             case BonfireOptionShowPreGenBonus:
-                // Commission option (不死狼委托): the commission reward is handed out right away (the pray-quest tracking
-                // is not modelled).
-                return TryAddOrb(BonfireCommissionOrbId, out var orb)
-                    ? new GridFightRewardApplication { Success = true, AddedOrbs = { orb } }
-                    : new GridFightRewardApplication { Success = true };
+                return AcceptBonfireCommission(row.EventId, row.OptionId);
         }
 
         // Single-option rows: [heal] (猫爪咖啡 99), [bonus/item, count] (boots, projectors, coffees).

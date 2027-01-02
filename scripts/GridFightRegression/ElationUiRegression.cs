@@ -26,34 +26,50 @@ static class ElationUiRegression
                 .TraitEffectList.Single(effect => effect.EffectId == GridFightSession.ElationEffectId).IFDICIIOHHI;
         }
 
-        var beforeInventory = run.Equipments.Count;
+        var unlockedCount = (int)run.ResolveElationUnlockedSlots();
+        var presetsAdded = new List<GridFightEquipmentState>();
+        run.EnsureElationUnlockedPresets(presetsAdded);
         var initial = WireSlots().POJGKJENENA;
-        check("Elation Aha: three preset slots carry current equipment config IDs on initial sync",
-            initial.Count == 3 && initial.Select(slot => slot.ACAPGLCONJH)
-                .SequenceEqual(run.ElationSlots.Select(slot => slot.PresetEquipmentId)) &&
-            initial.All(slot => GameData.GridFightEquipmentData.ContainsKey(slot.ACAPGLCONJH)));
-        check("Elation Aha: unlock flags follow the active bond without losing locked-slot equipment",
-            initial.Count(slot => slot.IsUnlock) == run.ResolveElationUnlockedSlots() &&
-            initial.All(slot => slot.ACAPGLCONJH != 0));
-        check("Elation Aha: viewing presets does not grant inventory items", run.Equipments.Count == beforeInventory);
+        check("Elation Aha: unlocked presets materialize with Source=11 and report equipment unique IDs",
+            initial.Count == 3 &&
+            presetsAdded.Count == unlockedCount &&
+            presetsAdded.All(item => item.IsElationEquipment && item.Source == GridFightSession.ElationEquipmentSource) &&
+            initial.Take(unlockedCount).All(slot =>
+                slot.ACAPGLCONJH != 0 &&
+                run.Equipments.Any(item => item.UniqueId == slot.ACAPGLCONJH &&
+                                           item.EquipmentId == slot.NHLBAOGCIAN &&
+                                           item.Source == GridFightSession.ElationEquipmentSource)));
+        check("Elation Aha: unlock flags follow the active bond and locked slots stay unmaterialized",
+            initial.Count(slot => slot.IsUnlock) == unlockedCount &&
+            initial.Skip(unlockedCount).All(slot => slot.ACAPGLCONJH == 0 && slot.NHLBAOGCIAN != 0));
 
         var preset = run.ElationSlots[0].PresetEquipmentId;
-        run.TryAddEquipment(preset, out var material);
-        var craft = run.DressElationEquipment(material.UniqueId, out var consumed);
+        run.TryAddEquipment(preset, out var ordinaryMaterial, source: 1);
+        var rejected = run.DressElationEquipment(ordinaryMaterial.UniqueId, out var rejectedConsumed);
+        check("Elation Aha: ordinary Source=1 equipment is rejected by DressElationEquipment",
+            !rejected.Success && rejectedConsumed == null &&
+            run.Equipments.Any(item => item.UniqueId == ordinaryMaterial.UniqueId));
+
+        run.TryAddEquipment(preset, out var elationMaterial, GridFightSession.ElationEquipmentSource);
+        elationMaterial.IsElationEquipment = true;
+        var craft = run.DressElationEquipment(elationMaterial.UniqueId, out var consumed);
         var advanced = craft.AddedEquipments.SingleOrDefault();
-        check("Elation Aha: preset and dragged basic equipment craft one advanced item",
-            craft.Success && consumed?.UniqueId == material.UniqueId && advanced != null &&
-            run.Equipments.All(item => item.UniqueId != material.UniqueId));
+        check("Elation Aha: preset and dragged Elation basic equipment craft one advanced item",
+            craft.Success && consumed?.UniqueId == elationMaterial.UniqueId && advanced != null &&
+            advanced.IsElationEquipment && advanced.Source == GridFightSession.ElationEquipmentSource &&
+            run.Equipments.All(item => item.UniqueId != elationMaterial.UniqueId));
         if (advanced == null) return;
         var craftedSlot = WireSlots().POJGKJENENA[0];
-        check("Elation Aha: crafted slot sends config ID instead of inventory unique ID",
-            craftedSlot.NHLBAOGCIAN == preset && craftedSlot.ACAPGLCONJH == advanced.EquipmentId &&
-            craftedSlot.ACAPGLCONJH != advanced.UniqueId);
+        check("Elation Aha: crafted slot sends materialized equipment unique ID matching the inventory item",
+            craftedSlot.NHLBAOGCIAN == preset && craftedSlot.ACAPGLCONJH == advanced.UniqueId &&
+            run.Equipments.Single(item => item.UniqueId == craftedSlot.ACAPGLCONJH).EquipmentId == advanced.EquipmentId);
         var battleEquipment = run.GetElationBattleEquipment();
-        check("Elation Aha: displayed advanced item matches the battle item",
-            battleEquipment[0].EquipmentId == craftedSlot.ACAPGLCONJH);
+        check("Elation Aha: battle equipment matches the crafted slot item",
+            battleEquipment[0].EquipmentId == advanced.EquipmentId &&
+            battleEquipment[0].UniqueId == craftedSlot.ACAPGLCONJH);
         var restored = SnapshotProbe.RoundTrip(catalog, run);
-        check("Elation Aha: crafting survives restore", restored.ElationSlots[0].EquipmentUniqueId == advanced.UniqueId &&
+        check("Elation Aha: crafting survives restore",
+            restored.ElationSlots[0].EquipmentUniqueId == advanced.UniqueId &&
             restored.GetElationBattleEquipment()[0].EquipmentId == advanced.EquipmentId);
     }
 }

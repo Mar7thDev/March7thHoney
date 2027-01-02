@@ -68,10 +68,38 @@ public sealed class HandlerGridFightUseConsumableCsReq : GridFightHandler<GridFi
     {
         var manager = player.GridFightManager!;
         var target = request.Target;
-        if (target?.DECONIENEJG != null && manager.Session != null)
+        var session = manager.Session;
+        var toolItemId = session?.Consumables.FirstOrDefault(item => item.GroupId == request.GroupId)?.ItemId ?? 0;
+        if (toolItemId is GridFightSession.ElationEquipmentWrenchId or GridFightSession.ElationEquipmentFurnaceId or
+            GridFightSession.ElationEquipmentPrivilegeCardId)
+        {
+            var toolResult = toolItemId switch
+            {
+                GridFightSession.ElationEquipmentWrenchId =>
+                    session!.UseConsumable(request.GroupId, 0, 0),
+                GridFightSession.ElationEquipmentFurnaceId =>
+                    session!.UseConsumable(request.GroupId, 0, target?.RollTarget?.EquipmentUniqueId ?? 0),
+                GridFightSession.ElationEquipmentPrivilegeCardId =>
+                    session!.UseConsumable(request.GroupId, 0, target?.UpgradeTarget?.EquipmentUniqueId ?? 0),
+                _ => GridFightConsumableUseResult.Failed,
+            };
+            if (toolResult.Success)
+            {
+                var sync = toolResult.ElationReforgeStarted
+                    ? manager.BuildSeasonTwoPendingRefreshSync(includeLock: true)
+                    : manager.BuildConsumableUseSync(toolResult);
+                await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(sync));
+            }
+            await connection.SendPacket(BasePacket.Create(CmdIds.GridFightUseConsumableScRsp,
+                new GridFightUseConsumableScRsp { Retcode = toolResult.Success ? 0 : (uint)Retcode.RetFail }));
+            if (toolResult.Success && !toolResult.ElationReforgeStarted)
+                await manager.RecordGuideEvent(MissionFinishTypeEnum.GridFightUseConsumable, param: (int)toolResult.ItemId);
+            return;
+        }
+        if (target?.DECONIENEJG != null && session != null)
         {
             // Spotlight (主角光环) consumable: consume, then open the granted spotlight selection for the target role.
-            var spot = manager.Session.UseSpotLightConsumable(request.GroupId, target.DECONIENEJG.MDNAGANGNKK);
+            var spot = session.UseSpotLightConsumable(request.GroupId, target.DECONIENEJG.MDNAGANGNKK);
             if (spot.Success)
             {
                 await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(manager.BuildConsumableUseSync(spot)));
@@ -104,8 +132,8 @@ public sealed class HandlerGridFightUseConsumableCsReq : GridFightHandler<GridFi
             }));
         if (!result.Success) return;
         await manager.RecordGuideEvent(MissionFinishTypeEnum.GridFightUseConsumable, param: (int)result.ItemId);
-        if (result.RoleAcquisition is { MergeSteps.Count: > 0 } merged && manager.Session is { } session)
-            await manager.ObserveRun(session, merges: merged.MergeSteps);
+        if (result.RoleAcquisition is { MergeSteps.Count: > 0 } merged && manager.Session is { } activeSession)
+            await manager.ObserveRun(activeSession, merges: merged.MergeSteps);
     }
 }
 

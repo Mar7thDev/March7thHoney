@@ -285,7 +285,9 @@ public sealed partial class GridFightManager : BasePlayerManager
         current.GameInfoList.Add(new GridFightGameInfo { ContextValueInfo = BuildContextValueInfo(session) });
         if (session.IsSeasonTwoRules)
             current.GameInfoList.Add(new GridFightGameInfo { LEGMAJLHBLA = BuildSpotLightState(session) });
-        current.GameInfoList.Add(new GridFightGameInfo { PrayQuestInfo = new GridFightPrayQuestInfo() });
+        var prayQuestInfo = new GridFightPrayQuestInfo();
+        prayQuestInfo.QuestList.Add(session.PrayQuests.Select(BuildPrayQuestProto));
+        current.GameInfoList.Add(new GridFightGameInfo { PrayQuestInfo = prayQuestInfo });
         if (session.PetPalId != 0)
         {
             var petPal = new FBKIFPOEGGO();
@@ -364,6 +366,7 @@ public sealed partial class GridFightManager : BasePlayerManager
             BossInfo = bosses,
         };
         finish.AffixInfoList.Add(session.AffixIds.Select(id => new GridFightAffixInfo { AffixId = id }));
+        finish.IBBKKFGEEPH.Add(BuildOrderedSettlePrayQuests(session));
         finish.BBEEGMDAMIB.Add(BuildPetPalEffects(session));
         finish.GridGameRoleList.Add(session.Roles
             .OrderBy(role => role.Position)
@@ -879,6 +882,34 @@ public sealed partial class GridFightManager : BasePlayerManager
         return notify;
     }
 
+    public GridFightSyncUpdateResultScNotify BuildElationEquipmentPurchaseSync(
+        IReadOnlyList<uint> goodsIndices,
+        IReadOnlyList<GridFightElationEquipmentPurchaseResult> purchases)
+    {
+        var notify = new GridFightSyncUpdateResultScNotify();
+        if (Session == null || purchases.Count == 0) return notify;
+        foreach (var purchase in purchases)
+        {
+            var result = new GridFightSyncResultData
+            {
+                UpdateSource = GridFightUpdateSrcType.KgridFightSrcBuyGoods,
+            };
+            result.EffectParamList.Add(purchase.GoodsIndex);
+            AppendRewardApplication(result, purchase.Application);
+            notify.ResultList.Add(result);
+        }
+
+        var shopResult = new GridFightSyncResultData
+        {
+            UpdateSource = GridFightUpdateSrcType.KgridFightSrcBuyGoods,
+        };
+        shopResult.EffectParamList.Add(goodsIndices);
+        shopResult.UpdateDynamicList.Add(new GridFightSyncData { ShopInfo = BuildShopSyncInfo() });
+        notify.ResultList.Add(shopResult);
+        notify.ResultList.Add(new GridFightSyncResultData());
+        return notify;
+    }
+
     public GridFightSyncUpdateResultScNotify BuildOrbOpenSync(GridFightRewardApplication application)
     {
         var notify = new GridFightSyncUpdateResultScNotify();
@@ -1028,12 +1059,28 @@ public sealed partial class GridFightManager : BasePlayerManager
                     MaxHp = session.MaxLineupHp,
                 },
             });
+        if (application.RemovedEquipments.Count > 0)
+        {
+            var items = new GridFightGameItemSyncInfo();
+            items.GridFightEquipmentList.Add(application.RemovedEquipments.Select(BuildEquipment));
+            result.UpdateDynamicList.Add(new GridFightSyncData { RemoveGameItemInfo = items });
+        }
         if (application.AddedEquipments.Count > 0)
         {
             var items = new GridFightGameItemSyncInfo();
             items.GridFightEquipmentList.Add(application.AddedEquipments.Select(BuildEquipment));
             result.UpdateDynamicList.Add(new GridFightSyncData { AddGameItemInfo = items });
         }
+        if (application.UpdatedEquipments.Count > 0)
+        {
+            var items = new GridFightGameItemSyncInfo();
+            items.GridFightEquipmentList.Add(application.UpdatedEquipments.Select(BuildEquipment));
+            result.UpdateDynamicList.Add(new GridFightSyncData { UpdateGameItemInfo = items });
+        }
+        foreach (var removedRoleUid in application.RemovedRoleUniqueIds)
+            result.UpdateDynamicList.Add(new GridFightSyncData { RemoveRoleUniqueId = removedRoleUid });
+        foreach (var updatedForge in application.UpdatedForgeItems)
+            result.UpdateDynamicList.Add(new GridFightSyncData { UpdateForgeItemInfo = BuildForgeItem(updatedForge) });
         foreach (var change in application.ConsumableChanges)
         {
             var items = new GridFightGameItemSyncInfo();
@@ -2240,6 +2287,7 @@ public sealed partial class GridFightManager : BasePlayerManager
             GroupId = consumable.GroupId,
             ItemId = consumable.ItemId,
             Num = consumable.Count,
+            Source = GridFightSession.GetConsumableWireSource(consumable.ItemId),
         }));
         return info;
     }
@@ -2252,13 +2300,14 @@ public sealed partial class GridFightManager : BasePlayerManager
         {
             GroupId = change.Consumable.GroupId,
             ItemId = change.Consumable.ItemId,
-            ItemStackCount = checked((int)change.StackDelta),
+            ItemStackCount = change.IsRemoved ? -checked((int)change.StackDelta) : checked((int)change.StackDelta),
             Num = change.Consumable.Count,
             MCKHGIEJLHM = new GridFightConsumableInfo
             {
                 GroupId = change.Consumable.GroupId,
                 ItemId = change.Consumable.ItemId,
                 Num = change.Consumable.Count,
+                Source = GridFightSession.GetConsumableWireSource(change.Consumable.ItemId),
             },
         };
     }
@@ -2274,15 +2323,22 @@ public sealed partial class GridFightManager : BasePlayerManager
         return info;
     }
 
-    private static GridFightEquipmentInfo BuildEquipment(GridFightEquipmentState equipment)
+    private GridFightEquipmentInfo BuildEquipment(GridFightEquipmentState equipment)
     {
+        var onAha = Session?.IsEquipmentOnAha(equipment.UniqueId) == true;
+        var isDressed = onAha || Session?.IsEquipmentWornByRole(equipment.UniqueId) == true;
         return new GridFightEquipmentInfo
         {
             UniqueId = equipment.UniqueId,
             GridFightEquipmentId = equipment.EquipmentId,
-            Source = equipment.Source,
+            Source = (equipment.IsElationEquipment || onAha)
+                ? GridFightSession.ElationEquipmentSource
+                : equipment.Source,
             // Client GridFightEquipmentInfo.IsTemporary: no roll, "cannot operate temporary equipment".
             IODIJBEHEGF = equipment.IsRestricted,
+            // MCGHFJCBBMK = SellPrice (client CanSell == SellPrice != 0); HLHGALNKHAL = IsDressed.
+            MCGHFJCBBMK = Session?.GetEquipmentSellPrice(equipment) ?? 0u,
+            HLHGALNKHAL = isDressed,
         };
     }
 
@@ -2370,7 +2426,13 @@ public sealed partial class GridFightManager : BasePlayerManager
             SoldOut = slot.SoldOut,
             Price = slot.Price,
         };
-        if (slot.SpecialGoodsId != 0)
+        if (slot.ElationItemId != 0)
+            goods.IFDICIIOHHI = new CHDNPFMOKKI
+            {
+                ItemId = slot.ElationItemId,
+                DNJCAMKKLPB = slot.ElationGoodsId,
+            };
+        else if (slot.SpecialGoodsId != 0)
             goods.SpecialGoodsInfo = new GridFightSpecialGoodsInfo
             {
                 SpecialGoodsId = slot.SpecialGoodsId,
@@ -2535,6 +2597,7 @@ public sealed partial class GridFightManager : BasePlayerManager
         Session?.ApplySpotLightPropertyScales(info.ConvertPropertyToFixpoint, role.UniqueId);
         Session?.ApplyPermanentRolePropertyScales(info.ConvertPropertyToFixpoint, role);
         Session?.ApplyTrailblazeProperties(info.ConvertPropertyToFixpoint);
+        Session?.ApplyClaraEnhancePropertyScales(info.ConvertPropertyToFixpoint, role);
         if (Session != null)
             foreach (var (key, value) in Session.ResolveRoleSavedValues(role, roleId))
                 info.GridFightValueInitComponent[key] = value;

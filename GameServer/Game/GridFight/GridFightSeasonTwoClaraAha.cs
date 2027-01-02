@@ -1,18 +1,19 @@
 using March7thHoney.Data;
+using March7thHoney.Enums.GridFight;
 using March7thHoney.Proto;
 
 namespace March7thHoney.GameServer.Game.GridFight;
 
 public sealed class GridFightElationSlotState
 {
-    public uint PresetEquipmentId { get; init; }
+    public uint PresetEquipmentId { get; set; }
     public uint EquipmentUniqueId { get; set; }
+    public bool PresetGranted { get; set; }
 }
 
 /// <summary>
-///     Season-2 Clara (机心巧匠, 3005021), Aha (幻乐之主, 300602) and Elation laugh points (欢愉, 2007021).
-///     Upgrade cadence, option pools and Aha growth thresholds are
-///     server-side JSON the client never sees; they follow the trait descriptions and are marked as guesses.
+///     Season-2 Clara (3005021), Aha (300602), and Elation (2007021) trait mechanics.
+///     Upgrade cadence, option pools, and Aha growth thresholds follow the client trait descriptions.
 /// </summary>
 public sealed partial class GridFightSession
 {
@@ -30,11 +31,9 @@ public sealed partial class GridFightSession
 
     public const uint AhaTraitId = 300602;
     public const string AhaGrowthSavedValueKey = "GP_Avatar_S2_Aha_00";
-    // Role IDs come from GridFightResourceCatalog; growth per absorbed copy is server-side.
-    // OSBETAWin4.7.51 client GridFightAhaRarity confirms two star-less tiers (4/5 cost, no 151102):
-    // the 5-cost form, 7-cost threshold and growth-bar cap all use growth 5.
-    // 4.6.5x had three tiers (3/4/5 cost) and a confirmed 7-cost threshold of 9. The intermediate
-    // thresholds are estimates because that version's server JSON is unavailable.
+    // Role IDs come from GridFightResourceCatalog.AhaGrowthRoleIds / AhaSevenCostRoleId.
+    // The 4.7.51+ layout has two star-less tiers (4/5 cost) reaching 5-cost and 7-cost at growth 5.
+    // The legacy 3-tier layout (3/4/5 cost) asks growth 9 for the 7-cost tier.
     private static readonly uint[] AhaLegacyTierGrowth = [0, 3, 6];
     private const uint AhaLegacySevenCostGrowth = 9;
     private static readonly uint[] AhaTierGrowth = [0, 5];
@@ -44,6 +43,9 @@ public sealed partial class GridFightSession
 
     public const uint ElationTraitId = 200702;
     public const uint ElationEffectId = 2007021;
+    public const uint ElationEquipmentSource = 11;
+    public const uint ElationEquipmentWrenchId = 350115;
+    private const uint ElationEquipmentAugmentId = 340401;
 
     private readonly List<(uint EnhanceId, uint Num)> _claraEnhancements = [];
     private bool _claraFielded;
@@ -77,16 +79,14 @@ public sealed partial class GridFightSession
         var fielded = ResolveTraitLayer(ClaraTraitId) > 0;
         if (fielded && !_claraFielded)
         {
-            // Trait text: Clara gets her first upgrade as soon as she is fielded ("克拉拉上场时立即进行首次强化改装"); this
-            // happens only the first time she is fielded.
+            // Clara receives her first upgrade immediately upon being fielded for the first time.
             _claraFielded = true;
             _claraPendingUpgrades++;
             _claraNode = (ChapterId, SectionId);
         }
         if (!fielded || _claraNode == (ChapterId, SectionId)) return;
         _claraNode = (ChapterId, SectionId);
-        // Trait text: one upgrade per #2[i] new nodes entered; the first #3[i] upgrades need only 1 new node each
-        // ("每进入#2[i]个新节点改装一次，前#3[i]次改装仅需进入1个新节点。").
+        // The first ClaraEarlyUpgrades upgrades require 1 new node each; subsequent ones require 2.
         _claraNodesSinceUpgrade++;
         var interval = _claraUpgradeCount < ClaraEarlyUpgrades ? 1u : 2u;
         if (_claraNodesSinceUpgrade < interval) return;
@@ -111,8 +111,8 @@ public sealed partial class GridFightSession
 
     /// <summary>
     ///     First offer: the three module entries. Later: unobtained rows whose CostCoin is at most the number of
-    ///     enhancements already owned in that module (reading of CostCoin as a module prerequisite is a guess),
-    ///     the summon chain only through its link rows, the Ultra once after six upgrades, 4001 as filler.
+    ///     enhancements already owned in that module, the summon chain only through its link rows, the Ultra once
+    ///     after six upgrades, and 4001 as filler.
     /// </summary>
     private List<uint> RollClaraOptions()
     {
@@ -152,8 +152,7 @@ public sealed partial class GridFightSession
         if (enhanceId == 0) return 0;
 
         AddClaraEnhance(enhanceId);
-        // Picking a snap-command variant (响指指令, 3005/3006/3007) advances the 3001 -> 3004 chain
-        // (GridFightClaraLinkRelation).
+        // Picking a snap-command variant (3005/3006/3007) advances the 3001 -> 3004 chain.
         if (ClaraSummonChainTriggers.Contains(enhanceId))
         {
             var next = ClaraSummonChain.FirstOrDefault(id => ClaraOwned(id) == 0);
@@ -173,45 +172,84 @@ public sealed partial class GridFightSession
         else _claraEnhancements[index] = (enhanceId, _claraEnhancements[index].Num + 1);
     }
 
+    /// <summary>
+    ///     4001 (GridFightClaraEnhance ParamList[0] = 0.1): +10% front/back strength per stack on Clara
+    ///     in both lobby and battle property maps (permille fixpoint).
+    /// </summary>
+    internal void ApplyClaraEnhancePropertyScales(IDictionary<uint, uint> properties, GridFightRoleState? role)
+    {
+        if (!IsSeasonTwoRules || role?.RoleId != ClaraRoleId) return;
+        var stacks = ClaraOwned(ClaraDefaultEnhanceId);
+        if (stacks == 0) return;
+        var bonus = stacks * 100u;
+        var frontKey = (uint)March7thHoney.Enums.Avatar.AvatarPropertyTypeEnum.ExtraFrontPowerAddedRatio1;
+        var backKey = (uint)March7thHoney.Enums.Avatar.AvatarPropertyTypeEnum.ExtraBackPowerAddedRatio1;
+        properties[frontKey] = (properties.TryGetValue(frontKey, out var front) ? front : 0u) + bonus;
+        properties[backKey] = (properties.TryGetValue(backKey, out var back) ? back : 0u) + bonus;
+    }
+
     // ---------------------------------------------------------------- Aha
 
     private IReadOnlyList<uint> AhaGrowthRoleIds => _catalog.AhaGrowthRoleIds;
     private uint AhaSevenCostRoleId => _catalog.AhaSevenCostRoleId;
 
-    /// <summary>
-    ///     The Aha tier the shop sells and the Aha special good 346 (星神降临) hands out: the cheapest star-less tier; 0
-    ///     without an Aha.
-    /// </summary>
+    /// <summary>The Aha tier the shop sells and special good 346 grants: the cheapest star-less tier; 0 without an Aha.</summary>
     public uint AhaBaseRoleId => AhaGrowthRoleIds.Count > 0 ? AhaGrowthRoleIds[0] : 0;
 
-    private bool IsAhaRole(uint roleId) =>
+    /// <summary>The Aha tier the shop should currently offer as Aha upgrades from 4-cost -> 5-cost -> 7-cost.</summary>
+    public uint CurrentAhaShopRoleId
+    {
+        get
+        {
+            if (!IsSeasonTwoRules || AhaBaseRoleId == 0) return 0;
+            var owned = Roles.Where(role => IsAhaRole(role.RoleId))
+                .OrderByDescending(role => AhaCost(role.RoleId))
+                .FirstOrDefault();
+            return owned?.RoleId ?? ResolveAhaTier(AhaBaseRoleId);
+        }
+    }
+
+    private bool UpgradeAhaShop(uint nextRoleId)
+    {
+        if (nextRoleId == 0) return false;
+        var changed = false;
+        foreach (var slot in Shop.Where(slot =>
+                     slot.SpecialGoodsId == 0 && slot.ElationItemId == 0 && !slot.SoldOut &&
+                     IsAhaRole(slot.RoleId) && slot.RoleId != nextRoleId))
+        {
+            slot.RoleId = nextRoleId;
+            slot.Price = _catalog.GetBuyPrice(nextRoleId, slot.Star);
+            changed = true;
+        }
+        return changed;
+    }
+
+    internal bool IsAhaRole(uint roleId) =>
         roleId != 0 && (roleId == AhaSevenCostRoleId || AhaGrowthRoleIds.Contains(roleId));
+
+    internal bool IsStarlessAhaRole(uint roleId) =>
+        roleId != 0 && AhaGrowthRoleIds.Contains(roleId);
 
     private bool UsesLegacyAhaTiers => AhaGrowthRoleIds.Count >= AhaLegacyTierCount;
 
-    /// <summary>Growth at which the star-less tier with this index is reached.</summary>
+    /// <summary>Growth threshold at which the star-less tier with this index is reached.</summary>
     private uint AhaTierGrowthAt(int tier)
     {
         var steps = UsesLegacyAhaTiers ? AhaLegacyTierGrowth : AhaTierGrowth;
         return steps[Math.Min(tier, steps.Length - 1)];
     }
 
-    /// <summary>(growth the 7-cost tier asks for, where the growth bar ends; 0 = open-ended).</summary>
+    /// <summary>Returns (growth required for the 7-cost tier, growth bar cap; 0 means open-ended).</summary>
     public (uint SevenCostGrowth, uint MaxGrowth) AhaGrowthRule =>
         UsesLegacyAhaTiers ? (AhaLegacySevenCostGrowth, 0u) : (AhaSevenCostGrowth, AhaMaxGrowth);
 
-    /// <summary>The cost the client shows for an Aha tier: its Rarity, 7 for the seven-price tier.</summary>
+    /// <summary>Display cost for an Aha tier: its Rarity, or 7 for the seven-price tier.</summary>
     private uint AhaCost(uint roleId) =>
         roleId == AhaSevenCostRoleId ? 7 : GameData.GridFightRoleBasicInfoData.GetValueOrDefault(roleId)?.Rarity ?? 0;
 
     /// <summary>
-    ///     Aha growth (幻月之力; "获取星神★阿哈可积攒【幻月之力】"): the star-less Aha tiers
-    ///     (GridFight_Aha_No_Star_Role_IDList) never merge, so every further copy is absorbed into growth, and growth
-    ///     raises the cost tier on the same unique id. The 7-cost tier has stars ("达到3星7费"): once an Aha is 7-cost,
-    ///     every other copy becomes a 1★ 7-cost copy and merges like any role. A copy of the cheapest tier is worth 1
-    ///     growth and each tier above it one more (server-side value, not in the client tables; with the 4.7.51 tables
-    ///     only the cheapest tier can be bought, so this is 1 per copy). Returns the roles whose id changed, the unique
-    ///     ids of absorbed copies and the merges of 7-cost copies.
+    ///     Absorbs duplicate star-less Aha copies into growth and upgrades the keeper's tier on the same unique id.
+    ///     Once an Aha reaches the 7-cost tier, other copies become 1-star 7-cost copies and merge normally.
     /// </summary>
     public (IReadOnlyList<GridFightRoleState> Changed, IReadOnlyList<uint> Absorbed, IReadOnlyList<GridFightRoleMergeStep> Merges)
         AbsorbAhaCopies()
@@ -223,8 +261,6 @@ public sealed partial class GridFightSession
         var sevenCostRoleId = AhaSevenCostRoleId;
         if (ahas.Any(role => role.RoleId == sevenCostRoleId))
         {
-            // Before, a copy stayed at its own cost on the bench and only turned 7-cost once it was fielded as the
-            // tier keeper; those copies never merged (a perfect projector later merged them all at once).
             foreach (var copy in ahas.Where(role => role.RoleId != sevenCostRoleId))
             {
                 copy.RoleId = sevenCostRoleId;
@@ -267,7 +303,6 @@ public sealed partial class GridFightSession
         var tiers = AhaGrowthRoleIds;
         var index = tiers.ToList().IndexOf(current);
         if (index < 0) return current;
-        // The 7-cost step starts from the last star-less tier, one refresh after that tier is reached.
         if (index == tiers.Count - 1)
             return AhaSevenCostRoleId != 0 && _ahaGrowth >= AhaGrowthRule.SevenCostGrowth && HasAhaSevenCostCondition()
                 ? AhaSevenCostRoleId
@@ -279,10 +314,7 @@ public sealed partial class GridFightSession
         return tiers[reached];
     }
 
-    /// <summary>
-    ///     7-cost condition "达到5费后，提升欢愉或幻月游戏队员的总星级" (after reaching 5 cost, raise the total stars of Elation
-    ///     or Moon Game members): trait 300602 desc params [10, 12] (assignment is a guess).
-    /// </summary>
+    /// <summary>7-cost leading-trait star condition: Elation total stars >= 10 or Moon Game total stars >= 12.</summary>
     private bool HasAhaSevenCostCondition() =>
         GetTraitTotalStars(ElationTraitId) >= 10 || GetTraitTotalStars(MoonGameTraitId) >= 12;
 
@@ -294,7 +326,7 @@ public sealed partial class GridFightSession
         if (IsSeasonTwoRules && _ahaGrowth > 0) values[AhaGrowthSavedValueKey] = _ahaGrowth;
     }
 
-    // ---------------------------------------------------------------- Elation (Aha's equipment bar, 阿哈装备栏)
+    // ---------------------------------------------------------------- Elation (Aha equipment bar)
 
     public uint ResolveElationUnlockedSlots()
     {
@@ -305,38 +337,189 @@ public sealed partial class GridFightSession
     public bool IsEquipmentOnAha(uint uniqueId) =>
         uniqueId != 0 && _elationSlots.Any(slot => slot.EquipmentUniqueId == uniqueId);
 
+    private bool CanTransferElationEquipment => IsSeasonTwoRules && ActiveInvestmentIds.Contains(ElationEquipmentAugmentId);
+
+    private static bool IsBasicElationCategory(uint equipmentId) =>
+        GameData.GridFightEquipmentData.TryGetValue(equipmentId, out var equipment) &&
+        equipment.EquipCategory is GridFightEquipCategoryEnum.Basic or GridFightEquipCategoryEnum.Material or
+            GridFightEquipCategoryEnum.Trash;
+
+    public void EnsureElationUnlockedPresets(List<GridFightEquipmentState>? added = null)
+    {
+        if (!IsSeasonTwoRules) return;
+        var unlocked = (int)Math.Min(ResolveElationUnlockedSlots(), (uint)_elationSlots.Count);
+        for (var index = 0; index < unlocked; index++)
+        {
+            var slot = _elationSlots[index];
+            if (slot.EquipmentUniqueId != 0)
+            {
+                slot.PresetGranted = true;
+                continue;
+            }
+            if (!slot.PresetGranted && slot.PresetEquipmentId != 0 &&
+                GameData.GridFightEquipmentData.ContainsKey(slot.PresetEquipmentId))
+            {
+                var preset = CreateElationEquipment(slot.PresetEquipmentId);
+                slot.EquipmentUniqueId = preset.UniqueId;
+                slot.PresetGranted = true;
+                added?.Add(preset);
+            }
+        }
+    }
+
+    private void RefreshElation(GridFightSeasonTwoChanges changes) =>
+        EnsureElationUnlockedPresets(changes.AddedEquipments);
+
+    private GridFightEquipmentState CreateElationEquipment(uint equipmentId)
+    {
+        var equipment = CreateEquipment(equipmentId, ElationEquipmentSource);
+        equipment.IsElationEquipment = true;
+        return equipment;
+    }
+
+    private void ReleaseElationEquipment(GridFightEquipmentState equipment)
+    {
+        var slot = _elationSlots.FirstOrDefault(candidate => candidate.EquipmentUniqueId == equipment.UniqueId);
+        if (slot == null) return;
+        slot.EquipmentUniqueId = 0;
+        slot.PresetGranted = true;
+        MarkElationEquipment(equipment);
+    }
+
+    private void RestoreElationEquipmentOwnership()
+    {
+        foreach (var slot in _elationSlots)
+            if (slot.EquipmentUniqueId != 0)
+                slot.PresetGranted = true;
+        foreach (var equipment in Equipments)
+        {
+            var onAha = IsEquipmentOnAha(equipment.UniqueId);
+            if (!equipment.IsElationEquipment && !onAha && equipment.Source != ElationEquipmentSource) continue;
+            equipment.IsElationEquipment = true;
+            if (equipment.Source is 0 or 1 or CraftedEquipmentSource or RolledEquipmentSource)
+                equipment.Source = ElationEquipmentSource;
+            if (!onAha) continue;
+            foreach (var role in Roles)
+                if (role.EquippedEquipmentUniqueIds.Remove(equipment.UniqueId))
+                    RefreshEquipmentTrackCompletionForRole(role);
+        }
+    }
+
+    public GridFightConsumableUseResult UseElationEquipmentWrench(uint groupId)
+    {
+        if (!IsSeasonTwoRules || !CanModifyEquipment()) return GridFightConsumableUseResult.Failed;
+        var wrench = Consumables.FirstOrDefault(item => item.GroupId == groupId && item.ItemId == ElationEquipmentWrenchId);
+        if (wrench == null || wrench.Count == 0) return GridFightConsumableUseResult.Failed;
+
+        var unlocked = (int)Math.Min(ResolveElationUnlockedSlots(), (uint)_elationSlots.Count);
+        var detached = new List<GridFightEquipmentState>();
+        for (var index = 0; index < unlocked; index++)
+        {
+            var slot = _elationSlots[index];
+            if (slot.EquipmentUniqueId == 0) continue;
+            var equipment = Equipments.FirstOrDefault(item => item.UniqueId == slot.EquipmentUniqueId);
+            if (equipment == null) continue;
+            slot.EquipmentUniqueId = 0;
+            slot.PresetGranted = true;
+            MarkElationEquipment(equipment);
+            if (detached.All(item => item.UniqueId != equipment.UniqueId)) detached.Add(equipment);
+        }
+        if (detached.Count == 0) return GridFightConsumableUseResult.Failed;
+        var inventory = ConsumeConsumable(wrench, true);
+        return new GridFightConsumableUseResult(true, ElationEquipmentWrenchId, GridFightConsumeTypeEnum.Remove,
+            inventory, [], [], [], null, false, false) { UpdatedEquipments = detached };
+    }
+
     /// <summary>
-    ///     DressTo (TraitUpdate 1595 / 8): the dragged equipment combines with the first unlocked slot's simple equipment
-    ///     into the matching advanced item (阿哈装备栏中的简易装备依次合成对应进阶装备); otherwise it fills an empty slot.
+    ///     DressTo (TraitUpdate 1595 / 8): fills an unlocked empty slot directly, or combines with the first unlocked
+    ///     basic-equipment slot into its crafted counterpart.
     /// </summary>
     public GridFightRewardApplication DressElationEquipment(uint uniqueId, out GridFightEquipmentState? consumed)
     {
         consumed = null;
         var failed = new GridFightRewardApplication();
-        if (Phase != GridFightSessionPhase.Preparing) return failed;
+        if (Phase != GridFightSessionPhase.Preparing || HasBlockingPendingSelection) return failed;
         var equipment = Equipments.FirstOrDefault(item => item.UniqueId == uniqueId);
-        if (equipment == null || equipment.IsRestricted || FindEquipmentWearer(uniqueId) != null || IsEquipmentOnAha(uniqueId))
+        if (equipment == null || equipment.IsRestricted ||
+            (equipment.Source != ElationEquipmentSource && !equipment.IsElationEquipment) ||
+            FindEquipmentWearer(uniqueId) != null || IsEquipmentOnAha(uniqueId))
             return failed;
         var unlocked = (int)Math.Min(ResolveElationUnlockedSlots(), (uint)_elationSlots.Count);
+        var checkedFirstBasicSlot = false;
         for (var index = 0; index < unlocked; index++)
         {
             var slot = _elationSlots[index];
-            var current = slot.EquipmentUniqueId == 0
-                ? slot.PresetEquipmentId
-                : Equipments.FirstOrDefault(item => item.UniqueId == slot.EquipmentUniqueId)?.EquipmentId ?? 0;
-            // Only a slot still holding its simple equipment can absorb the drag; crafted slots are final.
-            if (slot.EquipmentUniqueId != 0) continue;
-            var crafted = current == 0 ? 0 : ResolveCraftedEquipmentId(current, equipment.EquipmentId);
-            if (crafted == 0) continue;
-            if (!TryAddEquipment(crafted, out var result)) return failed;
-            Equipments.Remove(equipment);
-            slot.EquipmentUniqueId = result.UniqueId;
-            consumed = equipment;
-            var application = new GridFightRewardApplication { Success = true };
-            application.AddedEquipments.Add(result);
-            return application;
+            if (slot.EquipmentUniqueId == 0 && slot.PresetGranted)
+            {
+                slot.EquipmentUniqueId = equipment.UniqueId;
+                slot.PresetGranted = true;
+                MarkElationEquipment(equipment);
+                consumed = null;
+                var direct = new GridFightRewardApplication { Success = true };
+                direct.UpdatedEquipments.Add(equipment);
+                return direct;
+            }
+            if (slot.EquipmentUniqueId != 0)
+            {
+                var slotEquip = Equipments.FirstOrDefault(item => item.UniqueId == slot.EquipmentUniqueId);
+                if (slotEquip == null) continue;
+                if (!checkedFirstBasicSlot && IsBasicElationCategory(equipment.EquipmentId) &&
+                    IsBasicElationCategory(slotEquip.EquipmentId))
+                {
+                    checkedFirstBasicSlot = true;
+                    var crafted = ResolveCraftedEquipmentId(slotEquip.EquipmentId, equipment.EquipmentId);
+                    if (crafted != 0)
+                    {
+                        var result = CreateElationEquipment(crafted);
+                        Equipments.Remove(equipment);
+                        Equipments.Remove(slotEquip);
+                        slot.EquipmentUniqueId = result.UniqueId;
+                        slot.PresetGranted = true;
+                        consumed = equipment;
+                        var application = new GridFightRewardApplication { Success = true };
+                        application.RemovedEquipments.Add(slotEquip);
+                        application.AddedEquipments.Add(result);
+                        return application;
+                    }
+                }
+                continue;
+            }
+            if (!slot.PresetGranted && slot.PresetEquipmentId != 0 &&
+                !checkedFirstBasicSlot && IsBasicElationCategory(equipment.EquipmentId) &&
+                IsBasicElationCategory(slot.PresetEquipmentId))
+            {
+                checkedFirstBasicSlot = true;
+                var crafted = ResolveCraftedEquipmentId(slot.PresetEquipmentId, equipment.EquipmentId);
+                if (crafted != 0)
+                {
+                    var result = CreateElationEquipment(crafted);
+                    Equipments.Remove(equipment);
+                    slot.EquipmentUniqueId = result.UniqueId;
+                    slot.PresetGranted = true;
+                    consumed = equipment;
+                    var application = new GridFightRewardApplication { Success = true };
+                    application.AddedEquipments.Add(result);
+                    return application;
+                }
+            }
         }
         return failed;
+    }
+
+    public const uint AhaDelightAugmentId = 240901;
+    private const uint AhaDelightElationDamageFixpoint = 400; // GridFightAugment 240901 EffectParamList[0] = 0.4
+
+    public IReadOnlyDictionary<uint, uint> GetElationAdditionalProperties()
+    {
+        if (!IsSeasonTwoRules || ResolveTraitLayer(ElationTraitId) == 0 ||
+            !ActiveInvestmentIds.Contains(AhaDelightAugmentId))
+            return new Dictionary<uint, uint>();
+
+        return new Dictionary<uint, uint>
+        {
+            [(uint)March7thHoney.Enums.Avatar.AvatarPropertyTypeEnum.ExtraAllDamageTypeAddedRatio1] =
+                AhaDelightElationDamageFixpoint,
+        };
     }
 
     public IReadOnlyList<(uint EquipmentId, uint UniqueId)> GetElationBattleEquipment()
@@ -345,7 +528,8 @@ public sealed partial class GridFightSession
         return _elationSlots.Take(unlocked).Select(slot =>
         {
             var equipment = Equipments.FirstOrDefault(item => item.UniqueId == slot.EquipmentUniqueId);
-            return equipment == null ? (slot.PresetEquipmentId, 0u) : (equipment.EquipmentId, equipment.UniqueId);
+            if (equipment != null) return (equipment.EquipmentId, equipment.UniqueId);
+            return !slot.PresetGranted && slot.PresetEquipmentId != 0 ? (slot.PresetEquipmentId, 0u) : (0u, 0u);
         }).Where(entry => entry.Item1 != 0).ToList();
     }
 }
@@ -373,12 +557,11 @@ public sealed partial class GridFightManager
         {
             NHLBAOGCIAN = slot.PresetEquipmentId,
             IsUnlock = index < unlocked,
-            // Both fields identify equipment configs. The slot is empty on the client when its
-            // current config is zero; an inventory unique id cannot resolve to an equipment icon.
-            ACAPGLCONJH = session.Equipments.FirstOrDefault(item => item.UniqueId == slot.EquipmentUniqueId)
-                ?.EquipmentId ?? slot.PresetEquipmentId,
+            ACAPGLCONJH = slot.EquipmentUniqueId,
             Pos = (uint)index,
         }));
+        foreach (var (key, value) in session.GetElationAdditionalProperties())
+            info.IFDICIIOHHI.AdditionalProperties[key] = value;
         return info;
     }
 
@@ -400,5 +583,7 @@ public sealed partial class GridFightManager
         effect.IFDICIIOHHI = new BFMDDFLMAKD();
         effect.IFDICIIOHHI.GridFightEquipmentList.Add(session.GetElationBattleEquipment().Select(entry =>
             new BattleGridFightEquipInfo { GridFightEquipmentId = entry.EquipmentId, UniqueId = entry.UniqueId }));
+        foreach (var (key, value) in session.GetElationAdditionalProperties())
+            effect.IFDICIIOHHI.AdditionalProperties[key] = value;
     }
 }

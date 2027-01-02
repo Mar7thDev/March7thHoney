@@ -204,6 +204,11 @@ public sealed partial class GridFightSession
         if (AugmentSelectionGrants.TryGetValue(augmentId, out var grant))
             _augmentSelectionEffects.Add(ApplyAugmentGrant(augmentId, grant));
         ApplySeasonTwoSelectionSpecials(augmentId);
+        if (augmentId == AhaDelightAugmentId)
+        {
+            DismantleAhaEquipmentForAhaDelight(null);
+            ScheduleAhaDelightEquipmentChoice();
+        }
         InitializeEconomyAugment(augmentId);
         InitializeOwlbert(augmentId);
     }

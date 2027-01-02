@@ -474,6 +474,7 @@ public static class GridFightBattleProtoBuilder
         session.ApplySpotLightPropertyScales(result.ConvertPropertyToFixpoint, role.UniqueId);
         session.ApplyPermanentRolePropertyScales(result.ConvertPropertyToFixpoint, role);
         session.ApplyTrailblazeProperties(result.ConvertPropertyToFixpoint);
+        session.ApplyClaraEnhancePropertyScales(result.ConvertPropertyToFixpoint, role);
         result.RoleEquipmentList.Add(session.GetBattleEquipment(role).Select(equipment =>
             new BattleGridFightEquipInfo
             {

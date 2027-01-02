@@ -1,4 +1,5 @@
 using Google.Protobuf;
+using March7thHoney.Enums.Mission;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.GridFight;
@@ -56,19 +57,24 @@ public sealed class HandlerGridFightTraitUpdateCsReq : GridFightHandler<GridFigh
     {
         var manager = player.GridFightManager!;
         var session = manager.Session;
-        var sync = session == null ? null : Handle(manager, session, request);
+        uint? consumedElationItemId = null;
+        var sync = session == null ? null : Handle(manager, session, request, out consumedElationItemId);
         if (sync != null) await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(sync));
         await connection.SendPacket(BasePacket.Create(CmdIds.GridFightTraitUpdateScRsp, new GridFightTraitUpdateScRsp
         {
             Retcode = sync != null ? 0 : (uint)Retcode.RetFail,
         }));
+        if (consumedElationItemId is { } itemId)
+            await manager.RecordGuideEvent(MissionFinishTypeEnum.GridFightUseConsumable, param: (int)itemId);
     }
 
     private static GridFightSyncUpdateResultScNotify? Handle(
         GridFightManager manager,
         GridFightSession session,
-        GridFightTraitUpdateCsReq request)
+        GridFightTraitUpdateCsReq request,
+        out uint? consumedElationItemId)
     {
+        consumedElationItemId = null;
         var traitId = request.TraitId;
         var effectId = request.EffectId;
         switch (request.NEBNJDMFELOCase)
@@ -109,9 +115,12 @@ public sealed class HandlerGridFightTraitUpdateCsReq : GridFightHandler<GridFigh
                     ? manager.BuildSeasonTwoSelectionSync(traitId, effectId, 0)
                     : null;
             case GridFightTraitUpdateCsReq.NEBNJDMFELOOneofCase.IFDICIIOHHI
+                when request.IFDICIIOHHI.HJJPILGEFKK != null:
+                return manager.HandleElationEquipmentConsumableRequest(request, out consumedElationItemId);
+            case GridFightTraitUpdateCsReq.NEBNJDMFELOOneofCase.IFDICIIOHHI
                 when request.IFDICIIOHHI.HCDIBHEDDEC != null:
             {
-                // Elation (欢愉): drag equipment onto Aha. (Aha consumables, HJJPILGEFKK, are not implemented.)
+                // Elation: drag equipment onto Aha.
                 var dress = session.DressElationEquipment(request.IFDICIIOHHI.HCDIBHEDDEC.AMIFDFAHMDM, out var consumed);
                 return dress.Success
                     ? manager.BuildSeasonTwoSelectionSync(traitId, effectId, 0, dress, removedEquipment: consumed)

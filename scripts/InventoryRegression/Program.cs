@@ -850,6 +850,8 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
         Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
 }
 
+GridFightAhaPrayRegression.Run(Check);
+
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }

@@ -240,6 +240,7 @@ public sealed partial class GridFightManager
         }
         AppendRoleCapacityDiff(result, session);
         if (result.UpdateDynamicList.Count > 0) notify.ResultList.Add(result);
+        AppendPrayQuestUpdates(notify, session);
         // Roles gained here run through the same merge pipeline (TryAddRole); without their merge steps the client
         // kept the merged-away copies and never saw the upgraded role.
         AppendRoleAcquisitionMerges(notify, GridFightUpdateSrcType.KgridFightSrcNone, [], changes.RoleAcquisitions);
@@ -373,6 +374,15 @@ public sealed partial class GridFightManager
             case GridFightSeasonTwoPendingKind.AhaUltra:
                 action.OKPMJOCEKBC = new CHAIHAICBCE { Type = HOIDGPICBOJ.Jphakjkapei };
                 return action;
+            case GridFightSeasonTwoPendingKind.ElationReforge:
+                action.KDGAJCHDFOK = new BMBBPPJKALE
+                {
+                    TraitId = pending.TraitId,
+                    EffectId = pending.EffectId,
+                    CBKPBAIKCCC = session.ElationReforgeTarget,
+                };
+                action.KDGAJCHDFOK.BKGAFMHHIHI.Add(pending.Options);
+                return action;
             case GridFightSeasonTwoPendingKind.Bonfire:
             {
                 var bonfire = new NCEPOLNLNKH
@@ -473,11 +483,12 @@ public sealed partial class GridFightManager
         return notify;
     }
 
-    public GridFightSyncUpdateResultScNotify BuildSeasonTwoPendingRefreshSync()
+    public GridFightSyncUpdateResultScNotify BuildSeasonTwoPendingRefreshSync(bool includeLock = false)
     {
         var notify = new GridFightSyncUpdateResultScNotify();
         if (BuildPendingAction() is not { } pending) return notify;
         var result = new GridFightSyncResultData();
+        if (includeLock) result.UpdateDynamicList.Add(new GridFightSyncData { LockInfo = BuildPendingLockInfo() });
         result.UpdateDynamicList.Add(new GridFightSyncData { PendingAction = pending });
         notify.ResultList.Add(result);
         return notify;
