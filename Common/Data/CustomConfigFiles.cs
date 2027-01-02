@@ -1,6 +1,7 @@
 using March7thHoney.Data.Avatar;
 using March7thHoney.Data.Challenge;
 using March7thHoney.Data.Custom;
+using March7thHoney.Data.Raid;
 using March7thHoney.Util;
 
 namespace March7thHoney.Data;
@@ -187,8 +188,10 @@ public static class CustomConfigFiles
     private static void FinishLoad()
     {
         ResourceManager.ReportTruncatedMissionGraphs();
-        // Story-trial skill limits and IsUseWorldLevel live on the raw excel rows, not in Resource.bin.
+        // Story-trial skill limits, IsUseWorldLevel and Equilibrium Trial targets live on the raw excel rows,
+        // not in Resource.bin.
         StoryTrialTables.Load();
+        EquilibriumTrialTables.Load();
     }
 
     // Resource.bin stores the reward rules and the runtime settings inside the orb-reward configuration, and the

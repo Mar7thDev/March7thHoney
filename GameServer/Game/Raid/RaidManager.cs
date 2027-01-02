@@ -1,4 +1,5 @@
 using March7thHoney.Data;
+using March7thHoney.Data.Raid;
 using March7thHoney.Database.Inventory;
 using March7thHoney.Database;
 using March7thHoney.Database.Scene;
@@ -7,6 +8,7 @@ using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.Player;
 using March7thHoney.GameServer.Server.Packet.Send.Lineup;
+using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 using March7thHoney.GameServer.Server.Packet.Send.Raid;
 using March7thHoney.Proto;
 using March7thHoney.Util;
@@ -250,6 +252,16 @@ public class RaidManager(PlayerInstance player) : BasePlayerManager<RaidData>(pl
         List<ItemData> rewards = [];
         foreach (var rewardId in config.RewardList ?? [])
             rewards.AddRange(await Player.InventoryManager!.HandleReward(rewardId));
+
+        // Clearing an Equilibrium Trial raises the Equilibrium (World) Level to the level that trial unlocks.
+        // AutoUpgradeWorldLevel may already have raised it from the Trailblaze Level; never lower it.
+        if (EquilibriumTrialTables.GetTargetWorldLevel(record.RaidId, record.WorldLevel) is { } targetWorldLevel &&
+            targetWorldLevel > Player.Data.WorldLevel)
+        {
+            Player.Data.WorldLevel = targetWorldLevel;
+            MarkDirty();
+            await Player.SendPacket(new PacketPlayerSyncScNotify(Player.ToProto()));
+        }
 
         await Player.SendPacket(new PacketRaidInfoNotify(record, rewards));
     }
