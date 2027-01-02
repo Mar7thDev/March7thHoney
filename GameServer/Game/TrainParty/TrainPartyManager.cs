@@ -33,6 +33,9 @@ public class TrainPartyManager(PlayerInstance player) : BasePlayerManager<TrainD
     // The first TrainPartyProgress row, where the gameplay turn starts.
     private const int FirstTurnId = 1;
 
+    // Bedroom decorating side quest; its start sub (802711302) waits for area 12 to be built step by step.
+    private const int BedroomMainMissionId = 8027113;
+
     private const JIIEHEBIBMO StepLocked = 0;
     private const JIIEHEBIBMO StepBuildable = (JIIEHEBIBMO)1;
     private const JIIEHEBIBMO StepFinished = (JIIEHEBIBMO)3;
@@ -131,7 +134,9 @@ public class TrainPartyManager(PlayerInstance player) : BasePlayerManager<TrainD
         if (Data.AreaDataVersion < CurrentAreaDataVersion)
         {
             if (Data.Areas.Count == 0)
-                CompleteAllAreas();
+            {
+                if (ShouldCompleteAllAreas()) CompleteAllAreas();
+            }
             else
                 ConvertLegacyAreas();
 
@@ -155,6 +160,15 @@ public class TrainPartyManager(PlayerInstance player) : BasePlayerManager<TrainD
         }
 
         return changed;
+    }
+
+    // Missions disabled means a sandbox save with no party-car quest, so the car ships fully built as before.
+    // With missions enabled, area 12 is built by main mission 8027113; pre-building it would leave the client
+    // with a finished room and no steps to report. Once that mission is finished, keep the all-built defaults.
+    private bool ShouldCompleteAllAreas()
+    {
+        return Player.MissionManager?.Enabled != true ||
+               Player.MissionManager.Data.GetMainMissionStatus(BedroomMainMissionId) == MissionPhaseEnum.Finish;
     }
 
     // A new party car starts with every area of the tables built; keeps the DIY placements of areas already owned.
@@ -220,6 +234,22 @@ public class TrainPartyManager(PlayerInstance player) : BasePlayerManager<TrainD
     private static int GetProgress(TrainAreaInfo area)
     {
         return TrainPartyBuildCatalog.GetProgress(area.AreaId, FinishedSteps(area));
+    }
+
+    public bool IsStepFinished(int stepId) => Data.Areas.Values.Any(area => area.StepList.Contains(stepId));
+
+    public bool IsAreaFinished(int areaId) =>
+        Data.Areas.TryGetValue(areaId, out var area) && GetProgress(area) >= 100;
+
+    public bool IsPropPlaced(int propId) =>
+        propId != 0 && Data.Areas.Values.Any(area => area.DynamicInfo.ContainsValue(propId));
+
+    public async ValueTask UpdateBuildMissions()
+    {
+        if (Player.MissionManager is not { } missions) return;
+        await missions.HandleFinishType(MissionFinishTypeEnum.TrainPartyBuildStepFinish);
+        await missions.HandleFinishType(MissionFinishTypeEnum.TrainPartyBuildAreaFinish);
+        await missions.HandleFinishType(MissionFinishTypeEnum.TrainPartyPlaceDynamicProp);
     }
 
     private bool OwnsProp(int propId)

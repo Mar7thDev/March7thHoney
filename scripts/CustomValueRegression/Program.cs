@@ -652,6 +652,8 @@ Check("custom values survive a database reload",
         mission.GetSubMissionStatus(second) == MissionPhaseEnum.None);
 }
 
+await TrainPartyBedroomChecks.Run(Check);
+
 Console.WriteLine($"CustomValue regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }

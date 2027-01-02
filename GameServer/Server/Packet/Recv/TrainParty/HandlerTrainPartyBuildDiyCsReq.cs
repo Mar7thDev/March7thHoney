@@ -10,7 +10,9 @@ public class HandlerTrainPartyBuildDiyCsReq : Handler
     public override async Task OnHandle(Connection connection, byte[] header, byte[] data)
     {
         var req = TrainPartyBuildDiyCsReq.Parser.ParseFrom(data);
-        var rsp = connection.Player!.TrainPartyManager!.BuildDiy(req);
+        var manager = connection.Player!.TrainPartyManager!;
+        var rsp = manager.BuildDiy(req);
         await connection.SendPacket(new PacketTrainPartyBuildDiyScRsp(rsp));
+        if (rsp.Retcode == 0) await manager.UpdateBuildMissions();
     }
 }
