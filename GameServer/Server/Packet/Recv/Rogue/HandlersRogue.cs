@@ -141,9 +141,9 @@ public sealed class HandlerEnterRogueMapRoomCsReq : Handler<EnterRogueMapRoomCsR
 }
 
 [Opcode(CmdIds.QuitRogueCsReq)]
-public sealed class HandlerQuitRogueCsReq : PlayerHandler
+public sealed class HandlerQuitRogueCsReq : Handler<QuitRogueCsReq>
 {
-    protected override async Task OnHandle(Connection connection, PlayerInstance player)
+    protected override async Task OnHandle(Connection connection, PlayerInstance player, QuitRogueCsReq req)
     {
         var manager = player.RogueManager!;
         if (manager.RogueInstance == null)
@@ -152,7 +152,15 @@ public sealed class HandlerQuitRogueCsReq : PlayerHandler
             return;
         }
 
-        manager.QuitRogue();
+        // Pause & Save (the in-run exit dialog's Quit) sends the current area_id via RogueModule.QuitCurrentRogue ->
+        // QuitRogue(GetCurrentAreaID()). Keeping the run Doing lets the lobby's Continue send EnterRogueCsReq;
+        // reporting Finish makes the client trigger its leave-settlement flow (LeaveRogueCsReq), ending the run.
+        // The parameterless RogueModule.QuitRogue() (area_id 0) is the lobby Give Up / tutorial reset path.
+        if (req.AreaId != 0 && manager.RogueInstance is { Status: RogueStatus.Doing, IsWin: false })
+            manager.PauseRogue();
+        else
+            manager.QuitRogue();
+
         await connection.SendPacket(new PacketSyncRogueStatusScNotify(manager.RogueInstance.Status));
         await connection.SendPacket(BasePacket.Create(CmdIds.QuitRogueScRsp,
             new QuitRogueScRsp { RogueGameInfo = manager.BuildRogueGameInfo() }));
