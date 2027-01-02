@@ -375,6 +375,17 @@ public sealed class HandlerGetRogueBuffEnhanceInfoCsReq : PlayerHandler
     }
 }
 
+[Opcode(CmdIds.ReviveRogueAvatarCsReq)]
+public sealed class HandlerReviveRogueAvatarCsReq : Handler<ReviveRogueAvatarCsReq>
+{
+    protected override async Task OnHandle(Connection connection, PlayerInstance player, ReviveRogueAvatarCsReq req)
+    {
+        var avatarIds = req.NOEPBNMJFGL.Select(id => (int)id).ToList();
+        var rsp = await player.RogueManager!.ReviveAvatars(avatarIds, (int)req.InteractedPropEntityId);
+        await connection.SendPacket(BasePacket.Create(CmdIds.ReviveRogueAvatarScRsp, rsp));
+    }
+}
+
 // Classic Simulated Universe enhance is the 18xx pair (obf CINMCBDCBMJ / NAHANHPHGGF); EnhanceRogueBuffCsReq/ScRsp
 // is the ChessRogue one.
 [Opcode(CmdIds.SimulatedRogueEnhanceRogueBuffCsReq)]
