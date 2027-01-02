@@ -815,6 +815,10 @@ public enum MissionFinishTypeEnum
     RealityShowBuffNum = 470011,
     RealityShowResult = 470012,
     RealityShowAllResult = 470013,
+    // Server-local numbers: the 4.8 FinishTypeConfig / SubMission / FinishWay tables name these finish types,
+    // and resources are matched by name, so no client-dump number is needed for them.
+    CakeCatchOpenBox = 490006,
+    CakeCatchSearchCake = 490007,
     LeaveRegion = 5,
     DiceCombatFinishPVEStage = 400000
 }
