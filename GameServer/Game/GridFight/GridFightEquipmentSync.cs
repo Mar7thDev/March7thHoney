@@ -167,6 +167,11 @@ public sealed partial class GridFightManager
         result.EffectParamList.Add(use.ItemId);
         AppendConsumableChange(result, use.InventoryChange);
         AppendEquipmentChanges(result, use.RemovedEquipments, use.AddedEquipments);
+        if (use.UpdatedEquipments.Count > 0)
+            result.UpdateDynamicList.Add(new GridFightSyncData
+            {
+                UpdateGameItemInfo = BuildEquipmentItems(use.UpdatedEquipments),
+            });
         AppendPendingTrackedAutoEquipRoles(result);
         foreach (var role in use.UpdatedRoles.Distinct())
             result.UpdateDynamicList.Add(new GridFightSyncData { UpdateRoleInfo = BuildRole(role) });
@@ -215,15 +220,23 @@ public sealed partial class GridFightManager
         GridFightRecommendEquipmentSelectionResult selection)
     {
         var notify = new GridFightSyncUpdateResultScNotify();
-        if (Session == null || !selection.Success || selection.Equipment == null) return notify;
+        if (Session == null || !selection.Success) return notify;
         var addResult = new GridFightSyncResultData
         {
             UpdateSource = GridFightUpdateSrcType.KgridFightSrcUseConsumable,
         };
-        addResult.UpdateDynamicList.Add(new GridFightSyncData
+        if (selection.AhaDelightApplication is { } ahaDelightApp)
         {
-            AddGameItemInfo = BuildEquipmentItems([selection.Equipment]),
-        });
+            AppendRewardApplication(addResult, ahaDelightApp);
+        }
+        else if (selection.Equipment != null)
+        {
+            addResult.UpdateDynamicList.Add(new GridFightSyncData
+            {
+                AddGameItemInfo = BuildEquipmentItems([selection.Equipment]),
+            });
+        }
+        else return notify;
         AppendPendingTrackedAutoEquipRoles(addResult);
         notify.ResultList.Add(addResult);
 
@@ -241,7 +254,7 @@ public sealed partial class GridFightManager
         return notify;
     }
 
-    private static GridFightGameItemSyncInfo BuildEquipmentItems(
+    private GridFightGameItemSyncInfo BuildEquipmentItems(
         IEnumerable<GridFightEquipmentState> equipments)
     {
         var items = new GridFightGameItemSyncInfo();
@@ -249,7 +262,7 @@ public sealed partial class GridFightManager
         return items;
     }
 
-    private static void AppendEquipmentChanges(
+    private void AppendEquipmentChanges(
         GridFightSyncResultData result,
         IReadOnlyList<GridFightEquipmentState> removed,
         IReadOnlyList<GridFightEquipmentState> added)

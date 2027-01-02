@@ -37,6 +37,10 @@ public sealed partial class GridFightSession
             buff.DynamicValues["#ADF_1"] = 10;
             buff.DynamicValues["#ADF_2"] = 3;
         }
+        // Aha shop next-battle buffs (GridFightEhanceMazebuff 35800301..35800499).
+        foreach (var (buffKey, count) in _investmentNodeCounters)
+            if (count > 0 && buffKey is >= 35800301u and <= 35800499u)
+                AddRaw(buffKey);
         return buffs;
 
         MazeBuff? Add(int id)
@@ -45,6 +49,12 @@ public sealed partial class GridFightSession
             var buff = new MazeBuff(id, 1, -1) { WaveFlag = -1, IncludeOwnerInTargetList = false };
             buffs.Add(buff);
             return buff;
+        }
+
+        void AddRaw(uint id)
+        {
+            if (!GameData.MazeBuffData.ContainsKey((int)(id * 10 + 1))) return;
+            buffs.Add(new MazeBuff((int)id, 1, -1) { WaveFlag = -1, IncludeOwnerInTargetList = false });
         }
     }
 }

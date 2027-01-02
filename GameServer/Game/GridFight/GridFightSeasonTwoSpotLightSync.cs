@@ -50,7 +50,7 @@ public sealed partial class GridFightManager
                 INHGPDPNILL = unlock,
             };
         }
-        foreach (var (itemId, traitId, roleIds) in session.GetAhaUltraTraitGrants())
+        foreach (var (itemId, traitId, roleIds) in session.GetAhaTraitGrants())
         {
             var unlock = new HEHOBDGMMJM { TraitId = traitId };
             unlock.GridFightAvatarList.Add(roleIds);

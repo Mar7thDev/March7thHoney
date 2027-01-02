@@ -253,6 +253,8 @@ public partial class GridFightRunSnapshot
     // Zero in older saves means no fate decision and no role awaiting a choice.
     public uint FireflyDecision { get; set; }
     public uint FireflyCandidateUid { get; set; }
+    // Appended for Aha / AhaEquipment / PrayQuests; null in older saves.
+    public GridFightExtensionSnapshot? Extension { get; set; }
 }
 
 [MemoryPackable]
@@ -277,6 +279,7 @@ public partial class GridFightEquipmentSnapshot
     public bool IsLocked { get; set; }
     // Appended: older snapshots read as permanent items.
     public bool IsTemporary { get; set; }
+    public bool IsElationEquipment { get; set; }
 }
 
 [MemoryPackable]
@@ -312,6 +315,8 @@ public partial class GridFightShopSlotSnapshot
     public uint Star { get; set; }
     public uint Price { get; set; }
     public bool SoldOut { get; set; }
+    public uint ElationItemId { get; set; }
+    public uint ElationGoodsId { get; set; }
 }
 
 [MemoryPackable]
@@ -546,6 +551,7 @@ public partial class GridFightElationSlotSnapshot
 {
     public uint PresetEquipmentId { get; set; }
     public uint EquipmentUniqueId { get; set; }
+    public bool PresetGranted { get; set; }
 }
 
 [MemoryPackable]
@@ -572,4 +578,45 @@ public partial class GridFightSpotLightSnapshot
     public uint RoleId { get; set; }
     public uint RoleUniqueId { get; set; }
     public bool IsLoss { get; set; }
+}
+
+[MemoryPackable]
+public partial class GridFightPrayQuestSnapshot
+{
+    public uint QuestId { get; set; }
+    public uint Progress { get; set; }
+    public uint TargetProgress { get; set; }
+    public uint Status { get; set; }
+    public uint RewardOrbId { get; set; }
+    public uint PrayType { get; set; }
+}
+
+[MemoryPackable]
+public partial class GridFightElationReforgeSnapshot
+{
+    public uint TargetEquipmentUniqueId { get; set; }
+    public uint GroupId { get; set; }
+    public uint TargetValue { get; set; }
+    public uint Location { get; set; }
+    public uint LocationId { get; set; }
+}
+
+[MemoryPackable]
+public partial class GridFightExtensionSnapshot
+{
+    public List<uint> AhaPurchasedTraitIds { get; set; } = [];
+    public List<GridFightPrayQuestSnapshot> PrayQuests { get; set; } = [];
+    public GridFightElationReforgeSnapshot? ElationReforge { get; set; }
+
+    [MemoryPackOnDeserialized]
+    private void OnDeserialized()
+    {
+        EnsureCollections();
+    }
+
+    public void EnsureCollections()
+    {
+        AhaPurchasedTraitIds ??= [];
+        PrayQuests ??= [];
+    }
 }

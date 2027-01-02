@@ -139,6 +139,8 @@ public sealed partial class GridFightSession
                 var application = ApplySeasonTwoRewards(gift);
                 if (application.Success) changes.Merge(application);
             }
+            if (PetPalEffectId is 108001 or 108002 or 108003)
+                AcceptPetPalPrayQuest(PetPalEffectId);
         }
         foreach (var equipmentId in _petPalPendingEquipment)
             if (TryAddEquipment(equipmentId, out var equipment))

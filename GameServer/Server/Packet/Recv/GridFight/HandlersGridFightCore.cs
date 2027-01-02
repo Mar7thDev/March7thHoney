@@ -354,10 +354,28 @@ public sealed class HandlerGridFightHandlePendingActionCsReq : GridFightHandler<
             }
             case GridFightHandlePendingActionCsReq.FGLIODAJFMLOneofCase.OKPMJOCEKBC:
             {
-                // Ultra block of the 3-star 7-cost Aha (星神★阿哈): the confirm applies both GridFightAhaMaxStar rows
-                // (幻月之主, 欢愉之主).
-                var finished = session.ConfirmAhaUltra(queue);
-                if (finished != 0) sync = manager.BuildSpotLightSync(null, finished);
+                // Ultra block of the 3-star 7-cost Aha: confirm grants Moon Game and Elation plus rewards.
+                var finished = session.ConfirmAhaUltra(queue, out var ahaRewards);
+                if (finished != 0)
+                    sync = manager.BuildSeasonTwoSelectionSync(GridFightSession.AhaTraitId, 0, finished, ahaRewards);
+                break;
+            }
+            case GridFightHandlePendingActionCsReq.FGLIODAJFMLOneofCase.KDGAJCHDFOK:
+            {
+                var reforge = session.CompleteElationEquipmentReforge(
+                    queue, request.KDGAJCHDFOK.OBPJLMEMFHA, out var finished);
+                if (reforge.Success && finished != 0)
+                {
+                    sync = manager.BuildConsumableUseSync(reforge);
+                    var finish = new GridFightSyncResultData();
+                    finish.UpdateDynamicList.Add(new GridFightSyncData { FinishPendingActionPos = finished });
+                    finish.UpdateDynamicList.Add(new GridFightSyncData { LockInfo = new GridFightLockInfo() });
+                    sync.ResultList.Insert(0, finish);
+                    await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(sync));
+                    await SendResponse(connection, queue, true);
+                    await manager.RecordGuideEvent(MissionFinishTypeEnum.GridFightUseConsumable, param: (int)reforge.ItemId);
+                    return true;
+                }
                 break;
             }
             case GridFightHandlePendingActionCsReq.FGLIODAJFMLOneofCase.FKEAHOKGDPO:
@@ -474,6 +492,20 @@ public sealed class HandlerGridFightBuyGoodsCsReq : GridFightHandler<GridFightBu
         var indices = request.BuyAll
             ? manager.Session?.Shop.Where(slot => !slot.SoldOut).Select(slot => slot.Index).ToList() ?? []
             : request.GoodsIndexList.ToList();
+        if (manager.Session?.IsElationEquipmentPurchase(indices) == true)
+        {
+            var purchases = manager.Session.BuyElationEquipment(indices);
+            if (purchases.Count > 0)
+                await connection.SendPacket(new PacketGridFightSyncUpdateResultScNotify(
+                    manager.BuildElationEquipmentPurchaseSync(indices, purchases)));
+            var elationResponse = new GridFightBuyGoodsScRsp
+            {
+                Retcode = purchases.Count == indices.Count ? 0 : (uint)Retcode.RetFail,
+            };
+            elationResponse.GoodsIndexList.Add(indices);
+            await connection.SendPacket(BasePacket.Create(CmdIds.GridFightBuyGoodsScRsp, elationResponse));
+            return;
+        }
         if (manager.Session?.IsSpecialGoodsPurchase(indices) == true)
         {
             var purchases = manager.Session.BuySpecialGoods(indices);

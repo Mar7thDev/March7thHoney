@@ -63,7 +63,7 @@ public sealed class GridFightEquipmentState
 {
     public uint UniqueId { get; init; }
     public uint EquipmentId { get; init; }
-    public uint Source { get; init; }
+    public uint Source { get; set; }
     public bool IsLocked { get; set; }
 
     /// <summary>
@@ -74,6 +74,9 @@ public sealed class GridFightEquipmentState
 
     /// <summary>Held by an NPC (IsLocked) or bond-granted (IsTemporary): not an ordinary item of the player.</summary>
     public bool IsRestricted => IsLocked || IsTemporary;
+
+    /// <summary>True for equipment belonging to the Aha / Elation equipment pool.</summary>
+    public bool IsElationEquipment { get; set; }
 }
 
 public sealed class GridFightOrbState
@@ -97,6 +100,8 @@ public sealed class GridFightShopSlot
     public uint Star { get; init; } = 1;
     public uint Price { get; set; }
     public bool SoldOut { get; set; }
+    public uint ElationItemId { get; set; }
+    public uint ElationGoodsId { get; set; }
 }
 
 public sealed record GridFightSessionChange(
@@ -734,11 +739,92 @@ public sealed partial class GridFightSession
             _temporarilyUnlockedRestrictedRoleIds.Add(roleId);
     }
 
+    private uint AllocateEntityUniqueId() => _nextEntityUniqueId++;
+
+    internal bool IsEquipmentWornByRole(uint uniqueId) => FindEquipmentWearer(uniqueId) != null;
+
+    private uint EffectiveBenchMaxPosition => 13u + _catalog.BenchSize + _catalog.BenchOverflowSize;
+
+    private static (uint Avatar, uint Role) DeploymentKey(uint roleId)
+    {
+        var avatar = GameData.GridFightRoleBasicInfoData.GetValueOrDefault(roleId)?.AvatarID ?? 0;
+        return (avatar, avatar == 0 ? roleId : 0u);
+    }
+
+    private uint ResolveMergeBaseRoleId(uint roleId)
+    {
+        var switchGroup = _catalog.RoleSwitchGroups.FirstOrDefault(group => group.RoleIdList.Contains(roleId));
+        return switchGroup?.BaseRoleId ?? RoleForThisRun(roleId);
+    }
+
+    private bool CanCreateRole(uint roleId, uint star)
+    {
+        roleId = RoleForThisRun(roleId);
+        return GameData.GridFightRoleBasicInfoData.TryGetValue(roleId, out var basic) &&
+               basic.SeasonID == Season &&
+               (!basic.UsesNativeSkillOverrides || basic.IsFakeAvatar || GameData.AvatarConfigData.ContainsKey((int)basic.AvatarID)) &&
+               GameData.GridFightRoleStarData.ContainsKey(roleId << 4 | star);
+    }
+
+    private List<GridFightRoleBasicInfoExcel> GetDynamicRoleCandidatesByCost(
+        uint rarity,
+        IReadOnlySet<uint>? excluded = null)
+    {
+        return _catalog.RolePool
+            .Where(role => role.Rarity == rarity &&
+                           IsRestrictedRoleUnlockedForRun(role.ID) &&
+                           (excluded == null || !excluded.Contains(role.ID)))
+            .ToList();
+    }
+
+    private bool IsEligibleBenchTransformRole(GridFightRoleState role, bool excludeAha) =>
+        IsBenchPosition(role.Position) &&
+        !IsPopulationFreeRole(role) &&
+        (!excludeAha || !IsAhaRole(role.RoleId));
+
+    private bool CanCopyRoleTriggerFullBenchMerge(uint roleId, uint star)
+    {
+        if (IsSeasonTwoRules && IsAhaRole(roleId) && roleId != AhaSevenCostRoleId) return false;
+        var switchGroup = _catalog.RoleSwitchGroups.FirstOrDefault(group => group.RoleIdList.Contains(roleId));
+        var mergeRoleIds = switchGroup?.RoleIdList.ToHashSet() ?? [roleId];
+        var starRoleId = switchGroup?.BaseRoleId ?? roleId;
+        return GameData.GridFightRoleStarData.ContainsKey(starRoleId << 4 | (star + 1)) &&
+               Roles.Count(role => mergeRoleIds.Contains(role.RoleId) && !IsPopulationFreeRole(role) && role.Star == star) >= 2;
+    }
+
+    private void UnequipInvalidEquipmentAfterRoleTransform(GridFightRoleState role)
+    {
+        foreach (var eqUid in role.EquippedEquipmentUniqueIds.ToList())
+        {
+            var equipment = Equipments.FirstOrDefault(item => item.UniqueId == eqUid);
+            if (equipment == null) continue;
+            role.EquippedEquipmentUniqueIds.Remove(eqUid);
+            if (!CanDress(role, equipment)) continue;
+            role.EquippedEquipmentUniqueIds.Add(eqUid);
+        }
+    }
+
+    private GridFightShopSlot CreateRoleShopSlot(uint index, uint roleId, uint fixedStar = 0)
+    {
+        var resolvedId = RoleForThisRun(roleId);
+        var star = fixedStar > 0 ? fixedStar : ResolveMarketVitalityStar(resolvedId);
+        return new GridFightShopSlot
+        {
+            Index = index,
+            RoleId = resolvedId,
+            Star = star,
+            Price = _catalog.GetBuyPrice(resolvedId, star),
+        };
+    }
+
     private bool TryResolveOrbRewardsForCurrentRun(
         uint orbItemId,
         out IReadOnlyList<GridFightRewardEntry> rewards)
     {
         rewards = [];
+
+        if (TryResolveAhaMatryoshkaOrb(orbItemId, out rewards))
+            return true;
 
         // Portal 109 talent recruitment is an investment-environment grant and intentionally
         // bypasses the automatic-source restricted-role filter. FinalizeRoleAcquisition() will
@@ -771,7 +857,10 @@ public sealed partial class GridFightSession
         return false;
     }
 
-    public bool TryAddRole(uint roleId, uint star, out GridFightRoleAcquisitionResult acquisition)
+    public bool TryAddRole(uint roleId, uint star, out GridFightRoleAcquisitionResult acquisition) =>
+        TryAddRole(roleId, star, out acquisition, allowUnplacedOverride: false);
+
+    private bool TryAddRole(uint roleId, uint star, out GridFightRoleAcquisitionResult acquisition, bool allowUnplacedOverride)
     {
         acquisition = GridFightRoleAcquisitionResult.Failed;
         roleId = RoleForThisRun(roleId);
@@ -781,12 +870,14 @@ public sealed partial class GridFightSession
             !GameData.GridFightRoleStarData.ContainsKey(roleId << 4 | star))
             return false;
 
+        var pos = GetFreeBenchPosition();
+        if (pos == 0 && !allowUnplacedOverride && !CanCopyRoleTriggerFullBenchMerge(roleId, star)) return false;
         var role = new GridFightRoleState
         {
             UniqueId = _nextEntityUniqueId++,
             RoleId = roleId,
             Star = star,
-            Position = GetFreeBenchPosition(),
+            Position = pos,
         };
         Roles.Add(role);
         RecalculateRoleSwitches();
@@ -1042,6 +1133,7 @@ public sealed partial class GridFightSession
                 UniqueId = equipment.UniqueId,
                 EquipmentId = equipment.EquipmentId,
                 Source = equipment.Source,
+                IsElationEquipment = equipment.IsElationEquipment,
                 IsLocked = equipment.IsLocked,
                 IsTemporary = equipment.IsTemporary,
             }).ToList(),
@@ -1071,6 +1163,8 @@ public sealed partial class GridFightSession
                 Star = slot.Star,
                 Price = slot.Price,
                 SoldOut = slot.SoldOut,
+                ElationItemId = slot.ElationItemId,
+                ElationGoodsId = slot.ElationGoodsId,
             }).ToList(),
             _spentGoldThisNode,
             new Dictionary<uint, uint>(_investmentNodeCounters),
@@ -1251,7 +1345,8 @@ public sealed partial class GridFightSession
     private GridFightRewardApplication ApplyRewards(
         IReadOnlyList<GridFightRewardEntry> rewards,
         uint sourceUniqueId = 0,
-        uint sourceItemId = 0)
+        uint sourceItemId = 0,
+        bool allowUnplacedOverride = false)
     {
         var application = new GridFightRewardApplication
         {
@@ -1278,7 +1373,7 @@ public sealed partial class GridFightSession
                 case GridFightBonusTypeEnum.SpecificAvatar:
                     for (var index = 0u; index < reward.Count; index++)
                     {
-                        if (!TryAddRole(reward.ItemId, reward.RoleStar == 0 ? 1 : reward.RoleStar, out var acquisition))
+                        if (!TryAddRole(reward.ItemId, reward.RoleStar == 0 ? 1 : reward.RoleStar, out var acquisition, allowUnplacedOverride))
                             return new GridFightRewardApplication();
                         application.RoleAcquisitions.Add(acquisition);
                     }
@@ -1319,7 +1414,7 @@ public sealed partial class GridFightSession
                     {
                         for (var index = 0u; index < reward.Count; index++)
                         {
-                            if (!TryAddForgeItem(reward.ItemId, out var forgeItem))
+                            if (!TryAddForgeItem(reward.ItemId, out var forgeItem, allowUnplacedOverride))
                                 return new GridFightRewardApplication();
                             application.AddedForgeItems.Add(forgeItem);
                         }
@@ -1347,12 +1442,12 @@ public sealed partial class GridFightSession
         return application;
     }
 
-    private bool TryAddForgeItem(uint forgeItemId, out GridFightForgeItemState forgeItem)
+    private bool TryAddForgeItem(uint forgeItemId, out GridFightForgeItemState forgeItem, bool allowUnplacedOverride = false)
     {
         forgeItem = null!;
         var choices = _catalog.RollForgeEquipment(forgeItemId);
         var position = GetFreeBenchPosition();
-        if (choices.Count == 0 || position == 0) return false;
+        if (choices.Count == 0 || (position == 0 && !allowUnplacedOverride)) return false;
         forgeItem = new GridFightForgeItemState
         {
             UniqueId = _nextEntityUniqueId++,
@@ -1423,7 +1518,7 @@ public sealed partial class GridFightSession
         if (Phase != GridFightSessionPhase.Preparing || HasBlockingPendingSelection || indices.Count == 0 || indices.Distinct().Count() != indices.Count)
             return GridFightRoleAcquisitionResult.Failed;
         var slots = indices.Select(index => Shop.FirstOrDefault(slot => slot.Index == index)).ToList();
-        if (slots.Any(slot => slot == null || slot.SoldOut || slot.SpecialGoodsId != 0))
+        if (slots.Any(slot => slot == null || slot.SoldOut || slot.SpecialGoodsId != 0 || slot.ElationItemId != 0))
             return GridFightRoleAcquisitionResult.Failed;
         var cost = slots.OfType<GridFightShopSlot>().Aggregate(0UL, (sum, slot) => sum + slot.Price);
         if (cost > Gold) return GridFightRoleAcquisitionResult.Failed;
@@ -1445,6 +1540,7 @@ public sealed partial class GridFightSession
             Roles.Add(role);
             acquiredRoles.Add(role);
             mergeSteps.AddRange(MergeRoles(role.RoleId));
+            OnAhaShopRolePurchased(slot, acquiredRoles, mergeSteps);
         }
         OnEconomyPurchase(slots.OfType<GridFightShopSlot>());
         RecalculateRoleSwitches();
@@ -1739,9 +1835,14 @@ public sealed partial class GridFightSession
             (isPerfectFinish || progressPercent >= penaltyRule.ThresholdPosition))
             GrantEncounterReward(battlePlan);
         var defeated = LineupHp == 0;
+        var foughtQuality = nodeType == GridFightNodeTypeEnum.EliteBranch
+            ? EncounterOptions.FirstOrDefault(option => ReferenceEquals(option.BattlePlan, battlePlan))?.Quality ?? 0
+            : 0;
+        OnAhaBattleSettledCore(isPerfectFinish, nodeType);
         var routeAdvanced = !defeated && AdvanceToNextNode();
         BattlesFinished++;
         LastBattleStatistics = statistics;
+        NotifyPrayQuestsBattleResolved(defeated, isPerfectFinish, nodeType, foughtQuality);
         ApplyDiceEquipmentRefills();
         if (defeated)
         {
@@ -1904,7 +2005,7 @@ public sealed partial class GridFightSession
         return true;
     }
 
-    public bool RefreshShop(bool chargeGold)
+    public bool RefreshShop(bool chargeGold, uint fixedStar = 0, bool ignoreLock = false)
     {
         if (chargeGold &&
             (Phase != GridFightSessionPhase.Preparing ||
@@ -1912,7 +2013,7 @@ public sealed partial class GridFightSession
              // Cyrene's poem shop must be bought out first; Aha goods are ordinary slots.
              Shop.Any(slot => slot.SpecialGoodsId != 0 && !IsAhaGoods(slot.SpecialGoodsId) && !slot.SoldOut)))
             return false;
-        if (!chargeGold && _shopLocked && Shop.Count > 0) return true;
+        if (!chargeGold && !ignoreLock && _shopLocked && Shop.Count > 0) return true;
         if (chargeGold)
         {
             var paidWithGold = !TryConsumeFreeShopRefresh();
@@ -1921,6 +2022,7 @@ public sealed partial class GridFightSession
             ApplyAstropolisRefreshBonus();
             OnPortalShopRefreshed(paidWithGold);
             OnSpotLightShopRefreshed();
+            NotifyPrayQuestsShopRefresh();
             if (paidWithGold && ActiveInvestmentIds.Contains(301601)) AddPlayerExp(2);
         }
         var procurementRoles = chargeGold ? RollProcurementShop() : null;
@@ -1933,10 +2035,11 @@ public sealed partial class GridFightSession
             boostedTraitId,
             ConceptStockShopWeightMultiplier,
             _temporarilyUnlockedRestrictedRoleIds,
-            GetMaxStarExcludedRoleIds());
+            GetMaxStarExcludedRoleIds(),
+            CurrentAhaShopRoleId);
         for (var index = 0; index < roles.Count; index++)
         {
-            var star = ResolveMarketVitalityStar(roles[index].ID);
+            var star = fixedStar > 0 ? fixedStar : ResolveMarketVitalityStar(roles[index].ID);
             Shop.Add(new GridFightShopSlot
             {
                 Index = (uint)index,
@@ -1945,7 +2048,13 @@ public sealed partial class GridFightSession
                 Price = _catalog.GetBuyPrice(roles[index].ID, star),
             });
         }
-        if (procurementRoles == null) ApplyAhaShopGlance();
+        if (procurementRoles == null)
+        {
+            if (chargeGold) ApplyAhaNextRefreshShopGuarantee();
+            else ApplyAhaNodeShopRarityUpgrade();
+            ApplyAhaShopGlance();
+            ApplyElationEquipmentShopOffer();
+        }
         return true;
     }
 
@@ -2046,7 +2155,11 @@ public sealed partial class GridFightSession
                 .OrderBy(grouping => grouping.Key)
                 .FirstOrDefault(grouping => grouping.Count() >= 3 &&
                     GameData.GridFightRoleStarData.ContainsKey(starRoleId << 4 | (grouping.Key + 1)));
-            if (group == null) return steps;
+            if (group == null)
+            {
+                if (steps.Count > 0) NotifyPrayQuestsRoleMerged(steps);
+                return steps;
+            }
 
             // Official merges retain an existing deployed copy's position and gear, not the third copy's.
             // Prefer foreground, background, then bench; prefer gear and then age within a position.
@@ -2183,6 +2296,8 @@ public sealed partial class GridFightSession
         OnAugmentEffectNodeEntered(previousNode);
         OnPepeCameoNodeEntered();
         OnSpotLightNodeEntered();
+        OnAhaNodeEntered();
+        NotifyPrayQuestsNodeEntered();
         RefreshShop(false);
         return true;
     }

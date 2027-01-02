@@ -718,7 +718,8 @@ public sealed class GridFightResourceCatalog
         uint boostedTraitId = 0,
         double boostedTraitWeightMultiplier = 1.0,
         IReadOnlySet<uint>? temporarilyUnlockedRoleIds = null,
-        IReadOnlySet<uint>? excludedRoleIds = null)
+        IReadOnlySet<uint>? excludedRoleIds = null,
+        uint ahaRoleId = 0)
     {
         var count = checked((int)ShopSize);
         var weights = rarityWeights?.ToList() ?? GetShopRarityWeights(level).ToList();
@@ -728,6 +729,11 @@ public sealed class GridFightResourceCatalog
             silverWolfRoleId == 0 ||
             !GridFightSpecialFeatures.IsSilverWolfLv999Role(role.ID) ||
             role.ID == silverWolfRoleId;
+
+        bool IsAllowedAhaRole(GridFightRoleBasicInfoExcel role) =>
+            ahaRoleId == 0 ||
+            (role.ID != AhaSevenCostRoleId && !AhaGrowthRoleIds.Contains(role.ID)) ||
+            role.ID == ahaRoleId;
 
         var shopPool = RolePool
             .Where(role => IsRestrictedRoleAllowed(role.ID, temporarilyUnlockedRoleIds))
@@ -741,7 +747,15 @@ public sealed class GridFightResourceCatalog
             !GameData.GridFightModuleBanRoleData.Any(row =>
                 row.ModuleId == ContentModuleId && row.RoleId == silverWolfRoleId))
             shopPool.Add(silverWolf);
-        var allowedPool = shopPool.Where(IsAllowedSilverWolfRole).ToList();
+        // Upgraded Aha tiers (5-cost / 7-cost) swap into the shop pool once reached.
+        if (ahaRoleId != 0 && excludedRoleIds?.Contains(ahaRoleId) != true &&
+            !shopPool.Any(role => role.ID == ahaRoleId) &&
+            GameData.GridFightRoleBasicInfoData.TryGetValue(ahaRoleId, out var ahaRole) &&
+            ahaRole.IsInPool && ahaRole.SeasonID == CurrentSeason &&
+            !GameData.GridFightModuleBanRoleData.Any(row =>
+                row.ModuleId == ContentModuleId && row.RoleId == ahaRoleId))
+            shopPool.Add(ahaRole);
+        var allowedPool = shopPool.Where(IsAllowedSilverWolfRole).Where(IsAllowedAhaRole).ToList();
         if (allowedPool.Count == 0) return [];
 
         var result = new List<GridFightRoleBasicInfoExcel>(count);

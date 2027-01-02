@@ -41,6 +41,7 @@ public sealed partial class GridFightSession
         nameof(_updatedDiceRoles),
         nameof(_spotLightsRebound),
         nameof(_pendingPamKingUnlock),
+        nameof(_pendingPrayQuestUpdates),
     };
 
     public GridFightRunSnapshot CaptureSnapshot()
@@ -126,6 +127,8 @@ public sealed partial class GridFightSession
                 Star = slot.Star,
                 Price = slot.Price,
                 SoldOut = slot.SoldOut,
+                ElationItemId = slot.ElationItemId,
+                ElationGoodsId = slot.ElationGoodsId,
             }).ToList(),
             HasCyreneCombatEnhancement = HasCyreneCombatEnhancement,
             HackConsole = HackConsole == null
@@ -331,6 +334,7 @@ public sealed partial class GridFightSession
             {
                 PresetEquipmentId = slot.PresetEquipmentId,
                 EquipmentUniqueId = slot.EquipmentUniqueId,
+                PresetGranted = slot.PresetGranted,
             }).ToList(),
             ChimeraEnergy = _chimeraEnergy,
             Chimeras = _chimeras.Select(chimera => new GridFightChimeraSnapshot
@@ -421,6 +425,29 @@ public sealed partial class GridFightSession
             BonusInvestmentRerolls = _bonusInvestmentRerolls,
             BonusInvestmentReturnPhase = (int)_bonusInvestmentReturnPhase,
             OwlbertNpcs = _owlbertNpcs.Select(CaptureNpc).ToList(),
+            Extension = new GridFightExtensionSnapshot
+            {
+                AhaPurchasedTraitIds = _ahaPurchasedTraitIds.Order().ToList(),
+                PrayQuests = _prayQuests.Select(quest => new GridFightPrayQuestSnapshot
+                {
+                    QuestId = quest.QuestId,
+                    Progress = quest.Progress,
+                    TargetProgress = quest.TargetProgress,
+                    Status = quest.Status,
+                    RewardOrbId = quest.RewardOrbId,
+                    PrayType = quest.PrayType,
+                }).ToList(),
+                ElationReforge = _elationReforge == null
+                    ? null
+                    : new GridFightElationReforgeSnapshot
+                    {
+                        TargetEquipmentUniqueId = _elationReforge.TargetEquipmentUniqueId,
+                        GroupId = _elationReforge.GroupId,
+                        TargetValue = _elationReforge.TargetValue,
+                        Location = (uint)_elationReforge.Location,
+                        LocationId = _elationReforge.LocationId,
+                    },
+            },
         };
     }
 
@@ -489,6 +516,8 @@ public sealed partial class GridFightSession
                 Star = slot.Star,
                 Price = slot.Price,
                 SoldOut = slot.SoldOut,
+                ElationItemId = slot.ElationItemId,
+                ElationGoodsId = slot.ElationGoodsId,
             });
 
         Phase = (GridFightSessionPhase)s.Phase;
@@ -715,6 +744,7 @@ public sealed partial class GridFightSession
         {
             PresetEquipmentId = slot.PresetEquipmentId,
             EquipmentUniqueId = slot.EquipmentUniqueId,
+            PresetGranted = slot.PresetGranted,
         }));
         _chimeraEnergy = s.ChimeraEnergy;
         _chimeras.AddRange(s.Chimeras.Select(chimera => new GridFightChimeraState
@@ -802,6 +832,31 @@ public sealed partial class GridFightSession
             InitializeOwlbert(augmentId);
         _owlbertArrivals.Clear();
         _augmentSelectionEffects.Clear(); // Reconnect sends the resulting full inventory/team snapshot.
+        RestoreElationEquipmentOwnership();
+        var ext = s.Extension;
+        ext?.EnsureCollections();
+        if (ext != null)
+        {
+            foreach (var traitId in ext.AhaPurchasedTraitIds)
+                _ahaPurchasedTraitIds.Add(traitId);
+            foreach (var quest in ext.PrayQuests)
+                _prayQuests.Add(new GridFightPrayQuestState
+                {
+                    QuestId = quest.QuestId,
+                    Progress = quest.Progress,
+                    TargetProgress = quest.TargetProgress,
+                    Status = quest.Status,
+                    RewardOrbId = quest.RewardOrbId,
+                    PrayType = quest.PrayType,
+                });
+            if (ext.ElationReforge is { } reforge && reforge.TargetEquipmentUniqueId != 0)
+                _elationReforge = new GridFightElationReforgeState(
+                    reforge.TargetEquipmentUniqueId,
+                    reforge.GroupId,
+                    reforge.TargetValue,
+                    (GridFightElationEquipmentLocation)reforge.Location,
+                    reforge.LocationId);
+        }
     }
 
     private static GridFightUIntPairSnapshot Pair(uint first, uint second) => new() { First = first, Second = second };
@@ -824,6 +879,7 @@ public sealed partial class GridFightSession
         Source = equipment.Source,
         IsLocked = equipment.IsLocked,
         IsTemporary = equipment.IsTemporary,
+        IsElationEquipment = equipment.IsElationEquipment,
     };
 
     private static GridFightOrbSnapshot CaptureOrb(GridFightOrbState orb) => new()
@@ -959,6 +1015,7 @@ public sealed partial class GridFightSession
             Source = equipment.Source,
             IsLocked = equipment.IsLocked,
             IsTemporary = equipment.IsTemporary,
+            IsElationEquipment = equipment.IsElationEquipment,
         };
         pool[equipment.UniqueId] = state;
         return state;

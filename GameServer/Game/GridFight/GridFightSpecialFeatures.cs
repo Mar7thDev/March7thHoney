@@ -33,15 +33,20 @@ public sealed class GridFightRewardApplication
     public List<GridFightRewardEntry> Drops { get; } = [];
     public List<GridFightRoleAcquisitionResult> RoleAcquisitions { get; } = [];
     public List<GridFightEquipmentState> AddedEquipments { get; } = [];
+    public List<GridFightEquipmentState> RemovedEquipments { get; } = [];
+    public List<GridFightEquipmentState> UpdatedEquipments { get; } = [];
+    public List<uint> RemovedRoleUniqueIds { get; } = [];
     public List<GridFightConsumableChange> ConsumableChanges { get; } = [];
     public List<GridFightOrbState> AddedOrbs { get; } = [];
     public List<GridFightForgeItemState> AddedForgeItems { get; } = [];
+    public List<GridFightForgeItemState> UpdatedForgeItems { get; } = [];
 }
 
 public sealed record GridFightConsumableChange(
     GridFightConsumableState Consumable,
     bool IsNew,
-    uint StackDelta);
+    uint StackDelta,
+    bool IsRemoved = false);
 
 public sealed class GridFightForgeItemState
 {
@@ -63,6 +68,12 @@ public sealed class GridFightHackConsoleState
 public sealed record GridFightSpecialGoodsPurchaseResult(
     uint GoodsIndex,
     uint SpecialGoodsId,
+    GridFightRewardApplication Application);
+
+public sealed record GridFightElationEquipmentPurchaseResult(
+    uint GoodsIndex,
+    uint ItemId,
+    uint ElationGoodsId,
     GridFightRewardApplication Application);
 
 public sealed record GridFightTraitEnhanceActivationResult(

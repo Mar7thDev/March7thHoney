@@ -21,6 +21,7 @@ public enum GridFightSeasonTwoPendingKind
     SpotLightSelect,
     AhaUltra,
     FireflyFate,
+    ElationReforge,
 }
 
 public sealed record GridFightSeasonTwoPendingState(
@@ -216,6 +217,9 @@ public sealed partial class GridFightSession
             traits.Add(MoonGameTraitId);
             traits.Add(ElationTraitId);
         }
+        if (IsAhaRole(role.RoleId))
+            foreach (var traitId in _ahaPurchasedTraitIds)
+                traits.Add(traitId);
         AddSpotLightGrantedTraitIds(role, traits);
         if (!traits.Contains(RangerTraitId) && IsBaseTraitOnBoard(RangerTraitId) &&
             ResolveRangerRoleIds().Contains(role.RoleId))
@@ -251,7 +255,10 @@ public sealed partial class GridFightSession
             changes.UpdatedRoles.AddRange(aha.Changed);
             if (aha.Merges.Count > 0)
                 changes.RoleAcquisitions.Add(new GridFightRoleAcquisitionResult(true, [], aha.Merges, GetFinalMergedRoles(aha.Merges)));
+            if (UpgradeAhaShop(CurrentAhaShopRoleId))
+                changes.ShopChanged = true;
             GrantTemplateEquipment(changes);
+            RefreshElation(changes);
             GrantPetPalRewards(changes);
             RefreshSeasonTwoShops(changes);
             RefreshClara(changes);
@@ -415,6 +422,7 @@ public sealed partial class GridFightSession
         // The bonfire (幕后茶歇) replaces the node itself, so it opens before any trait prompt.
         if (TryStartBonfirePending(changes)) return;
         if (TryStartAhaUltraPending(changes)) return;
+        if (TryStartAhaDelightChoice(changes)) return;
         if (OfferFireflyFate(changes)) return;
         // Spotlight (主角光环) is not pushed here: the client opens it itself through 8508 (see StartSpotLightFromEnter).
         var layers = ResolveTraitLayers();

@@ -234,7 +234,10 @@ var shopRolesInSeason = true;
 for (var i = 0; i < 300; i++)
 {
     seasonShop.RefreshShop(false);
-    shopRolesInSeason &= seasonShop.Shop.All(slot => slot.SpecialGoodsId != 0 || RoleInSeason(slot.RoleId));
+    shopRolesInSeason &= seasonShop.Shop.All(slot =>
+        slot.SpecialGoodsId != 0 ||
+        (slot.ElationItemId != 0 && ItemInSeason(slot.ElationItemId)) ||
+        RoleInSeason(slot.RoleId));
 }
 Check("shop rolls only current-season roles", shopRolesInSeason);
 var supplyInSeason = Enumerable.Range(0, 100).All(_ => catalog.RollSupplyOffer(5)
@@ -715,7 +718,10 @@ for (var transition = 0; transition < 300 && !finished; transition++)
             throw new InvalidOperationException($"Unexpected route state {route.Phase}.");
     }
     routeStaysInSeason &= route.Roles.All(role => RoleInSeason(role.RoleId)) &&
-                          route.Shop.All(slot => slot.SpecialGoodsId != 0 || RoleInSeason(slot.RoleId)) &&
+                          route.Shop.All(slot =>
+                              slot.SpecialGoodsId != 0 ||
+                              (slot.ElationItemId != 0 && ItemInSeason(slot.ElationItemId)) ||
+                              RoleInSeason(slot.RoleId)) &&
                           route.Equipments.All(item => item.EquipmentId >= 990000 || ItemInSeason(item.EquipmentId));
 }
 Check("full route reaches final boss settlement", finished && battleCount > 10);

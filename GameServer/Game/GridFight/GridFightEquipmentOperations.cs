@@ -45,12 +45,15 @@ public sealed record GridFightConsumableUseResult(
     public static GridFightConsumableUseResult Failed { get; } =
         new(false, 0, GridFightConsumeTypeEnum.Remove, null, [], [], [], null, false, false);
     public uint TargetRoleUniqueId { get; init; }
+    public IReadOnlyList<GridFightEquipmentState> UpdatedEquipments { get; init; } = [];
+    public bool ElationReforgeStarted { get; init; }
 }
 
 public sealed record GridFightRecommendEquipmentSelectionResult(
     bool Success,
     uint FinishedQueuePosition,
-    GridFightEquipmentState? Equipment)
+    GridFightEquipmentState? Equipment,
+    GridFightRewardApplication? AhaDelightApplication = null)
 {
     public static GridFightRecommendEquipmentSelectionResult Failed { get; } = new(false, 0, null);
 }
@@ -74,8 +77,11 @@ public sealed partial class GridFightSession
         if (!CanModifyEquipment()) return GridFightEquipDressResult.Failed;
         var role = Roles.FirstOrDefault(candidate => candidate.UniqueId == roleUniqueId);
         var equipment = Equipments.FirstOrDefault(candidate => candidate.UniqueId == equipmentUniqueId);
+        var wasOnAha = IsEquipmentOnAha(equipmentUniqueId);
         if (role == null || equipment == null || equipment.IsLocked ||
-            role.EquippedEquipmentUniqueIds.Contains(equipmentUniqueId) || IsEquipmentOnAha(equipmentUniqueId))
+            role.EquippedEquipmentUniqueIds.Contains(equipmentUniqueId) ||
+            ((equipment.IsElationEquipment || equipment.Source == ElationEquipmentSource || wasOnAha) &&
+             !CanTransferElationEquipment))
             return GridFightEquipDressResult.Failed;
         var previousWearer = FindEquipmentWearer(equipmentUniqueId);
         if (!CanDress(role, equipment)) return GridFightEquipDressResult.Failed;
@@ -97,6 +103,7 @@ public sealed partial class GridFightSession
         }
         foreach (var replaced in replacedImplants)
             role.EquippedEquipmentUniqueIds.Remove(replaced.UniqueId);
+        ReleaseElationEquipment(equipment);
         role.EquippedEquipmentUniqueIds.Add(equipmentUniqueId);
         if (!updatedRoles.Contains(role)) updatedRoles.Add(role);
 
@@ -128,8 +135,12 @@ public sealed partial class GridFightSession
             .Select(uniqueId => Equipments.FirstOrDefault(equipment => equipment.UniqueId == uniqueId))
             .ToList();
         if (materials.Any(equipment => equipment == null) ||
-            materials.Any(equipment => equipment!.IsRestricted || FindEquipmentWearer(equipment.UniqueId) != null))
+            materials.Any(equipment => equipment!.IsRestricted || IsEquipmentOnAha(equipment.UniqueId) ||
+                                       FindEquipmentWearer(equipment.UniqueId) != null))
             return GridFightEquipCraftResult.Failed;
+        var m0Elation = materials[0]!.Source == ElationEquipmentSource || materials[0]!.IsElationEquipment;
+        var m1Elation = materials[1]!.Source == ElationEquipmentSource || materials[1]!.IsElationEquipment;
+        if (m0Elation != m1Elation) return GridFightEquipCraftResult.Failed;
         var craftedEquipmentId = ResolveCraftedEquipmentId(
             materials[0]!.EquipmentId, materials[1]!.EquipmentId, targetEquipmentId);
         if (craftedEquipmentId == 0 || !GameData.GridFightEquipmentData.ContainsKey(craftedEquipmentId))
@@ -138,7 +149,9 @@ public sealed partial class GridFightSession
         var previousMaxActiveRoles = MaxActiveRoles;
         var removed = materials.Cast<GridFightEquipmentState>().ToList();
         foreach (var material in removed) Equipments.Remove(material);
-        var added = CreateEquipment(craftedEquipmentId, CraftedEquipmentSource);
+        var added = m0Elation && m1Elation
+            ? CreateElationEquipment(craftedEquipmentId)
+            : CreateEquipment(craftedEquipmentId, CraftedEquipmentSource);
         TryAutoEquipCraftedEquipment(added, source, trackId);
         ApplyPetPalCraftRefund(removed);
         RecalculateRoleSwitches();
@@ -161,6 +174,12 @@ public sealed partial class GridFightSession
             !GameData.GridFightConsumablesData.TryGetValue(consumable.ItemId, out var config))
             return GridFightConsumableUseResult.Failed;
         var itemId = consumable.ItemId;
+        if (itemId == ElationEquipmentWrenchId)
+            return UseElationEquipmentWrench(groupId);
+        if (itemId == ElationEquipmentFurnaceId)
+            return UseElationEquipmentFurnace(groupId, equipmentUniqueId);
+        if (itemId == ElationEquipmentPrivilegeCardId)
+            return UseElationEquipmentPrivilegeCard(groupId, equipmentUniqueId);
 
         var previousMaxActiveRoles = MaxActiveRoles;
         var removed = new List<GridFightEquipmentState>();
@@ -212,6 +231,13 @@ public sealed partial class GridFightSession
             !recommendation.EquipmentIds.Contains(equipmentId) ||
             !GameData.GridFightEquipmentData.ContainsKey(equipmentId))
             return GridFightRecommendEquipmentSelectionResult.Failed;
+        if (recommendation.RoleUniqueId == 0 && IsAhaDelightRecommendationQueue(queuePosition))
+        {
+            var ahaDelightApp = CompleteAhaDelightEquipmentChoice(equipmentId);
+            EquipmentRecommendation = null;
+            if (PendingQueuePosition == queuePosition) PendingQueuePosition++;
+            return new GridFightRecommendEquipmentSelectionResult(true, queuePosition, null, ahaDelightApp);
+        }
         var equipment = CreateEquipment(equipmentId, RecommendedEquipmentSource);
         TryAutoEquipTrackedEquipment(equipment);
         EquipmentRecommendation = null;
