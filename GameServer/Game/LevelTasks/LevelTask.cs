@@ -317,6 +317,17 @@ public class LevelTask(PlayerInstance player)
             if (entity is EntityProp prop && prop.GroupId == groupId && prop.InstId == instId)
                 try
                 {
+                    // A treasure chest that the mission asks to open must still be seen and opened by the player:
+                    // ChestUsed hides the model, while ChestClosed shows it and accepts the chest's own interact,
+                    // which sets ChestUsed and lets the PropState handler finish the sub. Placing Hidden or
+                    // ChestLocked straight on Used hid the chest and closed the sub before the player could open it.
+                    if (IsTreasureChestOpenTarget(subMission.SubMissionInfo, prop, Player.SceneInstance.FloorId))
+                    {
+                        if (prop.State is PropStateEnum.Hidden or PropStateEnum.ChestLocked)
+                            await prop.SetState(PropStateEnum.ChestClosed);
+                        continue;
+                    }
+
                     // Placed directly and never stepped: once the prop sits on the sub's state, the heuristic
                     // below would answer Closed again and every scene rebuild would undo the sub's own target.
                     if (ServerOnlyPropTarget(subMission.SubMissionInfo, prop, Player.SceneInstance.FloorId) is
@@ -356,6 +367,40 @@ public class LevelTask(PlayerInstance player)
     }
 
     /// <summary>
+    ///     Reveals a hidden treasure chest that a PropState sub waits for in ChestUsed. Runs when the sub is
+    ///     accepted and on scene reconciliation, so subs whose graph carries no ChangePropState task still show
+    ///     their chest; the player's interact then sets ChestUsed and the PropState handler finishes the sub.
+    /// </summary>
+    public async ValueTask RevealTreasureChestForSubMission(SubMissionData subMission)
+    {
+        if (Player.SceneInstance == null) return;
+        if (subMission.SubMissionInfo is not { FinishType: MissionFinishTypeEnum.PropState }) return;
+        var (groupId, instId) = ResolveMissionPropTarget(subMission);
+        if (groupId == 0 || instId == 0) return;
+
+        foreach (var entity in Player.SceneInstance.Entities.Values)
+            if (entity is EntityProp prop && prop.GroupId == groupId && prop.InstId == instId &&
+                IsTreasureChestOpenTarget(subMission.SubMissionInfo, prop, Player.SceneInstance.FloorId) &&
+                prop.State is PropStateEnum.Hidden or PropStateEnum.ChestLocked)
+            {
+                await prop.SetState(PropStateEnum.ChestClosed);
+                break;
+            }
+    }
+
+    /// <summary>
+    ///     A PropState sub that asks for a treasure chest to be Used only shows the chest: the chest is revealed
+    ///     in ChestClosed and the player's own interact sets ChestUsed and finishes the sub.
+    /// </summary>
+    private static bool IsTreasureChestOpenTarget(SubMissionInfo? info, EntityProp prop, int floorId)
+    {
+        if (info is not { FinishType: MissionFinishTypeEnum.PropState, ParamInt3: (int)PropStateEnum.ChestUsed } ||
+            (info.LevelFloorID != 0 && info.LevelFloorID != floorId)) return false;
+        return prop.Excel.PropType == PropTypeEnum.PROP_TREASURE_CHEST &&
+               prop.Excel.PropStateList.Contains(PropStateEnum.ChestClosed);
+    }
+
+    /// <summary>
     ///     The state a PropState sub's target must be placed on by the server because nothing else can move it, or
     ///     null when the ordinary step applies. The shape: the sub expects a state the prop declares, the prop's own
     ///     graph has no PropStateExecute branch (the client has no mover), and <see cref="StepToClosedOrNext" /> is a
@@ -368,13 +413,16 @@ public class LevelTask(PlayerInstance player)
     ///     graph only toasts "complete Long Wait for the Blade's Edge first", so the main mission never advanced.
     ///     The authored state is the key, never the live one: a prop authored Locked does move (Locked to Closed)
     ///     and keeps the step, and the live state is already the expectation after the placement. CheckPoint
-    ///     expectations are finished by the PropState handler without a placement.
+    ///     expectations are finished by the PropState handler without a placement. Treasure chests are excluded:
+    ///     their Used state hides the model, so the chest is revealed as ChestClosed instead (sub 201050302).
     /// </remarks>
     private static PropStateEnum? ServerOnlyPropTarget(SubMissionInfo? info, EntityProp prop, int floorId)
     {
         if (info is not { FinishType: MissionFinishTypeEnum.PropState, ParamInt3: > 0 } ||
             prop.GroupId != info.ParamInt1 || prop.InstId != info.ParamInt2 ||
             info.LevelFloorID != 0 && info.LevelFloorID != floorId) return null;
+
+        if (IsTreasureChestOpenTarget(info, prop, floorId)) return null;
 
         var want = (PropStateEnum)info.ParamInt3;
         if (want is PropStateEnum.CheckPointDisable or PropStateEnum.CheckPointEnable ||
