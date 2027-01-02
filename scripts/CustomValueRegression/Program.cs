@@ -511,6 +511,8 @@ Check("custom values survive a database reload",
     player.Connection = null;
 }
 
+await TrainPartyBedroomChecks.Run(Check);
+
 Console.WriteLine($"CustomValue regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }
