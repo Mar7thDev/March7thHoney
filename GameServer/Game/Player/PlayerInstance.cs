@@ -12,6 +12,7 @@ using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Item;
 using March7thHoney.GameServer.Game.Activity;
 using March7thHoney.GameServer.Game.Activity.ActivityBangboo;
+using March7thHoney.GameServer.Game.Activity.Marble;
 using March7thHoney.GameServer.Game.Activity.ExpeditionBattle;
 using March7thHoney.GameServer.Game.Activity.FinalityBattle;
 using March7thHoney.GameServer.Game.Activity.MechCraft;
@@ -302,6 +303,7 @@ public partial class PlayerInstance(PlayerData data)
         Components.Add(new ChallengeHorizManager(this));
         Components.Add(new VersionRewardManager(this));
         Components.Add(new BenefitV3Manager(this));
+        Components.Add(new MarbleManager(this));
     }
 
     // Deterministic post-load fixups + condition-gated mission/quest acceptance. Runs after WireManagers.
