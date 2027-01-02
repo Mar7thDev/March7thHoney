@@ -620,6 +620,42 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
         Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
 }
 
+// --- Character Ascension promotion reward claims ------------------------------------------------------------------
+{
+    // 4.8 client promotion stars are 1-based and claimable up to CharacterPromotion (rows 1, 3, 5).
+    GameData.ItemConfigData[101] = new ItemConfigExcel { ID = 101, ItemMainType = ItemMainTypeEnum.Material, PileLimit = 99999 };
+    var promoted = new FormalAvatarInfo(1001, 1001, false) { Promotion = 1 };
+    avatars.Data.FormalAvatars.Add(promoted);
+    var (code, promoRewards) = await avatars.TakePromotionReward(1001, 1);
+    Check("claiming promotion star 1 at Promotion 1 succeeds",
+        code == Retcode.RetSucc && promoRewards.Count == 1 && promoRewards[0].ItemId == 101 && promoRewards[0].Num == 1);
+    Check("ToProto reports star 1 (not 0)",
+        promoted.ToProto().HasTakenPromotionRewardList.SequenceEqual(new uint[] { 1 }));
+    Check("repeated promotion reward claim returns already-taken",
+        (await avatars.TakePromotionReward(1001, 1)).Retcode == Retcode.RetPromotionRewardAlreadyTaken);
+    Check("promotion 0 has no reward config",
+        (await avatars.TakePromotionReward(1001, 0)).Retcode == Retcode.RetPromotionRewardConfigNotExist);
+    Check("promotion above CharacterPromotion has no reward config",
+        (await avatars.TakePromotionReward(1001, 2)).Retcode == Retcode.RetPromotionRewardConfigNotExist);
+
+    var promotedThree = new FormalAvatarInfo(1002, 1002, false) { Promotion = 3 };
+    avatars.Data.FormalAvatars.Add(promotedThree);
+    Check("claiming stars 1 and 3 at Promotion 3 succeeds and reports both",
+        (await avatars.TakePromotionReward(1002, 1)).Retcode == Retcode.RetSucc &&
+        (await avatars.TakePromotionReward(1002, 3)).Retcode == Retcode.RetSucc &&
+        promotedThree.ToProto().HasTakenPromotionRewardList.SequenceEqual(new uint[] { 1, 3 }));
+    var promotedFive = new FormalAvatarInfo(1003, 1003, false) { Promotion = 5 };
+    avatars.Data.FormalAvatars.Add(promotedFive);
+    Check("claiming highest star 5 at Promotion 5 succeeds",
+        (await avatars.TakePromotionReward(1003, 5)).Retcode == Retcode.RetSucc &&
+        promotedFive.ToProto().HasTakenPromotionRewardList.SequenceEqual(new uint[] { 5 }));
+
+    // A legacy save might carry bit 0; the 1-based client star list must not report it.
+    var legacy = new FormalAvatarInfo(1004, 1004, false) { Promotion = 1, Rewards = 1 << 0 | 1 << 1 };
+    Check("ToProto ignores a legacy bit 0",
+        legacy.ToProto().HasTakenPromotionRewardList.SequenceEqual(new uint[] { 1 }));
+}
+
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
 foreach (var failure in failures) Console.WriteLine($"  FAIL {failure}");
 try { Directory.Delete(scratch, true); } catch (IOException) { }
