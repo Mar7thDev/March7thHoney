@@ -124,7 +124,11 @@ public partial class InventoryManager(PlayerInstance player) : BasePlayerManager
         if (AetherDivideManager.IsRosterItem(itemId) && Player.GetComponentOrDefault<AetherDivideManager>() is { } aether)
             await aether.Obtained(itemId);
         if (Player.MissionManager is { } missions)
-            await missions.HandleFinishType(MissionFinishTypeEnum.GetItem, clone.ToProto());
+        {
+            var proto = clone.ToProto();
+            await missions.HandleFinishType(MissionFinishTypeEnum.GetItem, proto);
+            await missions.HandleFinishType(MissionFinishTypeEnum.GetItemWithList, proto);
+        }
 
         return returnRaw ? itemData : clone;
     }

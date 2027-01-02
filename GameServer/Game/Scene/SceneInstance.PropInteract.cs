@@ -287,6 +287,9 @@ public partial class SceneInstance
                 await missions.HandleFinishType(MissionFinishTypeEnum.FloorSavedValue);
         }
 
+        if (Player.MissionManager is { } interactMissions)
+            await interactMissions.HandleFinishType(MissionFinishTypeEnum.InteractPropList, prop);
+
         if (prop.PropInfo.IsLevelBtn) await prop.SetState(PropStateEnum.Closed);
 
         return prop;
