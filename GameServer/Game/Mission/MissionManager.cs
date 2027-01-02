@@ -820,10 +820,18 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
 
         if (missionId == 101140201)
         {
-            var list = Player.LineupManager!.GetCurLineup()!.BaseAvatars!
+            var list = Player.LineupManager!.GetCurLineup()?.BaseAvatars?
                 .Select(x => x.SpecialAvatarId > 0 ? x.SpecialAvatarId : x.BaseAvatarId).ToList();
-            list[list.IndexOf(8001)] = Player.Data.CurrentGender == Gender.Man ? 1008003 : 1008004;
-            Player.LineupManager!.SetExtraLineup(ExtraLineupType.LineupHeliobus, list);
+            // The hook is written for the story lineup that carries the special trial 8001 avatar; a lineup
+            // without it (for example after the trial slot is gone once the boss fight ends) made IndexOf
+            // return -1 and the whole finish threw (retcode 1, follow-up sub chain and reward skipped).
+            // Only swap the slot when 8001 is present.
+            var index = list?.IndexOf(8001) ?? -1;
+            if (list != null && index >= 0)
+            {
+                list[index] = Player.Data.CurrentGender == Gender.Man ? 1008003 : 1008004;
+                Player.LineupManager!.SetExtraLineup(ExtraLineupType.LineupHeliobus, list);
+            }
         }
 
         if (missionId == 103040103)
