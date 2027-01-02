@@ -16,6 +16,7 @@ using March7thHoney.Database.Player;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.Enums.Quest;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Challenge;
@@ -24,6 +25,8 @@ using March7thHoney.GameServer.Game.Inventory;
 using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.Quest;
+using March7thHoney.GameServer.Game.Rogue;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
@@ -618,6 +621,41 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
     GameData.ApplySnapshot(older);
     Check("a cache without the index still finds every shadow of the stage table",
         Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
+}
+
+// --- Operation Briefing (III): RoguePassAreaProgress quest gate ----------------------------------------------------
+{
+    ServerUtils.InitializeHandlers();
+    var quests = new QuestManager(player);
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.QuestManager))!.SetValue(player, quests);
+    var mission = player.MissionManager!;
+
+    // 4.8.0 QuestData / FinishWay: 1001732 is RoguePassAreaProgress Equal 1.
+    GameData.QuestDataData[1001732] = new QuestDataExcel
+        { QuestID = 1001732, FinishWayID = 1001732, UnlockType = QuestUnlockTypeEnum.AutoUnlock };
+    GameData.FinishWayData[1001732] = new FinishWayExcel
+    {
+        ID = 1001732, FinishType = MissionFinishTypeEnum.RoguePassAreaProgress,
+        ParamType = QuestParaTypeEnum.Equal, ParamInt1 = 1, Progress = 1
+    };
+    new RogueAreaConfigExcel { RogueAreaID = 101, AreaProgress = 1 }.Loaded();
+    new RogueAreaConfigExcel { RogueAreaID = 102, AreaProgress = 2 }.Loaded();
+
+    Check("World 1 quest starts doing", quests.GetRunningQuestIds().Contains(1001732));
+    await mission.HandleFinishType(MissionFinishTypeEnum.RoguePassAreaProgress,
+        new RogueInstance { AreaId = 101, IsWin = false, Status = RogueStatus.Finish });
+    await mission.HandleFinishType(MissionFinishTypeEnum.RoguePassAreaProgress,
+        new RogueInstance { AreaId = 101, IsWin = true, Status = RogueStatus.Doing });
+    await mission.HandleFinishType(MissionFinishTypeEnum.RoguePassAreaProgress,
+        new RogueInstance { AreaId = 102, IsWin = true, Status = RogueStatus.Finish });
+    Check("lost, unsettled or wrong-world runs do not finish the World 1 quest",
+        quests.GetQuestStatus(1001732) == QuestStatus.QuestDoing &&
+        quests.GetQuestProgress(1001732) == 0 && quests.WaitToSync.Count == 0);
+    await mission.HandleFinishType(MissionFinishTypeEnum.RoguePassAreaProgress,
+        new RogueInstance { AreaId = 101, IsWin = true, Status = RogueStatus.Finish });
+    Check("a settled winning run of area progress 1 finishes and syncs the World 1 quest",
+        quests.GetQuestStatus(1001732) == QuestStatus.QuestFinish &&
+        quests.GetQuestProgress(1001732) == 1 && quests.WaitToSync.Count == 0);
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
