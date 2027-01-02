@@ -10,6 +10,7 @@ using March7thHoney.Enums.Mission;
 using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Activity.LimaoNews;
 using March7thHoney.GameServer.Game.Activity.MusicRhythm;
+using March7thHoney.GameServer.Game.Activity.Marble;
 using March7thHoney.GameServer.Game.Activity.SpaceZoo;
 using March7thHoney.GameServer.Game.Activity.TarotBook;
 using March7thHoney.GameServer.Game.Battle;
@@ -757,6 +758,8 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             await book.OnMissionChanged(missionId, true);
         if (Player.GetComponentOrDefault<SpaceZooManager>() is { } zoo)
             await zoo.OnMissionFinished(missionId);
+        if (Player.GetComponentOrDefault<MarbleManager>() is { } marble)
+            await marble.OnMissionFinished(missionId);
 
         // handle reward
         await HandleSubMissionReward(missionId);

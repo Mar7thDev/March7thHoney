@@ -765,6 +765,9 @@ public static partial class GameData
         return ChallengePeakGroups.Any(x => x.GroupId == groupId);
     }
 
+    /// <summary>Seal Slammers matches and seals from Config/Custom/Marble.json, kept out of Resource.bin.</summary>
+    public static MarbleConfig MarbleConfig { get; set; } = new();
+
     public static IEnumerable<int> GetAvailableChallengePeakGroupIds()
     {
         return ChallengePeakGroups
