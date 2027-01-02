@@ -184,7 +184,11 @@ public class EntityMonster(
         // TODO: Rogue support
         // call mission handler; a GM-spawned copy borrows a real monster's group/instance and must not count as it
         if (!IsGmSpawned)
+        {
             await Scene.Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.KillMonster, this);
+            await Scene.Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.KillMonsterList, this);
+            await Scene.Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.KillMonsterGroupList, this);
+        }
         if (removeFromScene)
         {
             if (!IsGmSpawned && Scene.FloorInfo?.Groups.TryGetValue(GroupId, out var group) == true)
