@@ -168,6 +168,7 @@ public partial class InventoryManager
             leftover %= expItem.ExpProvide;
         }
         var leveled = level > equipment.Level;
+        var promoted = promotion > equipment.Promotion;
         equipment.Level = (int)level;
         equipment.Promotion = (int)promotion;
         if (leveled) equipment.Exp = 0;
@@ -177,6 +178,7 @@ public partial class InventoryManager
         sync.AddRange(fodder.Select(item => (BaseSyncData)new ItemSyncData(item)));
         await Player.SendPacket(new PacketPlayerSyncScNotify(sync));
         if (leveled) await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.AnyEquipmentLevelUp);
+        if (promoted) await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.AnyEquipmentPromoteCnt);
         return (Retcode.RetSucc, returns);
     }
 }

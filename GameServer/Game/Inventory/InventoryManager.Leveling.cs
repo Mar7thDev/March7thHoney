@@ -184,6 +184,7 @@ public partial class InventoryManager
 
         equipmentData.Promotion++;
         await Player.SendPacket(new PacketPlayerSyncScNotify(equipmentData));
+        await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.AnyEquipmentPromoteCnt);
 
         return true;
     }

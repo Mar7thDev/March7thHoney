@@ -16,6 +16,7 @@ using March7thHoney.Database.Player;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.Enums.Quest;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Challenge;
@@ -24,6 +25,7 @@ using March7thHoney.GameServer.Game.Inventory;
 using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
+using March7thHoney.GameServer.Game.Quest;
 using March7thHoney.GameServer.Game.Shop;
 using March7thHoney.GameServer.Server;
 using March7thHoney.GameServer.Server.Packet.Recv.Mission;
@@ -618,6 +620,80 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
     GameData.ApplySnapshot(older);
     Check("a cache without the index still finds every shadow of the stage table",
         Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
+}
+
+// --- Operation Briefing (III): AnyEquipmentPromoteCnt Light Cone ascension quest gate --------------------------------
+{
+    ServerUtils.InitializeHandlers();
+    var quests = new QuestManager(player);
+    typeof(PlayerInstance).GetProperty(nameof(PlayerInstance.QuestManager))!.SetValue(player, quests);
+    var mission = player.MissionManager!;
+
+    // 4.8.0 QuestData / FinishWay: 1001725 is AnyEquipmentPromoteCnt NoPara.
+    GameData.QuestDataData[1001725] = new QuestDataExcel
+        { QuestID = 1001725, FinishWayID = 1001725, UnlockType = QuestUnlockTypeEnum.AutoUnlock };
+    GameData.FinishWayData[1001725] = new FinishWayExcel
+    {
+        ID = 1001725, FinishType = MissionFinishTypeEnum.AnyEquipmentPromoteCnt,
+        ParamType = QuestParaTypeEnum.NoPara, Progress = 1
+    };
+    // A second FinishWay with a larger target checks that the state-based count never inflates on repeated calls.
+    GameData.QuestDataData[9901725] = new QuestDataExcel
+        { QuestID = 9901725, FinishWayID = 9901725, UnlockType = QuestUnlockTypeEnum.AutoUnlock };
+    GameData.FinishWayData[9901725] = new FinishWayExcel
+    {
+        ID = 9901725, FinishType = MissionFinishTypeEnum.AnyEquipmentPromoteCnt,
+        ParamType = QuestParaTypeEnum.NoPara, Progress = 4
+    };
+
+    const int Cone = 910002, ExpMaterial = 900006;
+    Item(Cone, ItemMainTypeEnum.Equipment);
+    Item(ExpMaterial, ItemMainTypeEnum.Material);
+    new EquipmentConfigExcel { EquipmentID = Cone, ExpType = 1, MaxPromotion = 3, MaxRank = 1 }.Loaded();
+    for (var promotion = 0; promotion < 3; promotion++)
+        new EquipmentPromotionConfigExcel
+        {
+            EquipmentID = Cone, Promotion = promotion, MaxLevel = 20 + 10 * promotion, WorldLevelRequire = 0,
+            PromotionCostList = [new EquipmentPromotionConfigExcel.ItemParam { ItemID = Material, ItemNum = promotion + 2 }]
+        }.Loaded();
+    new EquipmentExpItemConfigExcel { ItemID = ExpMaterial, ExpProvide = 1000 }.Loaded();
+    for (var level = 1; level < 80; level++)
+        new EquipmentExpTypeExcel { ExpType = 1, Level = level, Exp = 1000 }.Loaded();
+    player.Data.WorldLevel = 6;
+    inventory.Data.EquipmentItems.Clear();
+    var cone = new ItemData { UniqueId = 201, ItemId = Cone, Count = 1, Level = 20, Promotion = 0 };
+    inventory.Data.EquipmentItems.Add(cone);
+
+    SetBalance(0, 100000, (Material, 10), (ExpMaterial, 10));
+    Check("a failed promotion does not advance the Light Cone ascension quest",
+        !await inventory.PromoteEquipment(999) && quests.GetQuestStatus(1001725) == QuestStatus.QuestDoing &&
+        quests.GetQuestProgress(1001725) == 0 && quests.WaitToSync.Count == 0);
+    Check("normal PromoteEquipment completes the first ascension quest",
+        await inventory.PromoteEquipment(cone.UniqueId) && cone.Promotion == 1 &&
+        quests.GetQuestStatus(1001725) == QuestStatus.QuestFinish &&
+        quests.GetQuestProgress(1001725) >= 1 && quests.WaitToSync.Count == 0);
+
+    // Reset the quest to check the quick-up promotion path and idempotence independently.
+    quests.ResetQuestState(1001725, QuestStatus.QuestDoing);
+    SetBalance(0, 100000, (Material, 10), (ExpMaterial, 10));
+    var quickPromote = new EquipmentQuickUpCsReq
+    {
+        EquipmentUniqueId = (uint)cone.UniqueId, IGOOJKMPMDC = 30, KLMIBJIKIBB = 2,
+        BOBOKJBAMNB = new ItemCostData { ItemList = { Pile(ExpMaterial, 10) } },
+        IDGEEENIMMK = new ItemCostData { ItemList = { Pile(Material, 3) } }
+    };
+    var (quickRetcode, _) = await inventory.QuickLevelUpEquipment(quickPromote);
+    Check("EquipmentQuickUp promotion completes the Light Cone ascension quest",
+        quickRetcode == Retcode.RetSucc && cone.Promotion == 2 &&
+        quests.GetQuestStatus(1001725) == QuestStatus.QuestFinish &&
+        quests.GetQuestProgress(1001725) >= 1 && quests.WaitToSync.Count == 0);
+
+    // Promotion is a state-based sum, so repeated or login-wide updates cannot double-count it.
+    await mission.HandleFinishType(MissionFinishTypeEnum.AnyEquipmentPromoteCnt);
+    await mission.HandleFinishType(MissionFinishTypeEnum.AnyEquipmentPromoteCnt);
+    Check("repeated AnyEquipmentPromoteCnt updates report the current total without inflating progress",
+        quests.GetQuestProgress(9901725) == cone.Promotion &&
+        quests.GetQuestStatus(9901725) == QuestStatus.QuestDoing);
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");
