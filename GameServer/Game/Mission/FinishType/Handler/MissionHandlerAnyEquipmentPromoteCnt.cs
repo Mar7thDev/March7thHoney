@@ -17,9 +17,10 @@ public class MissionHandlerAnyEquipmentPromoteCnt : MissionFinishTypeHandler
     public override async ValueTask HandleQuestFinishType(PlayerInstance player, QuestDataExcel quest,
         FinishWayExcel excel, object? arg)
     {
+        // Promotion is 0-based: the first ascension sets it to 1, matching AllAvatarPromoteCnt.
         var promoteCount = 0;
         foreach (var equipment in player.InventoryManager?.Data.EquipmentItems ?? [])
-            promoteCount += equipment.Promotion - 1;
+            promoteCount += equipment.Promotion;
         await player.QuestManager!.UpdateQuestProgress(quest.QuestID, promoteCount);
     }
 }
