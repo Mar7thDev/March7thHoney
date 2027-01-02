@@ -1,0 +1,2402 @@
+{
+ "Goods": [
+  {
+   "Id": 101,
+   "Profit": 200,
+   "Type": 2
+  },
+  {
+   "Id": 102,
+   "Profit": 500,
+   "Type": 2
+  },
+  {
+   "Id": 103,
+   "Profit": 250,
+   "Type": 1
+  },
+  {
+   "Id": 201,
+   "Profit": 150,
+   "Type": 1
+  },
+  {
+   "Id": 202,
+   "Profit": 300,
+   "Type": 2
+  },
+  {
+   "Id": 203,
+   "Profit": 150,
+   "Type": 1
+  },
+  {
+   "Id": 301,
+   "Profit": 200,
+   "Type": 1
+  },
+  {
+   "Id": 302,
+   "Profit": 400,
+   "Type": 2
+  },
+  {
+   "Id": 303,
+   "Profit": 1200,
+   "Type": 2
+  },
+  {
+   "Id": 401,
+   "Profit": 750,
+   "Type": 1
+  },
+  {
+   "Id": 402,
+   "Profit": 1600,
+   "Type": 2
+  },
+  {
+   "Id": 403,
+   "Profit": 1100,
+   "Type": 2
+  },
+  {
+   "Id": 501,
+   "Profit": 550,
+   "Type": 1
+  },
+  {
+   "Id": 502,
+   "Profit": 900,
+   "Type": 2
+  },
+  {
+   "Id": 503,
+   "Profit": 350,
+   "Type": 1
+  },
+  {
+   "Id": 601,
+   "Profit": 450,
+   "Type": 1
+  },
+  {
+   "Id": 602,
+   "Profit": 500,
+   "Type": 2
+  },
+  {
+   "Id": 603,
+   "Profit": 700,
+   "Type": 2
+  },
+  {
+   "Id": 701,
+   "Profit": 250,
+   "Type": 1
+  },
+  {
+   "Id": 702,
+   "Profit": 800,
+   "Type": 2
+  },
+  {
+   "Id": 703,
+   "Profit": 350,
+   "Type": 1
+  },
+  {
+   "Id": 801,
+   "Profit": 750,
+   "Type": 2
+  },
+  {
+   "Id": 802,
+   "Profit": 1100,
+   "Type": 2
+  },
+  {
+   "Id": 803,
+   "Profit": 2500,
+   "Type": 2
+  },
+  {
+   "Id": 901,
+   "Profit": 300,
+   "Type": 1
+  },
+  {
+   "Id": 902,
+   "Profit": 300,
+   "Type": 2
+  },
+  {
+   "Id": 903,
+   "Profit": 900,
+   "Type": 2
+  },
+  {
+   "Id": 1001,
+   "Profit": 1,
+   "Type": 2
+  },
+  {
+   "Id": 1002,
+   "Profit": 1,
+   "Type": 2
+  },
+  {
+   "Id": 1003,
+   "Profit": 1,
+   "Type": 2
+  }
+ ],
+ "Orders": [
+  {
+   "Id": 100,
+   "Ship": 1,
+   "Unlock": 8003201,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 202,
+     "Count": 6
+    }
+   ]
+  },
+  {
+   "Id": 101,
+   "Ship": 1,
+   "Unlock": 8003213,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 101,
+     "Count": 6
+    },
+    {
+     "Goods": 201,
+     "Count": 6
+    }
+   ]
+  },
+  {
+   "Id": 102,
+   "Ship": 1,
+   "Unlock": 8003202,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 102,
+     "Count": 3
+    },
+    {
+     "Goods": 201,
+     "Count": 3
+    },
+    {
+     "Goods": 103,
+     "Count": 3
+    }
+   ]
+  },
+  {
+   "Id": 103,
+   "Ship": 1,
+   "Unlock": 8003202,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 101,
+     "Count": 6
+    },
+    {
+     "Goods": 202,
+     "Count": 3
+    },
+    {
+     "Goods": 203,
+     "Count": 3
+    }
+   ]
+  },
+  {
+   "Id": 104,
+   "Ship": 1,
+   "Unlock": 8003213,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 102,
+     "Count": 3
+    },
+    {
+     "Goods": 103,
+     "Count": 2
+    },
+    {
+     "Goods": 202,
+     "Count": 1
+    },
+    {
+     "Goods": 203,
+     "Count": 1
+    }
+   ]
+  },
+  {
+   "Id": 105,
+   "Ship": 1,
+   "Unlock": 8003247,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 303,
+     "Count": 1
+    },
+    {
+     "Goods": 302,
+     "Count": 1
+    },
+    {
+     "Goods": 301,
+     "Count": 1
+    }
+   ]
+  },
+  {
+   "Id": 106,
+   "Ship": 1,
+   "Unlock": 8003247,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 102,
+     "Count": 3
+    },
+    {
+     "Goods": 302,
+     "Count": 3
+    }
+   ]
+  },
+  {
+   "Id": 107,
+   "Ship": 1,
+   "Unlock": 8003247,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 102,
+     "Count": 4
+    },
+    {
+     "Goods": 301,
+     "Count": 4
+    }
+   ]
+  },
+  {
+   "Id": 108,
+   "Ship": 1,
+   "Unlock": 8003247,
+   "Profit": 9500,
+   "Content": [
+    {
+     "Goods": 101,
+     "Count": 4
+    },
+    {
+     "Goods": 102,
+     "Count": 2
+    },
+    {
+     "Goods": 103,
+     "Count": 2
+    }
+   ]
+  },
+  {
+   "Id": 201,
+   "Ship": 2,
+   "Unlock": 8003203,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 303,
+     "Count": 1
+    },
+    {
+     "Goods": 302,
+     "Count": 12
+    }
+   ]
+  },
+  {
+   "Id": 202,
+   "Ship": 2,
+   "Unlock": 8003203,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 303,
+     "Count": 2
+    },
+    {
+     "Goods": 202,
+     "Count": 6
+    },
+    {
+     "Goods": 102,
+     "Count": 2
+    }
+   ]
+  },
+  {
+   "Id": 203,
+   "Ship": 2,
+   "Unlock": 8003206,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 402,
+     "Count": 2
+    },
+    {
+     "Goods": 403,
+     "Count": 2
+    },
+    {
+     "Goods": 202,
+     "Count": 2
+    }
+   ]
+  },
+  {
+   "Id": 204,
+   "Ship": 2,
+   "Unlock": 8003206,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 403,
+     "Count": 4
+    },
+    {
+     "Goods": 401,
+     "Count": 2
+    },
+    {
+     "Goods": 103,
+     "Count": 2
+    },
+    {
+     "Goods": 102,
+     "Count": 1
+    }
+   ]
+  },
+  {
+   "Id": 205,
+   "Ship": 2,
+   "Unlock": 8003245,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 502,
+     "Count": 3
+    },
+    {
+     "Goods": 503,
+     "Count": 2
+    },
+    {
+     "Goods": 103,
+     "Count": 3
+    },
+    {
+     "Goods": 201,
+     "Count": 6
+    }
+   ]
+  },
+  {
+   "Id": 206,
+   "Ship": 2,
+   "Unlock": 8003245,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 403,
+     "Count": 4
+    },
+    {
+     "Goods": 501,
+     "Count": 4
+    },
+    {
+     "Goods": 401,
+     "Count": 1
+    }
+   ]
+  },
+  {
+   "Id": 207,
+   "Ship": 2,
+   "Unlock": 8003243,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 303,
+     "Count": 1
+    },
+    {
+     "Goods": 502,
+     "Count": 4
+    },
+    {
+     "Goods": 602,
+     "Count": 1
+    },
+    {
+     "Goods": 601,
+     "Count": 4
+    }
+   ]
+  },
+  {
+   "Id": 208,
+   "Ship": 2,
+   "Unlock": 8003243,
+   "Profit": 30000,
+   "Content": [
+    {
+     "Goods": 402,
+     "Count": 1
+    },
+    {
+     "Goods": 603,
+     "Count": 4
+    },
+    {
+     "Goods": 601,
+     "Count": 4
+    }
+   ]
+  },
+  {
+   "Id": 301,
+   "Ship": 3,
+   "Unlock": 8003208,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 401,
+     "Count": 4
+    },
+    {
+     "Goods": 502,
+     "Count": 10
+    }
+   ]
+  },
+  {
+   "Id": 302,
+   "Ship": 3,
+   "Unlock": 8003208,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 402,
+     "Count": 4
+    },
+    {
+     "Goods": 603,
+     "Count": 14
+    }
+   ]
+  },
+  {
+   "Id": 303,
+   "Ship": 3,
+   "Unlock": 8003209,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 702,
+     "Count": 14
+    },
+    {
+     "Goods": 703,
+     "Count": 6
+    },
+    {
+     "Goods": 701,
+     "Count": 18
+    }
+   ]
+  },
+  {
+   "Id": 304,
+   "Ship": 3,
+   "Unlock": 8003209,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 403,
+     "Count": 6
+    },
+    {
+     "Goods": 703,
+     "Count": 6
+    },
+    {
+     "Goods": 203,
+     "Count": 6
+    }
+   ]
+  },
+  {
+   "Id": 305,
+   "Ship": 3,
+   "Unlock": 8003251,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 402,
+     "Count": 3
+    },
+    {
+     "Goods": 803,
+     "Count": 3
+    }
+   ]
+  },
+  {
+   "Id": 306,
+   "Ship": 3,
+   "Unlock": 8003251,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 802,
+     "Count": 6
+    },
+    {
+     "Goods": 801,
+     "Count": 6
+    },
+    {
+     "Goods": 501,
+     "Count": 2
+    }
+   ]
+  },
+  {
+   "Id": 307,
+   "Ship": 3,
+   "Unlock": 8003249,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 902,
+     "Count": 9
+    },
+    {
+     "Goods": 901,
+     "Count": 9
+    },
+    {
+     "Goods": 903,
+     "Count": 6
+    },
+    {
+     "Goods": 303,
+     "Count": 3
+    }
+   ]
+  },
+  {
+   "Id": 308,
+   "Ship": 3,
+   "Unlock": 8003249,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 603,
+     "Count": 10
+    },
+    {
+     "Goods": 303,
+     "Count": 5
+    },
+    {
+     "Goods": 902,
+     "Count": 5
+    },
+    {
+     "Goods": 901,
+     "Count": 5
+    }
+   ]
+  },
+  {
+   "Id": 1001,
+   "Ship": 3,
+   "Unlock": 8003211,
+   "Profit": 50000,
+   "Content": [
+    {
+     "Goods": 101,
+     "Count": 50
+    }
+   ]
+  }
+ ],
+ "RaidOrders": [
+  {
+   "Id": 2001,
+   "Content": [
+    {
+     "Goods": 102,
+     "Count": 3
+    },
+    {
+     "Goods": 501,
+     "Count": 1
+    },
+    {
+     "Goods": 901,
+     "Count": 3
+    }
+   ]
+  },
+  {
+   "Id": 2002,
+   "Content": [
+    {
+     "Goods": 702,
+     "Count": 2
+    },
+    {
+     "Goods": 203,
+     "Count": 2
+    },
+    {
+     "Goods": 202,
+     "Count": 2
+    },
+    {
+     "Goods": 103,
+     "Count": 1
+    }
+   ]
+  },
+  {
+   "Id": 2003,
+   "Content": [
+    {
+     "Goods": 803,
+     "Count": 1
+    },
+    {
+     "Goods": 603,
+     "Count": 2
+    },
+    {
+     "Goods": 103,
+     "Count": 2
+    },
+    {
+     "Goods": 202,
+     "Count": 4
+    }
+   ]
+  },
+  {
+   "Id": 2004,
+   "Content": [
+    {
+     "Goods": 102,
+     "Count": 10
+    },
+    {
+     "Goods": 401,
+     "Count": 2
+    },
+    {
+     "Goods": 203,
+     "Count": 6
+    },
+    {
+     "Goods": 101,
+     "Count": 2
+    }
+   ]
+  },
+  {
+   "Id": 2005,
+   "Content": [
+    {
+     "Goods": 803,
+     "Count": 2
+    },
+    {
+     "Goods": 403,
+     "Count": 4
+    },
+    {
+     "Goods": 203,
+     "Count": 8
+    },
+    {
+     "Goods": 801,
+     "Count": 5
+    }
+   ]
+  },
+  {
+   "Id": 2006,
+   "Content": [
+    {
+     "Goods": 803,
+     "Count": 4
+    },
+    {
+     "Goods": 703,
+     "Count": 1
+    },
+    {
+     "Goods": 802,
+     "Count": 1
+    }
+   ]
+  }
+ ],
+ "SpecialOrders": [
+  {
+   "Id": 101,
+   "Unlock": 8003201,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "ProfitGreater",
+     "Param1": 2200,
+     "Param2": 0
+    }
+   ]
+  },
+  {
+   "Id": 102,
+   "Unlock": 8003220,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "GoodsNumGreater",
+     "Param1": 16,
+     "Param2": 0
+    }
+   ]
+  },
+  {
+   "Id": 103,
+   "Unlock": 8003220,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "RemainAnchorLessOrEqual",
+     "Param1": 0,
+     "Param2": 0
+    }
+   ]
+  },
+  {
+   "Id": 104,
+   "Unlock": 8003221,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "SpecifiedTypeGoodsNumGreater",
+     "Param1": 9,
+     "Param2": 2
+    }
+   ]
+  },
+  {
+   "Id": 105,
+   "Unlock": 8003221,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "GoodsNumGreater",
+     "Param1": 26,
+     "Param2": 0
+    }
+   ]
+  },
+  {
+   "Id": 106,
+   "Unlock": 8003221,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "RemainAnchorLessOrEqual",
+     "Param1": 0,
+     "Param2": 0
+    }
+   ]
+  },
+  {
+   "Id": 107,
+   "Unlock": 8003222,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "ProfitGreater",
+     "Param1": 18000,
+     "Param2": 0
+    }
+   ]
+  },
+  {
+   "Id": 108,
+   "Unlock": 8003222,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "SpecifiedTypeGoodsNumGreater",
+     "Param1": 10,
+     "Param2": 1
+    }
+   ]
+  },
+  {
+   "Id": 109,
+   "Unlock": 8003222,
+   "Reward": 8002002,
+   "Conditions": [
+    {
+     "Type": "RemainAnchorLessOrEqual",
+     "Param1": 0,
+     "Param2": 0
+    }
+   ]
+  }
+ ],
+ "Missions": {
+  "8003201": [
+   {
+    "Type": "UnlockShip",
+    "Param1": 1,
+    "Param2": 0
+   },
+   {
+    "Type": "SetLogisticsMap",
+    "Param1": 1,
+    "Param2": 1
+   },
+   {
+    "Type": "UpgradeShop",
+    "Param1": 101,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 1,
+    "Param2": 1
+   }
+  ],
+  "8003202": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 102,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 1,
+    "Param2": 1
+   }
+  ],
+  "8003203": [
+   {
+    "Type": "UnlockShip",
+    "Param1": 2,
+    "Param2": 0
+   }
+  ],
+  "8003205": [
+   {
+    "Type": "SetLogisticsMap",
+    "Param1": 2,
+    "Param2": 2
+   },
+   {
+    "Type": "UpgradeShop",
+    "Param1": 104,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 2,
+    "Param2": 1
+   }
+  ],
+  "8003208": [
+   {
+    "Type": "UnlockShip",
+    "Param1": 3,
+    "Param2": 0
+   }
+  ],
+  "8003216": [
+   {
+    "Type": "SetLogisticsMap",
+    "Param1": 3,
+    "Param2": 3
+   },
+   {
+    "Type": "UpgradeShop",
+    "Param1": 107,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 3,
+    "Param2": 1
+   }
+  ],
+  "8003246": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 103,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 1,
+    "Param2": 1
+   }
+  ],
+  "8003244": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 105,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 2,
+    "Param2": 1
+   }
+  ],
+  "8003242": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 106,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 2,
+    "Param2": 1
+   }
+  ],
+  "8003250": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 108,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 3,
+    "Param2": 1
+   }
+  ],
+  "8003248": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 109,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 3,
+    "Param2": 1
+   }
+  ],
+  "8003240": [
+   {
+    "Type": "SetLogisticsMap",
+    "Param1": 4,
+    "Param2": 4
+   }
+  ],
+  "8003241": [
+   {
+    "Type": "UpgradeShop",
+    "Param1": 110,
+    "Param2": 0
+   },
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 4,
+    "Param2": 1
+   }
+  ],
+  "8003260": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 2,
+    "Param2": 1
+   }
+  ],
+  "8003261": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 3,
+    "Param2": 1
+   }
+  ],
+  "8003262": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 1,
+    "Param2": 1
+   }
+  ],
+  "8003263": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 1,
+    "Param2": 1
+   }
+  ],
+  "8003264": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 2,
+    "Param2": 1
+   }
+  ],
+  "8003265": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 3,
+    "Param2": 1
+   }
+  ],
+  "8003266": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 1,
+    "Param2": 1
+   }
+  ],
+  "8003267": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 2,
+    "Param2": 1
+   }
+  ],
+  "8003269": [
+   {
+    "Type": "UnlockLayerReward",
+    "Param1": 3,
+    "Param2": 1
+   }
+  ]
+ },
+ "Events": [
+  {
+   "Id": 1,
+   "Main": true,
+   "Start": 8003201,
+   "End": 8003220,
+   "Reward": 0,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 2,
+   "Main": true,
+   "Start": 8003217,
+   "End": 8003221,
+   "Reward": 0,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 3,
+   "Main": true,
+   "Start": 8003218,
+   "End": 8003222,
+   "Reward": 0,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 4,
+   "Main": true,
+   "Start": 8003219,
+   "End": 8003212,
+   "Reward": 0,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 101,
+   "Main": false,
+   "Start": 8003281,
+   "End": 8003281,
+   "Reward": 8002001,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 102,
+   "Main": false,
+   "Start": 8003282,
+   "End": 8003282,
+   "Reward": 8002001,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 103,
+   "Main": false,
+   "Start": 8003246,
+   "End": 8003246,
+   "Reward": 8002001,
+   "TriggerOrder": 104
+  },
+  {
+   "Id": 104,
+   "Main": false,
+   "Start": 8003283,
+   "End": 8003283,
+   "Reward": 8002001,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 105,
+   "Main": false,
+   "Start": 8003244,
+   "End": 8003244,
+   "Reward": 8002001,
+   "TriggerOrder": 204
+  },
+  {
+   "Id": 106,
+   "Main": false,
+   "Start": 8003242,
+   "End": 8003242,
+   "Reward": 8002001,
+   "TriggerOrder": 206
+  },
+  {
+   "Id": 107,
+   "Main": false,
+   "Start": 8003284,
+   "End": 8003284,
+   "Reward": 8002001,
+   "TriggerOrder": 0
+  },
+  {
+   "Id": 108,
+   "Main": false,
+   "Start": 8003250,
+   "End": 8003250,
+   "Reward": 8002001,
+   "TriggerOrder": 304
+  },
+  {
+   "Id": 109,
+   "Main": false,
+   "Start": 8003248,
+   "End": 8003248,
+   "Reward": 8002001,
+   "TriggerOrder": 306
+  },
+  {
+   "Id": 110,
+   "Main": false,
+   "Start": 8003240,
+   "End": 8003240,
+   "Reward": 8002001,
+   "TriggerOrder": 1001
+  },
+  {
+   "Id": 311,
+   "Main": false,
+   "Start": 8003280,
+   "End": 8003280,
+   "Reward": 0,
+   "TriggerOrder": 106
+  }
+ ],
+ "Prestige": [
+  {
+   "Level": 1,
+   "Cost": 5,
+   "Reward": 116001
+  },
+  {
+   "Level": 2,
+   "Cost": 5,
+   "Reward": 116002
+  },
+  {
+   "Level": 3,
+   "Cost": 5,
+   "Reward": 116003
+  },
+  {
+   "Level": 4,
+   "Cost": 5,
+   "Reward": 116004
+  },
+  {
+   "Level": 5,
+   "Cost": 5,
+   "Reward": 116005
+  },
+  {
+   "Level": 6,
+   "Cost": 5,
+   "Reward": 116006
+  },
+  {
+   "Level": 7,
+   "Cost": 5,
+   "Reward": 116007
+  },
+  {
+   "Level": 8,
+   "Cost": 5,
+   "Reward": 116008
+  },
+  {
+   "Level": 9,
+   "Cost": 5,
+   "Reward": 116009
+  },
+  {
+   "Level": 10,
+   "Cost": 5,
+   "Reward": 116010
+  },
+  {
+   "Level": 11,
+   "Cost": 5,
+   "Reward": 116011
+  },
+  {
+   "Level": 12,
+   "Cost": 5,
+   "Reward": 116012
+  },
+  {
+   "Level": 13,
+   "Cost": 5,
+   "Reward": 116013
+  },
+  {
+   "Level": 14,
+   "Cost": 5,
+   "Reward": 116014
+  },
+  {
+   "Level": 15,
+   "Cost": 5,
+   "Reward": 116015
+  },
+  {
+   "Level": 16,
+   "Cost": 5,
+   "Reward": 116016
+  },
+  {
+   "Level": 17,
+   "Cost": 5,
+   "Reward": 116017
+  },
+  {
+   "Level": 18,
+   "Cost": 5,
+   "Reward": 116018
+  },
+  {
+   "Level": 19,
+   "Cost": 5,
+   "Reward": 116019
+  },
+  {
+   "Level": 20,
+   "Cost": 5,
+   "Reward": 116020
+  }
+ ],
+ "MapRewards": [
+  {
+   "Layer": 1,
+   "Score": 15,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 1,
+   "Score": 30,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 1,
+   "Score": 45,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 1,
+   "Score": 60,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 1,
+   "Score": 75,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 1,
+   "Score": 90,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 2,
+   "Score": 15,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 2,
+   "Score": 30,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 2,
+   "Score": 45,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 2,
+   "Score": 60,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 2,
+   "Score": 75,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 2,
+   "Score": 90,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 3,
+   "Score": 15,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 3,
+   "Score": 30,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 3,
+   "Score": 45,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 3,
+   "Score": 60,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 3,
+   "Score": 75,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 3,
+   "Score": 90,
+   "Reward": 8002002
+  },
+  {
+   "Layer": 4,
+   "Score": 233,
+   "Reward": 8002004
+  }
+ ],
+ "ShopEnergy": {
+  "101": 30,
+  "102": 30,
+  "103": 30,
+  "104": 30,
+  "105": 30,
+  "106": 30,
+  "107": 30,
+  "108": 30,
+  "109": 30,
+  "110": 49
+ },
+ "Buffs": {
+  "1": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "2": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "3": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "4": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "5": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "6": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "7": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "8": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "9": {
+   "Type": "BatteryIncrease",
+   "Param1": 0,
+   "Param2": 0
+  },
+  "1001": {
+   "Type": "BatteryIncrease",
+   "Param1": 5,
+   "Param2": 0
+  },
+  "1002": {
+   "Type": "BatteryIncreasePercent",
+   "Param1": 0.2,
+   "Param2": 0
+  },
+  "1003": {
+   "Type": "BatteryIncreaseAndExtraConsume",
+   "Param1": 10,
+   "Param2": 1
+  },
+  "1004": {
+   "Type": "BatteryDecreaseAndAccumlateConsume",
+   "Param1": 5,
+   "Param2": 2
+  },
+  "1005": {
+   "Type": "BatteryIncreaseAndExtraConsume",
+   "Param1": 10,
+   "Param2": 1
+  },
+  "1006": {
+   "Type": "BatteryDecreaseAndAccumlateConsume",
+   "Param1": 5,
+   "Param2": 2
+  },
+  "1007": {
+   "Type": "BatteryDecreaseAndExtraIncrease",
+   "Param1": 0,
+   "Param2": 2
+  }
+ },
+ "Grids": [
+  {
+   "Map": 1,
+   "Conditions": [],
+   "Docks": [
+    {
+     "X": 4,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 5,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 6,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    }
+   ],
+   "Buffs": []
+  },
+  {
+   "Map": 1,
+   "Conditions": [
+    {
+     "Type": "FinishMainMission",
+     "Param": 8003202
+    }
+   ],
+   "Docks": [
+    {
+     "X": 4,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 5,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 6,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    }
+   ],
+   "Buffs": [
+    {
+     "X": 6,
+     "Y": 3,
+     "Grid": 1002,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003266
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 6,
+     "Y": 4,
+     "Grid": 1002,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003266
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 4,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003202
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 6,
+     "Y": 5,
+     "Grid": 3,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003266
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003266
+      }
+     ]
+    },
+    {
+     "X": 6,
+     "Y": 5,
+     "Grid": 1002,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003266
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 10,
+     "Y": 6,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003246
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 7,
+     "Y": 9,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003202
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 18,
+     "Y": 11,
+     "Grid": 2,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ]
+    },
+    {
+     "X": 18,
+     "Y": 11,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 19,
+     "Y": 11,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 20,
+     "Y": 11,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 21,
+     "Y": 11,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 19,
+     "Y": 12,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 20,
+     "Y": 12,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003263
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 5,
+     "Y": 15,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003262
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 6,
+     "Y": 15,
+     "Grid": 1,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003262
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003262
+      }
+     ]
+    },
+    {
+     "X": 6,
+     "Y": 15,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003262
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 6,
+     "Y": 16,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003262
+      }
+     ],
+     "Remove": []
+    }
+   ]
+  },
+  {
+   "Map": 2,
+   "Conditions": [],
+   "Docks": [
+    {
+     "X": 8,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 9,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 10,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    }
+   ],
+   "Buffs": [
+    {
+     "X": 13,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003242
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 16,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003242
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 20,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003242
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 23,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003242
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 1,
+     "Y": 6,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003260
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 3,
+     "Y": 6,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003244
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 1,
+     "Y": 7,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003260
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 10,
+     "Y": 7,
+     "Grid": 5,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003264
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003264
+      }
+     ]
+    },
+    {
+     "X": 10,
+     "Y": 7,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003264
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 1,
+     "Y": 8,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003260
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 10,
+     "Y": 8,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003264
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 1,
+     "Y": 9,
+     "Grid": 4,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003260
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003260
+      }
+     ]
+    },
+    {
+     "X": 1,
+     "Y": 9,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003260
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 10,
+     "Y": 9,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003264
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 16,
+     "Y": 9,
+     "Grid": 6,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003267
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003267
+      }
+     ]
+    },
+    {
+     "X": 16,
+     "Y": 9,
+     "Grid": 1004,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003267
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 7,
+     "Y": 10,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003205
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 8,
+     "Y": 10,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003205
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 9,
+     "Y": 10,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003205
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 10,
+     "Y": 10,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003264
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 18,
+     "Y": 11,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003242
+      }
+     ],
+     "Remove": []
+    }
+   ]
+  },
+  {
+   "Map": 3,
+   "Conditions": [],
+   "Docks": [
+    {
+     "X": 13,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 14,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 15,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    }
+   ],
+   "Buffs": [
+    {
+     "X": 3,
+     "Y": 1,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003248
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 4,
+     "Y": 1,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003248
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 4,
+     "Y": 2,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003248
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 4,
+     "Y": 3,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003248
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 9,
+     "Y": 3,
+     "Grid": 7,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003261
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003261
+      }
+     ]
+    },
+    {
+     "X": 9,
+     "Y": 3,
+     "Grid": 1004,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003261
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 4,
+     "Y": 4,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003248
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 0,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003265
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 1,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003265
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 2,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003265
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 3,
+     "Y": 5,
+     "Grid": 8,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003265
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003265
+      }
+     ]
+    },
+    {
+     "X": 3,
+     "Y": 5,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003265
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 5,
+     "Y": 8,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003250
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 5,
+     "Y": 9,
+     "Grid": 1002,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003269
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 5,
+     "Y": 10,
+     "Grid": 9,
+     "Unlock": [
+      {
+       "Type": "TakeMainMission",
+       "Param": 8003269
+      }
+     ],
+     "Remove": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003269
+      }
+     ]
+    },
+    {
+     "X": 5,
+     "Y": 10,
+     "Grid": 1002,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003269
+      }
+     ],
+     "Remove": []
+    },
+    {
+     "X": 7,
+     "Y": 16,
+     "Grid": 1001,
+     "Unlock": [
+      {
+       "Type": "FinishMainMission",
+       "Param": 8003216
+      }
+     ],
+     "Remove": []
+    }
+   ]
+  },
+  {
+   "Map": 4,
+   "Conditions": [],
+   "Docks": [
+    {
+     "X": 13,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 14,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    },
+    {
+     "X": 15,
+     "Y": 18,
+     "Grid": 201,
+     "Unlock": [],
+     "Remove": []
+    }
+   ],
+   "Buffs": [
+    {
+     "X": 20,
+     "Y": 9,
+     "Grid": 1007,
+     "Unlock": [],
+     "Remove": []
+    }
+   ]
+  }
+ ]
+}

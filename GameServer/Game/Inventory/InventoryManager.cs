@@ -243,6 +243,8 @@ public partial class InventoryManager(PlayerInstance player) : BasePlayerManager
                 VirtualItemEnum.Scoin => Player.Data.Scoin,
                 VirtualItemEnum.Mcoin => Player.Data.Mcoin,
                 VirtualItemEnum.TalentPoint => Player.Data.TalentPoints,
+                VirtualItemEnum.AlleyFunds => Player
+                    .GetComponentOrDefault<March7thHoney.GameServer.Game.Activity.Alley.AlleyManager>()?.Data.Funds ?? 0,
                 _ => 0
             },
             _ => 0
@@ -351,6 +353,11 @@ public partial class InventoryManager(PlayerInstance player) : BasePlayerManager
                         break;
                     case VirtualItemEnum.TalentPoint:
                         Player.Data.TalentPoints -= count;
+                        itemData = new ItemData { ItemId = itemId, Count = count };
+                        break;
+                    case VirtualItemEnum.AlleyFunds:
+                        await Player.GetComponent<March7thHoney.GameServer.Game.Activity.Alley.AlleyManager>()
+                            .ChangeFunds(-count);
                         itemData = new ItemData { ItemId = itemId, Count = count };
                         break;
                 }
