@@ -160,7 +160,7 @@ public partial class RogueManager
             await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
                 RogueActionResultRows.MoneyCharge(NHHMEPILLHL.Nclbfaallfj, inst.ActionSeq, fragments, 1),
                 DICEONDKEFF.Icfoncmfnlg));
-            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(Player, inst.Coin));
         }
 
         if (draft != null)

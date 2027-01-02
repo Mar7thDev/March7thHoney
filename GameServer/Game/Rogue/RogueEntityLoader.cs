@@ -109,6 +109,11 @@ public class RogueEntityLoader(SceneInstance scene, PlayerInstance player) : Sce
                 if (prop.RogueDoorTarget is { } target && RogueManager.PortalPropFor(target.RoomId) is { } portal)
                     prop.Excel = portal;
             }
+            if (info.PropID == RogueManager.RewardMachinePropId && manager.GetRewardMachineState() is { } machine)
+            {
+                prop.RogueRewardLeft = machine.Left;
+                prop.State = machine.State;
+            }
             if (manager.GetTutorialPropState(Scene.FloorId, group.Id, info) is { } state)
                 prop.State = state;
         }

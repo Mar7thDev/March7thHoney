@@ -29,6 +29,9 @@ public class EntityProp(SceneInstance scene, MazePropExcel excel, GroupInfo grou
     // Simulated Universe exit portal: the room it leads to, sent as extra_info.rogue_game_info.
     public RogueDoorTarget? RogueDoorTarget { get; set; }
 
+    // Simulated Universe reward machine: the claims left, sent in the same rogue_game_info.
+    public int? RogueRewardLeft { get; set; }
+
     public override int EntityId { get; set; }
     public override int GroupId { get; set; } = group.Id;
 
@@ -54,6 +57,12 @@ public class EntityProp(SceneInstance scene, MazePropExcel excel, GroupInfo grou
                 RoomId = (uint)door.RoomId,
                 MAJKFIMPOOF = (uint)door.SiteId
             };
+        }
+
+        if (RogueRewardLeft is { } left)
+        {
+            prop.ExtraInfo ??= new PropExtraInfo();
+            prop.ExtraInfo.RogueGameInfo = new PropRogueInfo { GECOCMLBBPE = (uint)left };
         }
 
         return new SceneEntityInfo

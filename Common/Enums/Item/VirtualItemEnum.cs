@@ -27,5 +27,8 @@ public enum VirtualItemEnum
     /// <summary>Simulated Universe talent points.</summary>
     TalentPoint = 32,
 
+    /// <summary>Immersifiers, spent by the Immersion reward machine and ornament extraction.</summary>
+    RogueRewardKey = 33,
+
     BattlePassExp = 52
 }

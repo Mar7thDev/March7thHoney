@@ -74,7 +74,7 @@ public partial class RogueManager
             await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
                 RogueActionResultRows.MoneyGain(NHHMEPILLHL.Epcdlhffbli, inst.ActionSeq, fragments),
                 DICEONDKEFF.Icfoncmfnlg));
-            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(Player, inst.Coin));
         }
 
         if (draft != null)

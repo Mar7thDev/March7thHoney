@@ -10,6 +10,9 @@ public class RogueData : BaseDatabaseDataHelper
     public int ExploreScore { get; set; }
     public List<int> FirstPassAreas { get; set; } = [];
 
+    // Immersifiers held (virtual item 33), spent on Immersion reward machines and planar ornament extraction.
+    public int RewardKeys { get; set; }
+
     // Difficulty tier per area; a won run advances it, which moves the next run to the next map.
     public Dictionary<int, int> AreaDifficulty { get; set; } = [];
 
