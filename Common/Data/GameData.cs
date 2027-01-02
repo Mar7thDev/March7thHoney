@@ -389,6 +389,8 @@ public static partial class GameData
     public static Dictionary<int, QuestDataExcel> QuestDataData { get; private set; } = [];
     public static Dictionary<int, FinishWayExcel> FinishWayData { get; private set; } = [];
     public static Dictionary<int, PlayerLevelConfigExcel> PlayerLevelConfigData { get; } = [];
+    // Trailblaze Power purchase steps for the daily refill dialog (StaminaSaleConfig.json).
+    public static Dictionary<int, StaminaSaleConfigExcel> StaminaSaleConfigData { get; private set; } = [];
     public static Dictionary<int, BackGroundMusicExcel> BackGroundMusicData { get; private set; } = [];
     public static Dictionary<int, ChatBubbleConfigExcel> ChatBubbleConfigData { get; private set; } = [];
     public static Dictionary<string, RechargeConfigExcel> RechargeConfigData { get; private set; } = [];

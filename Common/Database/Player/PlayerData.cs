@@ -56,6 +56,12 @@ public class PlayerData : BaseDatabaseDataHelper
     public double StaminaReserve { get; set; } = 0;
     public long NextStaminaRecover { get; set; } = 0;
 
+    // Trailblaze Power purchases (StaminaSaleConfig steps) made in the current daily window, plus the daily window
+    // key they belong to (yyyyMMdd from DailyResetClock); GetBasicInfoScRsp.exchange_times and
+    // ExchangeStaminaScRsp.exchange_times report the used count.
+    public int StaminaExchangeTimes { get; set; } = 0;
+    public int StaminaExchangeDayKey { get; set; } = 0;
+
     public Position? Pos { get; set; }
 
     public Position? Rot { get; set; }
