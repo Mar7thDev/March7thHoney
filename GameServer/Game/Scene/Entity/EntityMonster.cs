@@ -169,7 +169,8 @@ public class EntityMonster(
     public int GetStageId()
     {
         if (CustomStageId > 0) return CustomStageId;
-        return Info.EventID;
+        // EventId follows raid overrides (RaidNPCMonsterOverride); Info.EventID is the exported placement id.
+        return EventId;
     }
 
     public async ValueTask<List<ItemData>> Kill(bool sendPacket = true, bool removeFromScene = true,

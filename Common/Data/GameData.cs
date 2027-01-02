@@ -220,6 +220,8 @@ public static partial class GameData
     public static Dictionary<int, FarmElementConfigExcel> FarmElementByIdData { get; private set; } = [];
     public static Dictionary<int, StageConfigExcel> StageConfigData { get; private set; } = [];
     public static Dictionary<int, RaidConfigExcel> RaidConfigData { get; private set; } = [];
+    // Raid floor monster/event overrides (Equilibrium Trial groups export exploration ids the client cannot resolve).
+    public static Dictionary<int, RaidNPCMonsterOverrideExcel> RaidNPCMonsterOverrideData { get; private set; } = [];
     public static Dictionary<int, ActivityRaidCollectionExcel> ActivityRaidCollectionData { get; private set; } = [];
     public static Dictionary<int, ActivityRaidCollectionGroupExcel> ActivityRaidCollectionGroupData { get; private set; } = [];
     public static Dictionary<int, MazeBuffExcel> MazeBuffData { get; private set; } = [];

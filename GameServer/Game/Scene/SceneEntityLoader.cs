@@ -408,12 +408,34 @@ public class SceneEntityLoader(SceneInstance scene)
             Scene.Player.GetComponentOrDefault<AetherDivideManager>()?.Defeated(Scene.FloorId, group.Id, info.ID) == true)
             return null;
 
-        GameData.NpcMonsterDataData.TryGetValue(info.NPCMonsterID, out var excel);
+        // Raid floors export exploration monster/event ids that the client cannot resolve
+        // (AdventureStatic.GetStageIDByEventID throws on e.g. 900201 → loading screen hangs). The raid's own
+        // entry table replaces the monster and its plane event for the group the run is in.
+        var monsterId = info.NPCMonsterID;
+        var eventId = info.EventID;
+        var raidId = Scene.Player.RaidManager?.Data.CurRaidId ?? 0;
+        if (raidId > 0 &&
+            GameData.RaidNPCMonsterOverrideData.TryGetValue(raidId * 1000 + group.Id, out var raidOverride))
+        {
+            var index = raidOverride.ConfigIDList.IndexOf(info.ID);
+            if (index >= 0)
+            {
+                if (index < raidOverride.NpcMonsterIDList.Count && raidOverride.NpcMonsterIDList[index] > 0)
+                    monsterId = raidOverride.NpcMonsterIDList[index];
+                if (index < raidOverride.PlaneEventIDList.Count && raidOverride.PlaneEventIDList[index] > 0)
+                    eventId = raidOverride.PlaneEventIDList[index];
+            }
+        }
+
+        GameData.NpcMonsterDataData.TryGetValue(monsterId, out var excel);
         if (excel == null) return null;
 
         var (position, rotation) = Scene.PlaceInGroup(group.Id, info.ToPositionProto(), info.ToRotationProto());
         EntityMonster entity = new(Scene, position, rotation, group.Id, info.ID, excel,
-            info);
+            info)
+        {
+            EventId = eventId
+        };
         await Scene.AddEntity(entity, sendPacket);
         return entity;
     }

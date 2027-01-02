@@ -375,6 +375,10 @@ public partial class GridFightRuntimeDataSnapshot
 
     // Event-quest windows. Older caches deserialize this as null; the mission scan reloads the JSON.
     public Dictionary<int, MainMissionScheduleExcel>? MainMissionScheduleData { get; set; }
+
+    // Raid NPC monster overrides (equilibrium trial floors). Lodged here because GameDataSnapshot is at
+    // MemoryPack's 249-member cap; older caches deserialize it as null.
+    public Dictionary<int, RaidNPCMonsterOverrideExcel>? RaidNPCMonsterOverrideData { get; set; }
 }
 
 [MemoryPackable]
@@ -677,7 +681,8 @@ public static partial class GameData
                 SeasonItemData = GameData.GridFightSeasonItemData,
                 SeasonCraftData = GameData.GridFightSeasonCraftData,
                 PetPalData = GameData.GridFightPetPalData,
-                MainMissionScheduleData = GameData.MainMissionScheduleData
+                MainMissionScheduleData = GameData.MainMissionScheduleData,
+                RaidNPCMonsterOverrideData = GameData.RaidNPCMonsterOverrideData
             },
             ActivityRuntimeData = new ActivityRuntimeDataSnapshot
             {
@@ -1060,6 +1065,7 @@ public static partial class GameData
         GameData.GridFightSeasonCraftData = gridFightRuntimeData.SeasonCraftData ?? [];
         GameData.GridFightPetPalData = gridFightRuntimeData.PetPalData ?? [];
         GameData.MainMissionScheduleData = gridFightRuntimeData.MainMissionScheduleData ?? [];
+        GameData.RaidNPCMonsterOverrideData = gridFightRuntimeData.RaidNPCMonsterOverrideData ?? [];
         var rogueTournData = gridFightRuntimeData.RogueTournRuntimeData ?? new RogueTournRuntimeDataSnapshot();
         GameData.RoguePersonaLayerRoomData = rogueTournData.RoguePersonaLayerRoomData ?? [];
         GameData.RoguePersonaRoomPresetData = rogueTournData.RoguePersonaRoomPresetData ?? [];
