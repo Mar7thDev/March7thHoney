@@ -39,6 +39,7 @@ using March7thHoney.GameServer.Game.Activity.FlyingSaucer;
 using March7thHoney.GameServer.Game.Activity.RealityShow;
 using March7thHoney.GameServer.Game.Activity.StarRoads;
 using March7thHoney.GameServer.Game.Activity.LimaoNews;
+using March7thHoney.GameServer.Game.Activity.MatchThree;
 using March7thHoney.GameServer.Game.Activity.TrackPhoto;
 using March7thHoney.GameServer.Game.Activity.StarFight;
 using March7thHoney.GameServer.Game.Activity.MusicRhythm;
@@ -302,6 +303,7 @@ public partial class PlayerInstance(PlayerData data)
         Components.Add(new ChallengeHorizManager(this));
         Components.Add(new VersionRewardManager(this));
         Components.Add(new BenefitV3Manager(this));
+        Components.Add(new MatchThreeManager(this));
     }
 
     // Deterministic post-load fixups + condition-gated mission/quest acceptance. Runs after WireManagers.
@@ -421,6 +423,7 @@ public partial class PlayerInstance(PlayerData data)
         await GetComponent<PlayerReturnManager>().OnLogin();
         await GetComponent<BattlePassManager>().OnLogin();
         await GetComponent<DailyActiveManager>().OnLogin();
+        await GetComponent<MatchThreeManager>().OnLogin();
         GetComponent<VersionRewardManager>().OnLogin();
 
         // Before the runs are resurrected and the saved scene is loaded: the operator option drops both.
