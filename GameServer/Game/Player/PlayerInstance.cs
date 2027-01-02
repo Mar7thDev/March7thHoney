@@ -315,6 +315,16 @@ public partial class PlayerInstance(PlayerData data)
 
         Data.LastActiveTime = Extensions.GetUnixSec();
 
+        // Older builds granted Trailblaze Power (e.g. Fuel items) without a cap, leaving saves above 300 where the
+        // client refuses the out-of-range value. Fold the excess into Reserve Trailblaze Power once on load.
+        if (Data.Stamina > GameConstants.MAX_STAMINA)
+        {
+            Data.StaminaReserve = Math.Min(GameConstants.MAX_STAMINA_RESERVE,
+                Data.StaminaReserve + (Data.Stamina - GameConstants.MAX_STAMINA));
+            Data.Stamina = GameConstants.MAX_STAMINA;
+            DatabaseHelper.MarkDirty(Uid);
+        }
+
         AvatarManager?.ClampSkillLevels();
         LineupManager!.RefreshTrialAvatarSlots();
 
@@ -537,6 +547,23 @@ public partial class PlayerInstance(PlayerData data)
         if (staminaCost > 0 && MissionManager != null)
             await MissionManager.HandleFinishType(MissionFinishTypeEnum.UseItem,
                 new ItemData { ItemId = (int)VirtualItemEnum.Stamina, Count = staminaCost });
+    }
+
+    /// <summary>
+    ///     Clears the daily Trailblaze Power purchase count once the daily window (DailyResetClock) has rolled over.
+    ///     Called before reading or advancing the count in GetBasicInfoScRsp and ExchangeStaminaCsReq.
+    /// </summary>
+    public void EnsureStaminaExchangeReset()
+    {
+        var today = DailyResetClock.Today(Data);
+        if (Data.StaminaExchangeDayKey == today) return;
+        if (Data.StaminaExchangeTimes != 0)
+        {
+            Data.StaminaExchangeTimes = 0;
+            DatabaseHelper.MarkDirty(Uid);
+        }
+
+        Data.StaminaExchangeDayKey = today;
     }
 
     public void OnAddExp()

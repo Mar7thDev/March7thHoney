@@ -5,6 +5,7 @@ using March7thHoney.Enums.Item;
 using March7thHoney.GameServer.Game.Activity.PlayerReturn;
 using March7thHoney.GameServer.Game.Activity.SpaceZoo;
 using March7thHoney.GameServer.Game.DailyActive;
+using March7thHoney.GameServer.Server.Packet.Send.Player;
 using March7thHoney.GameServer.Server.Packet.Send.PlayerSync;
 
 namespace March7thHoney.GameServer.Game.Inventory;
@@ -14,6 +15,7 @@ public partial class InventoryManager
     private async ValueTask<ItemData?> AddVirtualItem(int itemId, int count, ItemConfigExcel itemConfig)
     {
         var levelBefore = Player.Data.Level;
+        var staminaChanged = false;
         switch ((VirtualItemEnum)itemConfig.ID)
         {
             case VirtualItemEnum.Hcoin:
@@ -28,8 +30,17 @@ public partial class InventoryManager
                 Player.Data.Mcoin += count;
                 break;
             case VirtualItemEnum.Stamina:
-                Player.Data.Stamina += count;
+            {
+                // Trailblaze Power past the cap (e.g. using Fuel at 280/300) rolls into Reserve Trailblaze Power
+                // instead of pushing the bar over 300.
+                var total = Player.Data.Stamina + count;
+                Player.Data.Stamina = Math.Min(total, GameConstants.MAX_STAMINA);
+                if (total > GameConstants.MAX_STAMINA)
+                    Player.Data.StaminaReserve = Math.Min(GameConstants.MAX_STAMINA_RESERVE,
+                        Player.Data.StaminaReserve + (total - GameConstants.MAX_STAMINA));
+                staminaChanged = true;
                 break;
+            }
             case VirtualItemEnum.PlayerExp:
                 Player.Data.Exp += count;
                 Player.OnAddExp();
@@ -56,6 +67,9 @@ public partial class InventoryManager
         if (count != 0)
         {
             await Player.SendPacket(new PacketPlayerSyncScNotify(Player.ToProto()));
+            // The stamina bar listens for StaminaInfoScNotify, not the basic-info sync: refilling with Fuel (a
+            // use-item reward) only moved the bar on the next unrelated sync without this push.
+            if (staminaChanged) await Player.SendPacket(new PacketStaminaInfoScNotify(Player));
             if (Player.Data.Level > levelBefore) await Player.OnLevelUp();
             return new ItemData
             {
