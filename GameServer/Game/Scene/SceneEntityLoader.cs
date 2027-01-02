@@ -21,8 +21,17 @@ public class SceneEntityLoader(SceneInstance scene)
         (30146001, 16, 300001) // RoomStateChange / Prop1 (MazeProp 100, Config/Level/DesignerBackup/TriggerEvent.json)
     ];
 
+    // Leftover LoadOnInitial=false props that nothing enables; spawning them puts a floating door and bridge slab
+    // across the Punklorde Mentality raid room (floor 40003001, group 10).
+    private static readonly HashSet<(int FloorId, int GroupId, int InstId)> DisabledInitialProps =
+    [
+        (40003001, 10, 300001), // AutoDoor_01 at Y=79.50 (LoadOnInitial=false, unused by mission 2000703)
+        (40003001, 10, 300003)  // PadBridge0 at Y=79.64, State=Open (LoadOnInitial=false, unused by mission 2000703)
+    ];
+
     private bool IsIncompatibleProp(GroupInfo group, PropInfo info) =>
         MissingLevelGraphProps.Contains((Scene.FloorId, group.Id, info.ID)) ||
+        DisabledInitialProps.Contains((Scene.FloorId, group.Id, info.ID)) ||
         info.HasEditorOnlyLevelGraph();
 
     private bool IsRelatedBattleActive(GroupInfo group)
