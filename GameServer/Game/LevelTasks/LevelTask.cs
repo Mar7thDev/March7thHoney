@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using March7thHoney.Data;
 using March7thHoney.Data.Config;
 using March7thHoney.Data.Config.Scene;
 using March7thHoney.Data.Config.Task;
@@ -308,6 +309,12 @@ public class LevelTask(PlayerInstance player)
         }
 
         var (groupId, instId) = ResolveMissionPropTarget(subMission);
+        var inferredUnlock = false;
+        if (groupId == 0 || instId == 0)
+        {
+            (groupId, instId) = ResolveGuardedCoreTarget(subMission);
+            inferredUnlock = groupId != 0 && instId != 0;
+        }
         if (groupId == 0 || instId == 0) return;
 
         var info = subMission.SubMissionInfo;
@@ -320,6 +327,21 @@ public class LevelTask(PlayerInstance player)
             if (entity is EntityProp prop && prop.GroupId == groupId && prop.InstId == instId)
                 try
                 {
+                    // A story Talk sub's bare ChangePropState (parameters stripped from the export) unlocks the
+                    // zone core its prerequisite guardian guarded: Locked -> Open only. The press then sends
+                    // InteractConfig 1100 (SrcState Open, no TargetState = Closed), which closes the core and
+                    // satisfies the matching PropState gate; jumping to that gate state here would skip the
+                    // shutdown cutscene and leave the core visually dead. Main 1011301 floor 20132001: talk
+                    // 101130143/101130145/101130147 after killing monster 200015/200010/200012 next to core
+                    // 3/300015/300016/300017, gates 101130109/101130110/101130111.
+                    if (inferredUnlock)
+                    {
+                        if (prop.State != PropStateEnum.Locked ||
+                            !prop.Excel.PropStateList.Contains(PropStateEnum.Open)) continue;
+                        await prop.SetState(PropStateEnum.Open);
+                        continue;
+                    }
+
                     // A treasure chest that the mission asks to open must still be seen and opened by the player:
                     // ChestUsed hides the model, while ChestClosed shows it and accepts the chest's own interact,
                     // which sets ChestUsed and lets the PropState handler finish the sub. Placing Hidden or
@@ -455,6 +477,68 @@ public class LevelTask(PlayerInstance player)
             return (info.ParamInt1, info.ParamInt2);
 
         return ResolveGraphPropTarget(subMission.SubMissionTaskInfo);
+    }
+
+    /// <summary>
+    ///     Fallback target for a story Talk sub whose exported graph carries a bare ChangePropState (parameters
+    ///     stripped, and no prop task in the graph names one): the zone core the guardian of the same beat stands
+    ///     beside. (0, 0) when the sub has no KillMonster prerequisite, or no single running PropState gate watches
+    ///     a Locked prop within 10 m of that monster.
+    /// </summary>
+    /// <remarks>
+    ///     Floor 20132001 main 1011301 ("星星是冰冷的玩具"): talk 101130143 / 101130145 / 101130147 each start
+    ///     when KillMonster 101130142 / 101130144 / 101130146 (monster 2/200015, 2/200010, 2/200012) finishes,
+    ///     each guardian stands ~3 m from core 3/300015 / 300016 / 300017 (authored Locked, propId 301003,
+    ///     graph Maze_Chap01_M302_CoreState_00.json), and each core is watched by gate sub 101130109 / 101130110 /
+    ///     101130111 (PropState, ParamInt3 omitted = Closed). The core stays unpressable ("清理敌人再说" line
+    ///     played by the gate sub on custom string 300015_Locked / 300016_Locked / 300017_Locked) until moved to
+    ///     Open, the only state in which its graph runs the shutdown cutscene and requests InteractConfig 1100.
+    /// </remarks>
+    private (int GroupId, int InstId) ResolveGuardedCoreTarget(SubMissionData subMission)
+    {
+        var info = subMission.SubMissionInfo;
+        var scene = Player.SceneInstance;
+        var missionManager = Player.MissionManager;
+        if (info == null || scene?.FloorInfo == null || missionManager == null) return (0, 0);
+
+        var gatedTargets = new HashSet<(int GroupId, int InstId)>();
+        foreach (var id in missionManager.GetRunningSubMissionIdList())
+            if (missionManager.GetSubMissionInfo(id) is
+                { FinishType: MissionFinishTypeEnum.PropState, ParamInt1: not 0, ParamInt2: not 0 } gate)
+                gatedTargets.Add((gate.ParamInt1, gate.ParamInt2));
+        if (gatedTargets.Count == 0) return (0, 0);
+
+        const float reachSq = 10f * 10f;
+        foreach (var preId in info.TakeParamIntList ?? [])
+        {
+            if (!GameData.SubMissionInfoData.TryGetValue(preId, out var pre) ||
+                pre.SubMissionInfo is not { FinishType: MissionFinishTypeEnum.KillMonster } preInfo) continue;
+            if (!scene.FloorInfo.Groups.TryGetValue(preInfo.ParamInt1, out var monsterGroup)) continue;
+            var monster = monsterGroup.MonsterList.Find(m => m.ID == preInfo.ParamInt2);
+            if (monster == null) continue;
+
+            EntityProp? best = null;
+            var bestDistance = float.MaxValue;
+            foreach (var entity in scene.Entities.Values)
+            {
+                if (entity is not EntityProp prop || prop.IsGmSpawned ||
+                    !gatedTargets.Contains((prop.GroupId, prop.InstId)) ||
+                    prop.State != PropStateEnum.Locked || !prop.Excel.PropStateList.Contains(PropStateEnum.Open))
+                    continue;
+
+                var dx = prop.PropInfo.PosX - monster.PosX;
+                var dy = prop.PropInfo.PosY - monster.PosY;
+                var dz = prop.PropInfo.PosZ - monster.PosZ;
+                var distance = dx * dx + dy * dy + dz * dz;
+                if (distance > reachSq || distance >= bestDistance) continue;
+                bestDistance = distance;
+                best = prop;
+            }
+
+            if (best != null) return (best.GroupId, best.InstId);
+        }
+
+        return (0, 0);
     }
 
     /// <summary>

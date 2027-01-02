@@ -251,6 +251,10 @@ public partial class SceneInstance
         if (await ApplyFogVolumeClear(prop.GroupId, true))
             await Player.MissionManager.OnPlayerInteractWithProp();
 
+        // A zone core shut down here (or placed Closed by the mission pass) earns the locked gate one more unlock
+        // layer: the gate's own client cascade only fires for the core the player pressed.
+        await ReconcileCoreUnlockedGates();
+
         // plane event
         await Player.InventoryManager!.HandlePlaneEvent(prop.PropInfo.EventID);
 
