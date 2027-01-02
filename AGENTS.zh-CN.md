@@ -112,6 +112,7 @@ NativeAOT 发布使用项目定义的 `-p:DoAot=true`，不要全局传入 `-p:P
 | 原始资源、枚举兼容及共享能力解析 | `dotnet run --project scripts/ResourceRegression/ResourceRegression.csproj -c Release -- <资源目录> <新报告目录>` | 隔离进程直接加载资源；可用 `--cache-out <新文件>` 验证并导出快照；预期 `failures: 0, loader issues: 0` |
 | 源生成器的输出、增量缓存与诊断 | `dotnet run --project scripts/SourceGenRegression/SourceGenRegression.csproj -c Release` | 不需要资源；有意改变输出时追加 `-- --update` 重写期望文件并审查差异；预期 `failures: 0` |
 | 物品移除、商店购买、合成与使用物品 | `dotnet run --project scripts/InventoryRegression/InventoryRegression.csproj -c Release` | 不需要资源（合成测试数据）；临时 SQLite；预期 `failures: 0` |
+| ?????????????? | `dotnet run --project scripts/RogueReviveRegression/RogueReviveRegression.csproj -c Release` | ??????????? SQLite???? `Rogue revive regression checks: 5, failures: 0` |
 | 每日实训、活跃度档位、每日委托及事件型任务完成条件 | `dotnet run --project scripts/DailyActiveRegression/DailyActiveRegression.csproj -c Release` | 临时 SQLite；读取 `Config/Resource.bin` 副本（需含每日实训表，可用 `--cache` 指定）；预期 `failures: 0` |
 | 任务解锁条件、重接受、自定义值、故事线、试用角色、远程操控与机关关卡图、关卡图谓词、奖励幂等、大世界秘技任务 | `dotnet run --project scripts/<Suite>/<Suite>.csproj -c Release`，`<Suite>` 取 `UnlockRegression`、`ReacceptRegression`、`CustomValueRegression`、`StoryLineLifecycleRegression`、`TrialAvatarRegression`、`RemoteControlRegression`、`MissionGraphRegression`、`PredicateRegression`、`RewardRegression`、`TechniqueRegression` | 不需要资源（合成测试数据）；均由 `scripts/verify-security.py` 运行；预期 0 失败 |
 

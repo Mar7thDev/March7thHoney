@@ -52,3 +52,4 @@
 - [任务谓词回归](testing/predicate-regression.zh-CN.md)
 - [秘技回归](testing/technique-regression.zh-CN.md)
 - [任务奖励回归](testing/reward-regression.zh-CN.md)
+- [?????????](testing/rogue-revive-regression.zh-CN.md)

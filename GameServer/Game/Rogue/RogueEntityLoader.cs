@@ -87,6 +87,8 @@ public class RogueEntityLoader(SceneInstance scene, PlayerInstance player) : Sce
         if (!BelongsToActiveRoom(group.Id)) return null;
         var manager = player.RogueManager;
         var roomExcel = manager?.GetActiveRoomExcel(Scene.EntryId);
+        // The Reviver of a Respite room comes with its talent (or with missions off).
+        if (roomExcel != null && info.PropID == RogueManager.ReviverPropId && manager?.HasReviver != true) return null;
         // Room groups author two doors (300002 and 300004). A single-exit room ships only the lowest-inst one and
         // never the spare (official 4.5 StartRogueScRsp for room 301 lists g31 without inst 300004); the spare
         // rendered a second portal beside the real exit. A branching site keeps one door per next room: every room

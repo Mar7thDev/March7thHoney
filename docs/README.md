@@ -54,3 +54,4 @@ The project overview is the [README](../README.md), also available in
 - [Mission predicate regression](testing/predicate-regression.md)
 - [Technique regression](testing/technique-regression.md)
 - [Mission reward regression](testing/reward-regression.md)
+- [Rogue revive regression](testing/rogue-revive-regression.md)

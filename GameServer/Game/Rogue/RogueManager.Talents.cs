@@ -10,6 +10,7 @@ namespace March7thHoney.GameServer.Game.Rogue;
 /// <summary>The Ability Tree (RogueTalent): what each bought talent does to a run.</summary>
 public partial class RogueManager
 {
+    private const int TalentReviver = 7;
     private const int TalentResetBlessings = 11;
     private const int TalentInitialResource = 17;
     private const int TalentExtraBlessing = 21;
@@ -44,6 +45,10 @@ public partial class RogueManager
     {
         return !IsTutorial(inst) && HasTalent(talentId);
     }
+
+    /// <summary>Whether the Respite room has its Reviver. With missions off, every run has it.</summary>
+    internal bool HasReviver => RogueInstance is { } inst &&
+                                (!Player.MissionEnabled || RunHasTalent(inst, TalentReviver));
 
     public async ValueTask<bool> EnableTalent(int talentId)
     {

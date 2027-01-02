@@ -901,16 +901,10 @@ public partial class RogueManager : BasePlayerManager
 
     private static ENOBKLGCHOD BuildLineupInfo(RogueInstance inst)
     {
-        // Revive cost shown by the client: item 31 x80 (official capture).
+        // Revive cost shown by the client: item 31 x80 (official capture), shared with the Reviver handler.
         var info = new ENOBKLGCHOD
         {
-            MFEODNJNGDP = new KCMFAIBMOHB
-            {
-                LNIEFKBMIPD = new ItemCostData
-                {
-                    ItemList = { new ItemCost { PileItem = new PileItem { ItemId = 31, ItemNum = 80 } } }
-                }
-            }
+            MFEODNJNGDP = BuildReviveInfo()
         };
 
         // Trial rosters travel in the story-line list with an empty base list, like the official response.
