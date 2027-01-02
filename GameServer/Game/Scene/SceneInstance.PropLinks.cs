@@ -277,6 +277,65 @@ public partial class SceneInstance
     }
 
     /// <summary>
+    ///     Advances the four-layer locked gate (Maze302 "4LockedDoor", propId 101013) to the unlock layer its zone
+    ///     cores have earned, opens its four air walls (FogDoor01..04, propId 105) one per unlocked layer and opens
+    ///     the gate once every core is down.
+    /// </summary>
+    /// <remarks>
+    ///     Floor 20132001 main 1011301: the gate's states are CustomState01 (authored) → CustomState02..04
+    ///     (Idle_Unlocked_01..03) → CustomState05 (Opened, trigger disabled). The four light walls in front of it
+    ///     are separate props of group 5, FogDoor01..04 (propId 105 AirWall_01): Closed is "StandBy" (wall lit),
+    ///     Open is "Used" (PropSetVisibility hidden). Nothing server-side ever moved them: the group's own graph
+    ///     (Maze_Chap01_M302_Group_Check4DoorOpen) has a stripped WaitPredicateSucc + ChangePropState, and the
+    ///     one-per-layer closeup during the core press (FogDoor_Cam_01) is client-only. It is also not the
+    ///     mission's ChangePropState: the four zone cores (3/300015..300018, propId 301003, graph
+    ///     Maze_Chap01_M302_CoreState_00) listen for their own Open→Closed change and send the gate's next
+    ///     InteractConfig (101020..101023). The unguarded core 300018 is closed by the server (sub 101130106's
+    ///     PropState target), so its cutscene never runs and its step never arrives. Driving both the gate and
+    ///     the walls from the Closed-core count (one layer per core, capped at CustomState05) heals every save and
+    ///     keeps future play in step with the presses.
+    /// </remarks>
+    public async ValueTask ReconcileCoreUnlockedGates()
+    {
+        var gate = Entities.Values.OfType<EntityProp>().FirstOrDefault(p => !p.IsGmSpawned &&
+            p.Excel.PropStateList.Contains(PropStateEnum.CustomState01) &&
+            p.Excel.PropStateList.Contains(PropStateEnum.CustomState05));
+        if (gate == null) return;
+
+        var cores = Entities.Values.OfType<EntityProp>().Where(p => !p.IsGmSpawned &&
+            !ReferenceEquals(p, gate) &&
+            p.PropInfo.InitLevelGraph?.Contains("CoreState", StringComparison.Ordinal) == true).ToList();
+        if (cores.Count == 0) return;
+
+        var states = gate.Excel.PropStateList;
+        var start = states.IndexOf(PropStateEnum.CustomState01);
+        var opened = states.IndexOf(PropStateEnum.CustomState05);
+        if (start < 0 || opened <= start) return;
+
+        var wantIndex = Math.Min(start + cores.Count(c => c.State == PropStateEnum.Closed), opened);
+        var currentIndex = states.IndexOf(gate.State);
+        if (currentIndex < 0) return;
+
+        var targetIndex = Math.Max(currentIndex, wantIndex);
+        if (targetIndex > currentIndex && currentIndex < opened)
+            await gate.SetState(states[Math.Min(targetIndex, opened)], IsLoaded);
+
+        // Air walls: unlock layer k (1..4) dissolves FogDoor0k. Only Closed walls ever move, so the pass is
+        // idempotent and also opens the walls of a save whose gate was already pushed to Opened.
+        var unlocked = Math.Clamp(targetIndex - start, 0, opened - start);
+        if (unlocked <= 0) return;
+        foreach (var wall in Entities.Values.OfType<EntityProp>())
+        {
+            if (wall.IsGmSpawned || wall.GroupId != gate.GroupId || wall.State != PropStateEnum.Closed ||
+                !wall.Excel.PropStateList.Contains(PropStateEnum.Open) ||
+                !wall.PropInfo.Name.StartsWith("FogDoor", StringComparison.Ordinal)) continue;
+            if (!int.TryParse(wall.PropInfo.Name.AsSpan("FogDoor".Length), out var ordinal) ||
+                ordinal <= 0 || ordinal > unlocked) continue;
+            await wall.SetState(PropStateEnum.Open, IsLoaded);
+        }
+    }
+
+    /// <summary>
     ///     Pressing a sequence-light seal controller lights its two flame pillars and its OWN lamp; the shared bridge
     ///     opens only once every sibling seal's lamp is Open too. Official 4.7, floor 20232001: each seal ships its
     ///     pillars and its lamp (58/300003 for seal 2, 58/300004 for seal 3), and the bridge 58/300001 appears only

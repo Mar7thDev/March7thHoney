@@ -145,6 +145,7 @@ public class SceneEntityLoader(SceneInstance scene)
         await Scene.UnlockSolvedPuzzleConsoles();
         await Scene.OpenSimpleDoorGates();
         await Scene.ClearDousedFogVolumes();
+        await Scene.ReconcileCoreUnlockedGates();
         await Scene.ApplyFinishedStoryLiftUnlocks();
         await Scene.OpenSolvedMapMarkers(false);
         await Scene.ApplyConsoleLinks();

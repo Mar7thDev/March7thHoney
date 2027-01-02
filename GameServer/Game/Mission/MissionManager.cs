@@ -2114,6 +2114,27 @@ public partial class MissionManager(PlayerInstance player) : BasePlayerManager<M
             if (info is { FinishType: MissionFinishTypeEnum.PropState })
                 await levelTask.RevealTreasureChestForSubMission(subMission);
         }
+
+        // A story Talk sub whose bare ChangePropState unlocks a guarded core (LevelTask.ResolveGuardedCoreTarget)
+        // usually finishes the moment it starts, because its client graph sends FinishTalkMissionCsReq before the
+        // talk lines play. The unlock therefore also has to be reconciled for finished subs: a save written before
+        // that inference existed still has the core Locked, and its PropState gate (state Closed, reached only by
+        // the press) can never be satisfied. Only subs whose target the export left untargeted are replayed, so no
+        // other finished sub is touched.
+        foreach (var id in Data.FinishedSubMissionIds.ToList())
+        {
+            if (id == 0 || !GameData.SubMissionInfoData.TryGetValue(id, out var subMission)) continue;
+            var info = subMission.SubMissionInfo;
+            if (info == null || info.FinishType != MissionFinishTypeEnum.Talk) continue;
+            if (info.LevelFloorID != 0 && info.LevelFloorID != scene.FloorId) continue;
+            if (!GraphRunsChangePropState(subMission)) continue;
+            if (LevelTask.ResolveMissionPropTarget(subMission) != (0, 0)) continue;
+            await levelTask.ApplyMissionPropState(subMission);
+        }
+
+        // The mission pass above may just have shut a zone core down server-side; the locked gate counts shut
+        // cores, not presses.
+        await scene.ReconcileCoreUnlockedGates();
     }
 
     // Only re-apply for subs whose own level graph actually carries the task, so a PropState sub that
