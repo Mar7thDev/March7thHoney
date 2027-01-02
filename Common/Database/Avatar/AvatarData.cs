@@ -179,7 +179,9 @@ public partial class FormalAvatarInfo : BaseAvatarInfo
 
         if (GetCurPathInfo().EquipId != 0) proto.EquipmentUniqueId = (uint)GetCurPathInfo().EquipId;
 
-        for (var i = 0; i < Promotion; i++)
+        // Promotion reward stars are 1-based (AvatarPromotionReward rows 1, 3, 5); the client checks
+        // HasTakenPromotionRewardList for each star up to and including CharacterPromotion.
+        for (var i = 1; i <= Promotion; i++)
             if (HasTakenReward(i))
                 proto.HasTakenPromotionRewardList.Add((uint)i);
 
