@@ -18,5 +18,6 @@ public class HandlerTrainPartyBuildStartStepCsReq : Handler
 
         await connection.SendPacket(new PacketTrainPartyBuildingUpdateNotify(notify));
         await manager.SyncFloorSavedValuesAsync();
+        await manager.UpdateBuildMissions();
     }
 }
