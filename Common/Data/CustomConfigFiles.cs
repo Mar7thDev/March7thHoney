@@ -79,6 +79,8 @@ public static class CustomConfigFiles
         Json<Dictionary<int, int>>("RogueAreaMap", "Rogue Area Map", value => GameData.RogueAreaMapData = value),
         Json<RogueDialogueEffectConfig>("RogueDialogueEffects", "Rogue Dialogue Effects",
             value => GameData.RogueDialogueEffectConfig = value),
+        Json<Dictionary<int, RogueRewardMachineConfig>>("RogueRewardMachine", "Rogue Reward Machine",
+            value => GameData.RogueRewardMachineData = value),
         Json<QueryProductInfoConfig>("QueryProductInfoConfig", "QueryProductInfo",
             value => GameData.QueryProductInfoConfig = value, true),
         Json<DiceyDungeonConfig>("DiceyDungeon", "DiceyDungeon", value => GameData.DiceyDungeonConfig = value, true),

@@ -71,7 +71,7 @@ public partial class RogueManager
 
         await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
             RogueActionResultRows.MoneyCharge(NHHMEPILLHL.Fjmcihhigia, chargePosition, cost), DICEONDKEFF.Icfoncmfnlg));
-        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(Player, inst.Coin));
         await Player.SendPacket(new PacketSyncRogueBuffHolderChangeScNotify(buffId, owned.Level));
         await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
             RogueActionResultRows.BuffGrant(NHHMEPILLHL.Fjmcihhigia, grantPosition, buffId, owned.Level),

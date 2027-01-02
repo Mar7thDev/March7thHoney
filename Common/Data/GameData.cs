@@ -534,6 +534,12 @@ public static partial class GameData
     /// </summary>
     public static RogueDialogueEffectConfig RogueDialogueEffectConfig { get; set; } = new();
 
+    /// <summary>
+    ///     What the Immersion reward machine pays per area, from Config/Custom/RogueRewardMachine.json. Read on
+    ///     every boot like the other operator files and kept out of Resource.bin.
+    /// </summary>
+    public static Dictionary<int, RogueRewardMachineConfig> RogueRewardMachineData { get; set; } = [];
+
     public static Dictionary<int, RogueMazeBuffExcel> RogueMazeBuffData { get; private set; } = [];
     public static Dictionary<int, RogueMiracleExcel> RogueMiracleData { get; private set; } = [];
     public static RogueMiracleEffectConfig RogueMiracleEffectData { get; set; } = new();

@@ -131,6 +131,10 @@ public partial class RogueRoomData
     public RogueRoomStatus Status { get; set; }
     public List<int> NextSiteIds { get; set; } = [];
     public int RoomType { get; set; }
+
+    // The Immersion reward machine of an Elite or Boss room: whether its enemies are beaten, and the claims made.
+    public bool RewardOpen { get; set; }
+    public int RewardsTaken { get; set; }
 }
 
 /// <summary>The event talk of one Occurrence room.</summary>

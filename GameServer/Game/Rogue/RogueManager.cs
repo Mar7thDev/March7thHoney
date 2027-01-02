@@ -423,7 +423,7 @@ public partial class RogueManager : BasePlayerManager
         SaveRun();
         await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
             RogueActionResultRows.MoneyGain(NHHMEPILLHL.Nlcdgipgfdj, inst.ActionSeq, DestructFragmentCount), DICEONDKEFF.Icfoncmfnlg));
-        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(Player, inst.Coin));
         await Player.SendPacket(new PacketScenePlaneEventScNotify(new ItemList
         {
             ItemList_ = { new Item { ItemId = CoinItemId } }
@@ -568,6 +568,7 @@ public partial class RogueManager : BasePlayerManager
             await Player.MissionManager!.TriggerCountEvent(MissionFinishTypeEnum.RogueExploreRoomFinishCnt);
         }
         SaveRun();
+        await UnlockRewardMachine(inst, room);
 
         // Official 4.5 World 1: a won battle reports its pay (the money row with the gain, then the coin total) ahead
         // of the draft; with only a late coin sync the HUD lagged a room behind.
@@ -575,7 +576,7 @@ public partial class RogueManager : BasePlayerManager
         {
             await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
                 RogueActionResultRows.MoneyGain(NHHMEPILLHL.Nlcdgipgfdj, inst.ActionSeq, coinGain), DICEONDKEFF.Nlcdgipgfdj));
-            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+            await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(Player, inst.Coin));
         }
 
         if (inst.BuffSelect?.HasSelection == true)
@@ -646,7 +647,7 @@ public partial class RogueManager : BasePlayerManager
         await Player.SendPacket(new PacketSyncRogueCommonActionResultScNotify(
             RogueActionResultRows.MoneyCharge(NHHMEPILLHL.Nlcdgipgfdj, 0, RogueBuffSelectMenu.ResetCost),
             DICEONDKEFF.Icfoncmfnlg));
-        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+        await Player.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(Player, inst.Coin));
         return BuildBuffSelectInfo(menu);
     }
 

@@ -1,3 +1,4 @@
+using March7thHoney.GameServer.Game.Player;
 using March7thHoney.Kcp;
 using March7thHoney.Proto;
 
@@ -70,9 +71,19 @@ public static class RogueActionResultRows
 
 public class PacketSyncRogueVirtualItemInfoScNotify : BasePacket
 {
-    public PacketSyncRogueVirtualItemInfoScNotify(int coin) : base(CmdIds.SyncRogueVirtualItemInfoScNotify)
+    // The client copies every field over what it holds: talent points and Immersifiers must come along with the coins.
+    public PacketSyncRogueVirtualItemInfoScNotify(PlayerInstance player, int coin) :
+        base(CmdIds.SyncRogueVirtualItemInfoScNotify)
     {
-        SetData(new SyncRogueVirtualItemInfoScNotify { NIKDPODBIEF = new GAOBHBLFPEC { LKHAIEIDAJL = (uint)coin } });
+        SetData(new SyncRogueVirtualItemInfoScNotify
+        {
+            NIKDPODBIEF = new GAOBHBLFPEC
+            {
+                LKHAIEIDAJL = (uint)coin,
+                OFHBBKOKANF = (uint)player.Data.TalentPoints,
+                GBIEAMKLONK = (uint)(player.RogueManager?.RogueData.RewardKeys ?? 0)
+            }
+        });
     }
 }
 

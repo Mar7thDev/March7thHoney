@@ -38,6 +38,10 @@ public partial class InventoryManager
                 Player.GetComponentOrDefault<DailyActiveManager>()?.AddPoint(count *
                     ConfigManager.Config.ServerOption.DailyTraining.ValidPointMultiplier());
                 break;
+            case VirtualItemEnum.RogueRewardKey:
+                Player.RogueManager!.RogueData.RewardKeys += count;
+                await Player.RogueManager.SyncVirtualItems();
+                break;
         }
 
         // Read before the level-up handling below, which can roll the daily window.
@@ -68,6 +72,7 @@ public partial class InventoryManager
             VirtualItemEnum.Stamina => Player.Data.Stamina,
             VirtualItemEnum.PlayerExp => Player.Data.Exp,
             VirtualItemEnum.TalentPoint => Player.Data.TalentPoints,
+            VirtualItemEnum.RogueRewardKey => Player.RogueManager?.RogueData.RewardKeys ?? 0,
             VirtualItemEnum.DailyActivePoint => Player.GetComponentOrDefault<DailyActiveManager>()?.Point ?? 0,
             _ => null
         };

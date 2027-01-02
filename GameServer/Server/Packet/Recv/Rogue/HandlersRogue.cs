@@ -64,7 +64,7 @@ public sealed class HandlerStartRogueCsReq : Handler<StartRogueCsReq>
         // Official order: coin result + sync, status, room as Unlock, scene change, room as Play, lineup,
         // response, then the map-refresh update after the response.
         await connection.SendPacket(new PacketSyncRogueCommonActionResultScNotify(inst.Coin));
-        await connection.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(inst.Coin));
+        await connection.SendPacket(new PacketSyncRogueVirtualItemInfoScNotify(player, inst.Coin));
         await connection.SendPacket(new PacketSyncRogueStatusScNotify(inst.Status));
         await connection.SendPacket(new PacketSyncRogueMapRoomScNotify(inst, RogueRoomStatus.Unlock));
         await connection.SendPacket(new PacketSyncServerSceneChangeNotify());
@@ -372,6 +372,35 @@ public sealed class HandlerGetRogueBuffEnhanceInfoCsReq : PlayerHandler
             });
         await connection.SendPacket(BasePacket.Create(CmdIds.GetRogueBuffEnhanceInfoScRsp,
             new GetRogueBuffEnhanceInfoScRsp { Retcode = list }));
+    }
+}
+
+[Opcode(CmdIds.OpenRogueChestCsReq)]
+public sealed class HandlerOpenRogueChestCsReq : Handler<OpenRogueChestCsReq>
+{
+    protected override async Task OnHandle(Connection connection, PlayerInstance player, OpenRogueChestCsReq req)
+    {
+        var (ret, items) = await player.RogueManager!.ClaimRewardMachine((int)req.InteractedPropEntityId, req.FDEKKOKBDIC);
+        var rsp = new OpenRogueChestScRsp
+        {
+            Retcode = (uint)ret,
+            Reward = new ItemList(),
+            DropData = new ItemList(),
+            ABEMLCJBIEF = new LMDPKOELKFL { ReturnItemList = new ItemList() }
+        };
+        rsp.Reward.ItemList_.AddRange(items.Select(item => item.ToProto()));
+        await connection.SendPacket(BasePacket.Create(CmdIds.OpenRogueChestScRsp, rsp));
+    }
+}
+
+[Opcode(CmdIds.ExchangeRogueRewardKeyCsReq)]
+public sealed class HandlerExchangeRogueRewardKeyCsReq : Handler<ExchangeRogueRewardKeyCsReq>
+{
+    protected override async Task OnHandle(Connection connection, PlayerInstance player, ExchangeRogueRewardKeyCsReq req)
+    {
+        var ret = await player.RogueManager!.ExchangeRewardKeys((int)req.Count);
+        await connection.SendPacket(BasePacket.Create(CmdIds.ExchangeRogueRewardKeyScRsp,
+            new ExchangeRogueRewardKeyScRsp { Retcode = (uint)ret, Count = req.Count }));
     }
 }
 
