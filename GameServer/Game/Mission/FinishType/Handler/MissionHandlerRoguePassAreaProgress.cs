@@ -19,6 +19,13 @@ public class MissionHandlerRoguePassAreaProgress : MissionFinishTypeHandler
         await player.MissionManager!.FinishSubMission(info.ID);
     }
 
-    public override ValueTask HandleQuestFinishType(PlayerInstance player, QuestDataExcel quest,
-        FinishWayExcel excel, object? arg) => ValueTask.CompletedTask;
+    public override async ValueTask HandleQuestFinishType(PlayerInstance player, QuestDataExcel quest,
+        FinishWayExcel excel, object? arg)
+    {
+        // Only a settled winning run of the area named by ParamInt1 completes the quest.
+        if (arg is not RogueInstance { IsWin: true, Status: Proto.RogueStatus.Finish } run ||
+            !GameData.RogueAreaConfigData.TryGetValue(run.AreaId, out var area) ||
+            area.AreaProgress != excel.ParamInt1) return;
+        await player.QuestManager!.UpdateQuestProgress(quest.QuestID, excel.Progress);
+    }
 }
