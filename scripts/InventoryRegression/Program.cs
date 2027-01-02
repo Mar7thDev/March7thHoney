@@ -16,12 +16,14 @@ using March7thHoney.Database.Player;
 using March7thHoney.Enums.Avatar;
 using March7thHoney.Enums.Item;
 using March7thHoney.Enums.Mission;
+using March7thHoney.Enums.Scene;
 using March7thHoney.GameServer.Game.Avatar;
 using March7thHoney.GameServer.Game.BattlePass;
 using March7thHoney.GameServer.Game.Challenge;
 using March7thHoney.GameServer.Game.DailyActive;
 using March7thHoney.GameServer.Game.GridFight;
 using March7thHoney.GameServer.Game.Inventory;
+using March7thHoney.GameServer.Game.LevelTasks;
 using March7thHoney.GameServer.Game.Lineup;
 using March7thHoney.GameServer.Game.Mission;
 using March7thHoney.GameServer.Game.Player;
@@ -848,6 +850,27 @@ GameData.ItemUseDataData[GiftPack].IsAutoUse = false;
     GameData.ApplySnapshot(older);
     Check("a cache without the index still finds every shadow of the stage table",
         Enumerable.Range(0, 7).All(level => Found(1903, level)) && FarmElementConfigExcel.Find(1129, 0) == null);
+}
+
+// --- Lift gate steps -----------------------------------------------------------------------------------------------------
+{
+    // Both PropState gates that wait on a lift (101050116 on floor 20121001 g3/300005 and 101090222 on floor
+    // 20123001 g8/300001) declare [Locked, Elevator1, Elevator2, Elevator3] and wait for Elevator2.
+    List<PropStateEnum> liftStates =
+        [PropStateEnum.Locked, PropStateEnum.Elevator1, PropStateEnum.Elevator2, PropStateEnum.Elevator3];
+    Check("a lift starts by passing through its intermediate position, not jumping to the gate",
+        LevelTask.LiftStepsToward(liftStates, PropStateEnum.Locked, PropStateEnum.Elevator2)
+            .SequenceEqual([PropStateEnum.Elevator1, PropStateEnum.Elevator2]));
+    Check("a lift already on the previous position only needs the final step",
+        LevelTask.LiftStepsToward(liftStates, PropStateEnum.Elevator1, PropStateEnum.Elevator2)
+            .SequenceEqual([PropStateEnum.Elevator2]));
+    Check("a saved state past the gate or outside the list lands on the gate",
+        LevelTask.LiftStepsToward(liftStates, PropStateEnum.Elevator3, PropStateEnum.Elevator2)
+            .SequenceEqual([PropStateEnum.Elevator2]) &&
+        LevelTask.LiftStepsToward(liftStates, PropStateEnum.Closed, PropStateEnum.Elevator2)
+            .SequenceEqual([PropStateEnum.Elevator2]));
+    Check("a lift already on the awaited position needs no step",
+        LevelTask.LiftStepsToward(liftStates, PropStateEnum.Elevator2, PropStateEnum.Elevator2).Count == 0);
 }
 
 Console.WriteLine($"Inventory regression checks: {checks}, failures: {failures.Count}");

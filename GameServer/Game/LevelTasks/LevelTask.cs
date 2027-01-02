@@ -316,6 +316,7 @@ public class LevelTask(PlayerInstance player)
             : null;
 
         var serverOnlyTarget = false;
+        var reachedAwaited = false;
         foreach (var entity in Player.SceneInstance.Entities.Values)
             if (entity is EntityProp prop && prop.GroupId == groupId && prop.InstId == instId)
                 try
@@ -341,14 +342,48 @@ public class LevelTask(PlayerInstance player)
                         continue;
                     }
 
-                    var (target, viaClosed) = StepToClosedOrNext(prop.Excel.PropStateList, prop.State);
-                    if (!viaClosed &&
-                        OneShotAdvanceTarget(prop.Excel.PropStateList, prop.PropInfo.State, prop.State, awaited) is
-                            { } guarded)
-                        target = guarded;
+                    PropStateEnum target;
+                    var viaClosed = false;
+                    List<PropStateEnum>? liftSteps = null;
+
+                    // A lift's awaited state is the sub's finish gate, but the client only moves the cabin in its
+                    // PropStateChangeListener (Elevator1 <-> Elevator2), one state change at a time. Jumping
+                    // Locked -> Elevator2 in one refresh leaves the state saying "lift at 2F" while the cabin mesh
+                    // never moved; every call console then answers "the lift is already on this platform" (floor
+                    // 20123001 g8/300001, sub 101090222). Walk the lift through its declared intermediate states
+                    // toward the awaited position, each as its own refresh, so the client sees the transition and
+                    // plays the move; the final step lands on the gate. Unknown or out-of-order saved states go
+                    // straight to the gate rather than stalling.
+                    if (prop.Excel.PropType == PropTypeEnum.PROP_ELEVATOR && awaited is { } want &&
+                        prop.Excel.PropStateList.Contains(want))
+                    {
+                        if (prop.State == want)
+                        {
+                            reachedAwaited = true;
+                            continue;
+                        }
+
+                        liftSteps = LiftStepsToward(prop.Excel.PropStateList, prop.State, want);
+                        target = liftSteps[^1];
+                    }
+                    else
+                    {
+                        (target, viaClosed) = StepToClosedOrNext(prop.Excel.PropStateList, prop.State);
+                        if (!viaClosed &&
+                            OneShotAdvanceTarget(prop.Excel.PropStateList, prop.PropInfo.State, prop.State, awaited) is
+                                { } guarded)
+                            target = guarded;
+                    }
+
                     if (target == prop.State) continue; // nothing left to advance - keep it idempotent
 
-                    await prop.SetState(target);
+                    if (liftSteps != null)
+                        foreach (var step in liftSteps)
+                            await prop.SetState(step);
+                    else
+                        await prop.SetState(target);
+
+                    if (awaited is { } expected && target == expected) reachedAwaited = true;
 
                     // Elevator: only the advance-to-next branch unlocks the linked controllers.
                     if (viaClosed) continue;
@@ -365,8 +400,10 @@ public class LevelTask(PlayerInstance player)
                 }
 
         // Nothing but this placement can satisfy the sub, so its gate runs now (also when a save already holds the
-        // state): official 4.5 places the entrance and finishes sub 403000395 in the same burst.
-        if (serverOnlyTarget) await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.PropState);
+        // state): official 4.5 places the entrance and finishes sub 403000395 in the same burst. The same holds for
+        // a lift that has arrived on the position its PropState sub waits for.
+        if (serverOnlyTarget || reachedAwaited)
+            await Player.MissionManager!.HandleFinishType(MissionFinishTypeEnum.PropState);
     }
 
     /// <summary>
@@ -509,6 +546,27 @@ public class LevelTask(PlayerInstance player)
         if (index >= 0 && index + 1 < stateList.Count) return (stateList[index + 1], false);
 
         return (current, false);
+    }
+
+    /// <summary>
+    ///     The states a lift must be sent through, in order, to reach the position a PropState sub waits for:
+    ///     the declared states after its current one up to <paramref name="want" />, or just
+    ///     <paramref name="want" /> when the saved state is unknown or already past it.
+    /// </summary>
+    /// <remarks>
+    ///     Each state is sent as its own refresh so the client's PropStateChangeListener (Elevator1 to Elevator2
+    ///     and back) sees every transition and plays the cabin move (floor 20121001 g3/300005, sub 101050116;
+    ///     floor 20123001 g8/300001, sub 101090222). Empty when the lift already stands on <paramref name="want" />.
+    /// </remarks>
+    public static List<PropStateEnum> LiftStepsToward(List<PropStateEnum> stateList, PropStateEnum current,
+        PropStateEnum want)
+    {
+        if (current == want) return [];
+        var index = stateList.IndexOf(current);
+        var wantIndex = stateList.IndexOf(want);
+        return index >= 0 && wantIndex > index
+            ? stateList.GetRange(index + 1, wantIndex - index)
+            : [want];
     }
 
     /// <summary>
